@@ -575,7 +575,12 @@ pub fn sync_dock_geometry(
     }
 
     let (wx, wy, ww, wh) = get_monitor_work_area(m);
-    let taskbar_hidden = win::taskbar::is_os_taskbar_actually_hidden();
+    // CRITICAL: When `replace_enabled` is true, `rcWork` (`wy + wh`) is ALREADY shrunk by OUR OWN
+    // 48px AppBar! Never anchor the Dock to `wy + wh` when `replace_enabled` is true (even if
+    // Explorer briefly flashes Shell_TrayWnd during Alt+Tab), otherwise the Dock jumps UP 48px!
+    let anchor_to_monitor_edge =
+        win::taskbar::is_os_taskbar_actually_hidden() || replace_enabled || is_pinned;
+    let taskbar_hidden = anchor_to_monitor_edge;
     let margin = if is_pinned {
         0
     } else {
@@ -1095,7 +1100,7 @@ pub fn position_dynamic_island(
         force_webview_bounds_sync(&island, pw, ph);
         win::vibrancy::set_window_hit_regions(&island, &[island_hit]);
         win::vibrancy::strip_native_caption_buttons(&island, false);
-        let _ = island.show();
+        win::vibrancy::show_overlay_no_alttab(&island, true);
         bring_popup_above_dock(app, &island, false);
         return Ok(());
     }
@@ -1140,7 +1145,7 @@ pub fn position_dynamic_island(
                 if !crate::core::state::DYNAMIC_ISLAND_ON.load(Ordering::SeqCst) {
                     let _ = island.destroy();
                 } else if ISLAND_WANT_VISIBLE.load(Ordering::SeqCst) {
-                    let _ = island.show();
+                    win::vibrancy::show_overlay_no_alttab(&island, true);
                     bring_popup_above_dock(&app_ui, &island, false);
                 } else {
                     let _ = island.hide();

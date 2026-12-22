@@ -1,3 +1,54 @@
+/// Returns true if the given Win32 class belongs to Windows shell/Alt+Tab/Taskbar chrome
+/// that must NEVER be treated as a fullscreen game or maximized app window.
+#[cfg(target_os = "windows")]
+pub fn is_ignored_shell_class(cls: &str) -> bool {
+    matches!(
+        cls,
+        "Progman"
+            | "WorkerW"
+            | "Shell_TrayWnd"
+            | "Shell_SecondaryTrayWnd"
+            | "Windows.UI.Core.CoreWindow"
+            | "XamlExplorerHostIslandWindow"
+            | "MultitaskingViewFrame"
+            | "TaskSwitcherWnd"
+            | "TaskSwitcherOverlayWnd"
+            | "ForegroundStaging"
+            | "Shell_InputSwitchTopLevelWindow"
+    )
+}
+
+/// Returns true if the current foreground window is the Windows 10/11 Alt+Tab task switcher.
+#[cfg(target_os = "windows")]
+pub fn is_alt_tab_switcher_active() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow};
+    unsafe {
+        let fg = GetForegroundWindow();
+        if fg.0.is_null() {
+            return false;
+        }
+        let mut buf = [0u16; 96];
+        let len = GetClassNameW(fg, &mut buf);
+        if len > 0 {
+            let cls = String::from_utf16_lossy(&buf[..len as usize]);
+            return matches!(
+                cls.as_str(),
+                "XamlExplorerHostIslandWindow"
+                    | "MultitaskingViewFrame"
+                    | "TaskSwitcherWnd"
+                    | "TaskSwitcherOverlayWnd"
+                    | "ForegroundStaging"
+            );
+        }
+    }
+    false
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn is_alt_tab_switcher_active() -> bool {
+    false
+}
+
 #[cfg(target_os = "windows")]
 unsafe fn is_desktop_shell_window(hwnd: windows::Win32::Foundation::HWND, cls: &str) -> bool {
     use windows::core::w;
@@ -47,19 +98,12 @@ pub fn is_fullscreen_active_on_monitor(
             return false;
         }
 
-        // Ignore Windows Desktop & Taskbar shell classes
+        // Ignore Windows Desktop, Taskbar & Alt+Tab switcher shell classes
         let mut class_buf = [0u16; 128];
         let len = GetClassNameW(fg, &mut class_buf);
         if len > 0 {
             let cls = String::from_utf16_lossy(&class_buf[..len as usize]);
-            if matches!(
-                cls.as_str(),
-                "Progman"
-                    | "WorkerW"
-                    | "Shell_TrayWnd"
-                    | "Shell_SecondaryTrayWnd"
-                    | "Windows.UI.Core.CoreWindow"
-            ) {
+            if is_ignored_shell_class(&cls) {
                 return false;
             }
         }
@@ -158,14 +202,7 @@ pub fn is_any_window_overlapping_rect(
             if is_desktop_shell_window(hwnd, &cls) {
                 return BOOL(0);
             }
-            if matches!(
-                cls.as_str(),
-                "Progman"
-                    | "WorkerW"
-                    | "Shell_TrayWnd"
-                    | "Shell_SecondaryTrayWnd"
-                    | "Windows.UI.Core.CoreWindow"
-            ) {
+            if is_ignored_shell_class(&cls) {
                 return BOOL(1);
             }
         }
@@ -278,14 +315,7 @@ pub fn is_any_window_maximized_on_monitor(
             if is_desktop_shell_window(hwnd, &cls) {
                 return BOOL(0);
             }
-            if matches!(
-                cls.as_str(),
-                "Progman"
-                    | "WorkerW"
-                    | "Shell_TrayWnd"
-                    | "Shell_SecondaryTrayWnd"
-                    | "Windows.UI.Core.CoreWindow"
-            ) {
+            if is_ignored_shell_class(&cls) {
                 return BOOL(1);
             }
         }

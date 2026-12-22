@@ -267,16 +267,19 @@ pub fn spawn_all_workers(app: AppHandle) {
                 return Duration::from_millis(50);
             }
 
-            // Instant maximized-state check on every WinEvent (zero 500ms lag!)
-            if let Some(dock) = app.get_webview_window("dock") {
-                let mon_idx = ACTIVE_MONITOR_IDX.load(Ordering::SeqCst);
-                let m = get_monitor_metrics_by_index(&app, mon_idx);
-                let dock_hwnd = dock.hwnd().map(|h| h.0 as isize).unwrap_or(0);
-                let maximized = win::fullscreen::is_any_window_maximized_on_monitor(
-                    m.x, m.y, m.w, m.h, dock_hwnd,
-                );
-                if LAST_MAXIMIZED_STATE.swap(maximized, Ordering::SeqCst) != maximized {
-                    let _ = app.emit("dock:maximized-state", maximized);
+            // Instant maximized-state check on every WinEvent (skip while Alt+Tab switcher is open so Dock never jumps!)
+            let alt_tab_open = win::fullscreen::is_alt_tab_switcher_active();
+            if !alt_tab_open {
+                if let Some(dock) = app.get_webview_window("dock") {
+                    let mon_idx = ACTIVE_MONITOR_IDX.load(Ordering::SeqCst);
+                    let m = get_monitor_metrics_by_index(&app, mon_idx);
+                    let dock_hwnd = dock.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+                    let maximized = win::fullscreen::is_any_window_maximized_on_monitor(
+                        m.x, m.y, m.w, m.h, dock_hwnd,
+                    );
+                    if LAST_MAXIMIZED_STATE.swap(maximized, Ordering::SeqCst) != maximized {
+                        let _ = app.emit("dock:maximized-state", maximized);
+                    }
                 }
             }
 
@@ -301,7 +304,7 @@ pub fn spawn_all_workers(app: AppHandle) {
                 if get_external_foreground_hwnd().is_some() {
                     let _ = app.emit("window:switched", ());
                 }
-                if !is_dock_off() && !GAME_FULLSCREEN_ACTIVE.load(Ordering::SeqCst) {
+                if !alt_tab_open && !is_dock_off() && !GAME_FULLSCREEN_ACTIVE.load(Ordering::SeqCst) {
                     let cfg = crate::core::state::get_replace_cfg();
                     if cfg.enabled {
                         win::taskbar::preserve_hidden_taskbar_now();
@@ -595,7 +598,7 @@ pub fn spawn_all_workers(app: AppHandle) {
                 if DYNAMIC_ISLAND_ON.load(Ordering::SeqCst) {
                     if let Some(isl) = app.get_webview_window("island") {
                         wake_webview_visibility(&app, &isl);
-                        let _ = isl.show();
+                        win::vibrancy::show_overlay_no_alttab(&isl, true);
                     }
                 }
                 enforce_z_order(&app);

@@ -233,6 +233,55 @@ pub fn configure_overlay_window(window: &WebviewWindow, no_activate: bool) {
 #[cfg(not(target_os = "windows"))]
 pub fn configure_overlay_window(_window: &WebviewWindow, _no_activate: bool) {}
 
+/// Enforces `WS_EX_TOOLWINDOW` + clears `WS_EX_APPWINDOW` (guaranteeing the window NEVER appears
+/// in Windows 10/11 `Alt+Tab`) and shows it via pure Win32 `SW_SHOWNOACTIVATE` instead of Tauri's
+/// `window.show()` (which can re-trigger Tao's taskbar/Alt+Tab registration).
+#[cfg(target_os = "windows")]
+pub fn show_overlay_no_alttab(window: &WebviewWindow, no_activate: bool) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongW, IsWindowVisible, SetWindowLongW, SetWindowPos, ShowWindow, GWL_EXSTYLE,
+        SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE,
+        SW_SHOWNOACTIVATE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    };
+
+    if let Ok(raw_hwnd) = window.hwnd() {
+        let hwnd = HWND(raw_hwnd.0);
+        unsafe {
+            let ex = GetWindowLongW(hwnd, GWL_EXSTYLE);
+            let mut next = (ex | WS_EX_TOOLWINDOW.0 as i32) & !(WS_EX_APPWINDOW.0 as i32);
+            if no_activate {
+                next |= WS_EX_NOACTIVATE.0 as i32;
+            } else {
+                next &= !(WS_EX_NOACTIVATE.0 as i32);
+            }
+            if next != ex {
+                if IsWindowVisible(hwnd).as_bool() {
+                    let _ = ShowWindow(hwnd, SW_HIDE);
+                }
+                let _ = SetWindowLongW(hwnd, GWL_EXSTYLE, next);
+                let _ = SetWindowPos(
+                    hwnd,
+                    None,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                );
+            }
+            if !IsWindowVisible(hwnd).as_bool() {
+                let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn show_overlay_no_alttab(window: &WebviewWindow, _no_activate: bool) {
+    let _ = window.show();
+}
+
 #[cfg(target_os = "windows")]
 pub fn apply_dwm_theme(window: &WebviewWindow, is_light: bool) {
     use windows::Win32::Foundation::HWND;
