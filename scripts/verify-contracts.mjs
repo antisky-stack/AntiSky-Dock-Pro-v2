@@ -152,6 +152,35 @@ console.log("Running antiSky Dock Pro 2 contract verification...\n");
   }
 }
 
+// 7. Zero UTF-8 mojibake corruption across all source files (prevents Windows-1252/UTF-8 double-encoding)
+{
+  const mojibakeRe = /Ã[\u0080-\u00bf]|Ä[\u0080-\u00bf]|áº|á»|Æ°|Æ¡|â€|â†|âœ|âš|ðŸ|ï¸|\uFFFD/;
+  const allFiles = [
+    ...walk(path.join(root, "src"), [".ts", ".css"]),
+    ...walk(path.join(root, "src-tauri/src"), [".rs"]),
+    ...fs
+      .readdirSync(root)
+      .filter((f) => f.endsWith(".html"))
+      .map((f) => path.join(root, f)),
+  ];
+  const badFiles = [];
+  for (const f of allFiles) {
+    const txt = fs.readFileSync(f, "utf8");
+    const lines = txt.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      if (mojibakeRe.test(lines[i])) {
+        badFiles.push(`${path.relative(root, f)}:L${i + 1}`);
+        break;
+      }
+    }
+  }
+  if (badFiles.length === 0) {
+    pass("Zero UTF-8 mojibake detected across all TS, CSS, HTML & Rust source files");
+  } else {
+    fail(`UTF-8 mojibake detected in: ${badFiles.join(", ")}`);
+  }
+}
+
 console.log("");
 if (failures > 0) {
   console.error(`Contract verification failed with ${failures} error(s).`);

@@ -208,7 +208,7 @@ pub fn keep_desktop_widget_visible_on_desktop(app: &AppHandle) {
     unsafe {
         // Check whether the user is actually on the Desktop (Progman / WorkerW foreground).
         // When working inside a normal app (browser, IDE, etc.), NEVER raise desktopwidget
-        // in Z-order â€” doing so causes 1-frame flashes over the active app!
+        // in Z-order — doing so causes 1-frame flashes over the active app!
         let fg = GetForegroundWindow();
         let mut on_desktop = false;
         if !fg.0.is_null() {
