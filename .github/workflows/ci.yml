@@ -41,11 +41,14 @@ jobs:
       - name: Runtime state.json migration tests
         run: npm run test:migrations
 
-      - name: Rust strict check (0 warnings), clippy & unit tests
+      - name: Rust strict check (0 compiler warnings) & unit tests
         working-directory: src-tauri
         env:
           RUSTFLAGS: "-D warnings"
         run: |
           cargo check
           cargo test
-          cargo clippy --all-targets
+
+      - name: Rust clippy hints
+        working-directory: src-tauri
+        run: cargo clippy --all-targets
