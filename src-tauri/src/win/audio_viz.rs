@@ -13,14 +13,17 @@ const BAND_FREQS_HZ: [f32; 10] = [
     65.0, 125.0, 250.0, 450.0, 800.0, 1400.0, 2400.0, 4000.0, 6500.0, 10000.0,
 ];
 
-/// Computes 10 normalized (0..100) frequency bands from mono f32 samples using Goertzel filters.
-fn compute_bands(samples: &[f32], sample_rate: f32) -> [u8; 10] {
+/// Computes 10 normalized (0..100) frequency bands from mono f32 samples using Goertzel filters,
+/// with perceptual treble tilt and adaptive peak normalization (AGC) so bars dance evenly
+/// regardless of master volume differences across PCs.
+fn compute_bands(samples: &[f32], sample_rate: f32, agc_peak: &mut f32) -> [u8; 10] {
     let n = samples.len();
     if n < 32 || sample_rate <= 1000.0 {
         return [0; 10];
     }
     let nf = n as f32;
-    let mut out = [0u8; 10];
+    let mut mags = [0.0f32; 10];
+    let mut frame_max = 0.0f32;
 
     for (bi, &freq) in BAND_FREQS_HZ.iter().enumerate() {
         let omega = 2.0 * std::f32::consts::PI * freq / sample_rate;
@@ -36,11 +39,29 @@ fn compute_bands(samples: &[f32], sample_rate: f32) -> [u8; 10] {
             s1 = s0;
         }
         let power = (s1 * s1 + s2 * s2 - coeff * s1 * s2).max(0.0);
-        let mag = power.sqrt() / (nf * 0.25);
-        // Logarithmic perceptual scaling
-        let db_boost = (1.0 + mag * 18.0).ln() / (1.0f32 + 18.0).ln();
-        let val = (db_boost * 100.0).clamp(0.0, 100.0).round() as u8;
-        out[bi] = val;
+        // Gentle perceptual treble tilt (+16% per band) so mids/highs stay lively alongside bass
+        let tilt = 1.0 + (bi as f32) * 0.16;
+        let mag = (power.sqrt() / (nf * 0.25)) * tilt;
+        mags[bi] = mag;
+        if mag > frame_max {
+            frame_max = mag;
+        }
+    }
+
+    // Smooth Automatic Gain Control (fast attack on loud peaks, slow decay when quiet)
+    if frame_max > *agc_peak {
+        *agc_peak = *agc_peak * 0.7 + frame_max * 0.3;
+    } else {
+        *agc_peak = (*agc_peak * 0.985).max(0.08);
+    }
+    let norm_ref = agc_peak.max(0.08);
+
+    let mut out = [0u8; 10];
+    for bi in 0..10 {
+        let rel = (mags[bi] / norm_ref).clamp(0.0, 1.5);
+        // Logarithmic perceptual curve (prevents hard flat-top saturation)
+        let curved = (1.0 + rel * 5.0).ln() / (1.0f32 + 5.0 * 1.15).ln();
+        out[bi] = (curved * 100.0).clamp(0.0, 100.0).round() as u8;
     }
     out
 }
@@ -134,6 +155,7 @@ pub fn run_audio_visualizer_loop(app: AppHandle) {
 
             let mut mono_buf: Vec<f32> = Vec::with_capacity(1024);
             let mut silent_ticks = 0u32;
+            let mut agc_peak = 0.25f32;
 
             loop {
                 let island_on = DYNAMIC_ISLAND_ON.load(Ordering::Relaxed);
@@ -198,7 +220,7 @@ pub fn run_audio_visualizer_loop(app: AppHandle) {
                 }
 
                 let raw = if mono_buf.len() >= 64 {
-                    compute_bands(&mono_buf, sample_rate)
+                    compute_bands(&mono_buf, sample_rate, &mut agc_peak)
                 } else {
                     [0u8; 10]
                 };

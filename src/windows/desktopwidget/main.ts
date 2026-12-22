@@ -1,5 +1,5 @@
 import { type DesktopWidgetTheme, type DockSettings, type MediaState, type TabItem } from "../../core/state";
-import { getDesktopRegionColor, safeEmit, safeListen, syncDesktopWidget } from "../../core/tauri-bridge";
+import { getDesktopRegionColor, listenAudioSpectrum, safeEmit, safeListen, syncDesktopWidget } from "../../core/tauri-bridge";
 import {
   ensureWallpaperLoaded,
   isCanvasTheme,
@@ -631,13 +631,12 @@ void safeListen<MediaState>("media:sync", (m) => {
   }
 });
 
-void safeListen<number[]>("audio:spectrum", (bars) => {
-  if (!Array.isArray(bars) || !bars.length) return;
+void listenAudioSpectrum((bars) => {
   lastSpectrumAt = Date.now();
   pushLiveSpectrum(bars);
-  // Smooth overall energy only (no jagged per-bar jumps)
+  // `listenAudioSpectrum` guarantees normalized [0.0..1.0] floats
   const avg = bars.reduce((s, v) => s + v, 0) / bars.length;
-  rawAudioLevel = Math.min(1, avg * 1.6);
+  rawAudioLevel = Math.min(1, avg * 1.45);
 });
 
 void safeListen("desktopwidget:refresh-wallpaper", () => {

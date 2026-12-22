@@ -1151,6 +1151,8 @@ cd.addEventListener("click", (e) => {
   }
   if (t.dataset.th) {
     patch.th = t.dataset.th as DockSettings["th"];
+    // Clear any manual dockBgColor override so the chosen Theme palette is immediately visible
+    patch.dockBgColor = "";
     // Auto-enable Liquid Glass sheen when choosing Dark Glass
     if (patch.th === "dark-glass") {
       patch.lg = true;

@@ -129,11 +129,16 @@ pub fn set_replace_taskbar(
                 let raw_isize = raw_hwnd.0 as isize;
                 let edge_enum = AppBarEdge::from_str(&pos);
                 win::appbar::set_appbar(raw_isize, edge_enum, m.x, m.y, m.w, m.h, phys_thick);
-                // Re-assert AppBar after Win11's async ABM_SETSTATE (~160ms) settles so WorkArea stays reserved
+                // Re-verify AppBar after Win11's async ABM_SETSTATE (~160-500ms) settles;
+                // set_appbar checks actual GetMonitorInfoW rcWork and re-registers if Explorer reset it.
                 let app_c = app.clone();
                 std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_millis(220));
-                    if get_replace_cfg().enabled {
+                    for delay_ms in [240u64, 520u64, 1200u64] {
+                        std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+                        if !get_replace_cfg().enabled {
+                            break;
+                        }
+                        win::taskbar::preserve_hidden_taskbar_now();
                         win::appbar::set_appbar(raw_isize, edge_enum, m.x, m.y, m.w, m.h, phys_thick);
                         let app_ui = app_c.clone();
                         let _ = app_c.run_on_main_thread(move || {

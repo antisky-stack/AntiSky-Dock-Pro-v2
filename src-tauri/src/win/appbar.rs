@@ -104,6 +104,62 @@ pub fn needs_reposition(edge: AppBarEdge, thickness_px: i32) -> bool {
     st.registered && (st.edge != edge || (st.thickness_px - thickness_px).abs() > 8)
 }
 
+/// Verifies with Windows (`GetMonitorInfoW`) that the OS work area (`rcWork`) on the target
+/// monitor actually reflects an active AppBar reservation along `edge`.
+/// On Windows 11, Explorer's async `ABM_SETSTATE(ABS_AUTOHIDE)` transition can silently reset
+/// `rcWork` ~150-350ms after `ABM_SETPOS`; checking `rcWork` directly prevents stale local state.
+#[cfg(target_os = "windows")]
+pub fn is_workarea_reserved(
+    edge: AppBarEdge,
+    mon_x: i32,
+    mon_y: i32,
+    mon_w: i32,
+    mon_h: i32,
+    thickness_px: i32,
+) -> bool {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    };
+
+    let min_expected = (thickness_px / 2).max(16);
+    unsafe {
+        let hmon = MonitorFromPoint(
+            POINT {
+                x: mon_x + mon_w / 2,
+                y: mon_y + mon_h / 2,
+            },
+            MONITOR_DEFAULTTONEAREST,
+        );
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if GetMonitorInfoW(hmon, &mut info).as_bool() {
+            let r = info.rcWork;
+            return match edge {
+                AppBarEdge::Bottom => (mon_y + mon_h) - r.bottom >= min_expected,
+                AppBarEdge::Top => r.top - mon_y >= min_expected,
+                AppBarEdge::Left => r.left - mon_x >= min_expected,
+                AppBarEdge::Right => (mon_x + mon_w) - r.right >= min_expected,
+            };
+        }
+    }
+    true
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn is_workarea_reserved(
+    _edge: AppBarEdge,
+    _mon_x: i32,
+    _mon_y: i32,
+    _mon_w: i32,
+    _mon_h: i32,
+    _thickness_px: i32,
+) -> bool {
+    true
+}
+
 #[cfg(target_os = "windows")]
 pub fn set_appbar(
     hwnd_raw: isize,
@@ -122,7 +178,9 @@ pub fn set_appbar(
     use windows::Win32::UI::WindowsAndMessaging::WM_USER;
 
     let mut st = APPBAR_STATE.lock().unwrap_or_else(|e| e.into_inner());
+    let workarea_ok = is_workarea_reserved(edge, mon_x, mon_y, mon_w, mon_h, thickness_px);
     if st.registered
+        && workarea_ok
         && st.hwnd_raw == hwnd_raw
         && st.edge == edge
         && st.mon_x == mon_x
@@ -137,11 +195,13 @@ pub fn set_appbar(
     let hwnd = HWND(hwnd_raw as *mut core::ffi::c_void);
     let was_taskbar_hidden = crate::win::taskbar::is_os_taskbar_actually_hidden();
 
-    // Edge-case protection: if edge, monitor, hwnd, OR thickness changed significantly (e.g. Mini 76px <-> Full 310px),
-    // cleanly ABM_REMOVE and re-register so Windows 10/11 ALWAYS reflows maximized apps immediately!
+    // Edge-case protection: if edge, monitor, hwnd, thickness changed significantly, OR Windows 11
+    // dropped our workarea reservation (workarea_ok == false), cleanly ABM_REMOVE and re-register
+    // so Windows 10/11 ALWAYS reflows maximized apps immediately!
     let thickness_jumped = (st.thickness_px - thickness_px).abs() > 8;
     if st.registered
-        && (st.edge != edge
+        && (!workarea_ok
+            || st.edge != edge
             || st.mon_x != mon_x
             || st.mon_y != mon_y
             || st.hwnd_raw != hwnd_raw

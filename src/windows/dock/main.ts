@@ -222,9 +222,15 @@ function applyAll(fromRemote = false): void {
   lastEdgeSent = S.pos;
 
   const wantReplace = Boolean(S.replaceTaskbar) && !S.off;
-  if (wantReplace !== lastReplaceState || (wantReplace && edgeUpdated)) {
+  const replaceChanged = wantReplace !== lastReplaceState || (wantReplace && edgeUpdated);
+  if (replaceChanged) {
     lastReplaceState = wantReplace;
-    void setReplaceTaskbar(wantReplace, S.pos, 48, S.monitorIndex);
+    // Serialize geometry sync strictly AFTER setReplaceTaskbar so sync_dock_geometry
+    // NEVER races with stale `replace_enabled=false` and wipes out AppBar on Win10/Win11 boot!
+    void setReplaceTaskbar(wantReplace, S.pos, 48, S.monitorIndex).then(() => {
+      geo.invalidate();
+      geo.syncNow(true);
+    });
   }
 
   const dwEnabled = Boolean(S.desktopWidget) && !S.off;
@@ -234,10 +240,12 @@ function applyAll(fromRemote = false): void {
     void syncDesktopWidget(dwEnabled, S.desktopWidgetPos || "center", false);
   }
 
-  if (edgeUpdated) {
-    geo.syncNow(true);
-  } else {
-    geo.schedule(24);
+  if (!replaceChanged) {
+    if (edgeUpdated) {
+      geo.syncNow(true);
+    } else {
+      geo.schedule(24);
+    }
   }
 
   if (!fromRemote) {

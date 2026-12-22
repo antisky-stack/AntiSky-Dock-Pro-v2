@@ -1,5 +1,77 @@
 /* antiSky dock pro 2 — Liquid Glass 3-Pill Floating Bar (Windows 10 & Windows 11) */
 
+/* Theme palettes for Pro 2 pills & unified/maximized bar (all 7 Appearance themes) */
+:root,
+:root[data-th="night"] {
+  --p2-th-top: 26, 34, 54;
+  --p2-th-bot: 13, 18, 30;
+  --p2-th-bd: rgba(130, 175, 255, 0.26);
+  --p2-th-fg: #eef3ff;
+  --p2-th-shine: rgba(255, 255, 255, 0.24);
+  --p2-th-dot: #3ddbb0;
+  --p2-th-dot-glow: rgba(61, 219, 176, 0.85);
+}
+
+:root[data-th="dark-glass"] {
+  --p2-th-top: 16, 20, 30;
+  --p2-th-bot: 6, 8, 13;
+  --p2-th-bd: rgba(110, 231, 245, 0.34);
+  --p2-th-fg: #f4f7ff;
+  --p2-th-shine: rgba(180, 245, 255, 0.32);
+  --p2-th-dot: #6ee7f5;
+  --p2-th-dot-glow: rgba(110, 231, 245, 0.9);
+}
+
+:root[data-th="catppuccin"] {
+  --p2-th-top: 45, 44, 68;
+  --p2-th-bot: 26, 26, 42;
+  --p2-th-bd: rgba(203, 166, 247, 0.38);
+  --p2-th-fg: #cdd6f4;
+  --p2-th-shine: rgba(203, 166, 247, 0.28);
+  --p2-th-dot: #cba6f7;
+  --p2-th-dot-glow: rgba(203, 166, 247, 0.9);
+}
+
+:root[data-th="graphite"] {
+  --p2-th-top: 52, 56, 68;
+  --p2-th-bot: 30, 33, 41;
+  --p2-th-bd: rgba(255, 180, 84, 0.32);
+  --p2-th-fg: #eef1f8;
+  --p2-th-shine: rgba(255, 224, 178, 0.22);
+  --p2-th-dot: #ffb454;
+  --p2-th-dot-glow: rgba(255, 180, 84, 0.88);
+}
+
+:root[data-th="aurora"] {
+  --p2-th-top: 56, 38, 102;
+  --p2-th-bot: 24, 16, 52;
+  --p2-th-bd: rgba(183, 156, 255, 0.42);
+  --p2-th-fg: #f1ecff;
+  --p2-th-shine: rgba(196, 181, 253, 0.32);
+  --p2-th-dot: #b79cff;
+  --p2-th-dot-glow: rgba(183, 156, 255, 0.92);
+}
+
+:root[data-th="light"] {
+  --p2-th-top: 255, 255, 255;
+  --p2-th-bot: 232, 239, 250;
+  --p2-th-bd: rgba(255, 255, 255, 0.85);
+  --p2-th-fg: #161b26;
+  --p2-th-shine: rgba(255, 255, 255, 0.95);
+  --p2-th-dot: #0b8f7e;
+  --p2-th-dot-glow: rgba(11, 143, 126, 0.7);
+}
+
+:root[data-th="frost"] {
+  --p2-th-top: 244, 248, 255;
+  --p2-th-bot: 218, 232, 252;
+  --p2-th-bd: rgba(255, 255, 255, 0.9);
+  --p2-th-fg: #141926;
+  --p2-th-shine: rgba(255, 255, 255, 0.96);
+  --p2-th-dot: #007aff;
+  --p2-th-dot-glow: rgba(0, 122, 255, 0.72);
+}
+
 .dock-shell.pro2-active {
   padding: 0 14px var(--p2-offset, 10px);
   justify-content: flex-end;
@@ -54,24 +126,28 @@
   pointer-events: auto;
   background: linear-gradient(
     180deg,
-    rgba(var(--p2-bg-rgb, 36, 40, 46), var(--p2-alpha-top, 0.48)) 0%,
-    rgba(var(--p2-bg-rgb, 18, 21, 26), var(--p2-alpha, 0.62)) 100%
+    rgba(var(--p2-bg-rgb, var(--p2-th-top, 36, 40, 46)), var(--p2-alpha-top, 0.48)) 0%,
+    rgba(var(--p2-bg-rgb, var(--p2-th-bot, 18, 21, 26)), var(--p2-alpha, 0.62)) 100%
   );
   backdrop-filter: blur(var(--p2-blur, 28px)) saturate(180%);
   -webkit-backdrop-filter: blur(var(--p2-blur, 28px)) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  border: 1px solid var(--p2-th-bd, rgba(255, 255, 255, 0.24));
+  box-shadow: inset 0 1px 0 var(--p2-th-shine, rgba(255, 255, 255, 0.24));
+  color: var(--p2-th-fg, #f6f8fc);
 }
 
-:root[data-th="light"] .dock-shell.pro2-active:not(.pro2-maximized) > .pro2-bar.pro2-unified,
-:root[data-th="frost"] .dock-shell.pro2-active:not(.pro2-maximized) > .pro2-bar.pro2-unified {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.76) 0%,
-    rgba(235, 240, 248, 0.7) 100%
-  );
-  border-color: rgba(255, 255, 255, 0.82);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+:root.lg .dock-shell.pro2-active:not(.pro2-maximized) > .pro2-bar.pro2-unified,
+:root.lg .pro2-pill {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.44),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.1),
+    0 14px 32px rgba(0, 0, 0, 0.34);
+}
+
+:root.adaptive-glass:not(.has-max-win) .pro2-pill,
+:root.adaptive-glass:not(.has-max-win) .dock-shell.pro2-active:not(.pro2-maximized) > .pro2-bar.pro2-unified {
+  --p2-alpha: 0.34;
+  --p2-alpha-top: 0.26;
 }
 
 .dock-shell.pro2-active:not(.pro2-maximized) > .pro2-bar.pro2-unified .pro2-center-wrap {
@@ -125,32 +201,20 @@
   border-radius: 22px;
   background: linear-gradient(
     180deg,
-    rgba(var(--p2-bg-rgb, 36, 40, 46), var(--p2-alpha-top, 0.44)) 0%,
-    rgba(var(--p2-bg-rgb, 18, 21, 26), var(--p2-alpha, 0.56)) 100%
+    rgba(var(--p2-bg-rgb, var(--p2-th-top, 36, 40, 46)), var(--p2-alpha-top, 0.44)) 0%,
+    rgba(var(--p2-bg-rgb, var(--p2-th-bot, 18, 21, 26)), var(--p2-alpha, 0.56)) 100%
   );
   backdrop-filter: blur(var(--p2-blur, 28px)) saturate(180%);
   -webkit-backdrop-filter: blur(var(--p2-blur, 28px)) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
-  color: #f6f8fc;
+  border: 1px solid var(--p2-th-bd, rgba(255, 255, 255, 0.24));
+  box-shadow: inset 0 1px 0 var(--p2-th-shine, rgba(255, 255, 255, 0.24));
+  color: var(--p2-th-fg, #f6f8fc);
   font-family: "Segoe UI Variable Display", "Segoe UI Variable Text", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   transition:
     transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
     background 0.22s ease,
     border-radius 0.22s ease;
-}
-
-:root[data-th="light"] .pro2-pill,
-:root[data-th="frost"] .pro2-pill {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.72) 0%,
-    rgba(235, 240, 248, 0.66) 100%
-  );
-  border-color: rgba(255, 255, 255, 0.78);
-  color: #161b26;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .pro2-sep {
@@ -361,11 +425,12 @@
   border-bottom: 0 !important;
   background: linear-gradient(
     180deg,
-    rgba(var(--p2-bg-rgb, 24, 27, 33), max(var(--p2-alpha, 0.56), 0.78)) 0%,
-    rgba(var(--p2-bg-rgb, 14, 17, 22), max(var(--p2-alpha, 0.56), 0.88)) 100%
+    rgba(var(--p2-bg-rgb, var(--p2-th-top, 24, 27, 33)), max(var(--p2-alpha, 0.56), 0.78)) 0%,
+    rgba(var(--p2-bg-rgb, var(--p2-th-bot, 14, 17, 22)), max(var(--p2-alpha, 0.56), 0.88)) 100%
   );
   backdrop-filter: blur(var(--p2-blur, 28px)) saturate(165%);
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  border-top: 1px solid var(--p2-th-bd, rgba(255, 255, 255, 0.14));
+  color: var(--p2-th-fg, #f6f8fc);
   align-items: center;
   justify-content: space-between;
   padding: 0 12px;
@@ -518,8 +583,8 @@
 .pro2-app-item.active .pro2-app-dot {
   width: 12px;
   margin-left: -6px;
-  background: #e8f6ff;
-  box-shadow: 0 0 7px rgba(96, 196, 255, 0.85);
+  background: var(--p2-th-dot, #e8f6ff);
+  box-shadow: 0 0 7px var(--p2-th-dot-glow, rgba(96, 196, 255, 0.85));
 }
 
 .pro2-trash-btn svg {

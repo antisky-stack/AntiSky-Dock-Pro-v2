@@ -352,6 +352,33 @@
   2. Thêm `show_notifications_popup` & `list_windows_notifications`, đổi nút chuông (`data-p2="notif"`) mở popup `.p2-qs-card` riêng (toggle khi bấm lại) có nút làm mới `↻`, xóa từng thông báo `×` / `Xóa hết` (vừa ẩn trong popup vừa xóa thật trong Action Center của Windows qua `ToastNotificationManager::History()` — `RemoveGroupedTagWithId` / `ClearWithId`) và nút `↗` mở Trung tâm thông báo gốc của Windows khi cần.
 - **Bất biến cần giữ:** Luôn copy `wpndatabase.db` (+ `-wal`/`-shm`) ra thư mục tạm rồi đọc chỉ đọc (`SQLITE_OPEN_READONLY`) để không khóa service thông báo của Windows.
 
+---
+
+## 32. Sửa lỗi Win 10 & Win 11: Dock đè app lúc boot, mất Dynamic Island, sóng nhạc kịch trần & Theme không đổi
+- **Files:** `src-tauri/src/win/appbar.rs`, `src-tauri/src/commands/dock.rs`, `src-tauri/src/core/window_manager.rs`, `src-tauri/src/workers/mod.rs`, `src-tauri/src/win/audio_viz.rs`, `src/core/tauri-bridge.ts`, `src/windows/dock/main.ts`, `src/windows/island/main.ts`, `src/windows/desktopwidget/main.ts`, `src/windows/desktopwidget/canvas-themes.ts`, `src/windows/settings/main.ts`, `src/styles/pro2.css`.
+- **Nguyên nhân & Đã sửa:**
+  1. **Dock đè app/trình duyệt lúc khởi động (cả Win 10 & Win 11):**
+     - `applyAll()` ở `dock/main.ts` gọi song song `setReplaceTaskbar` và `geo.syncNow(true)` → `sync_dock_geometry` chạy trước với `replace_enabled = false` và gọi `remove_appbar()` xóa mất AppBar ngay lúc boot.
+     - Trên Win 11, Explorer xử lý `ABM_SETSTATE(ABS_AUTOHIDE)` bất đồng bộ làm reset `rcWork`, nhưng `set_appbar` early-return theo biến cục bộ `st.registered = true`.
+     - **Sửa:** Tuần tự hóa `geo.syncNow(true)` chạy **sau** `setReplaceTaskbar(...).then(...)`; thêm `is_workarea_reserved()` truy vấn trực tiếp `GetMonitorInfoW` (`rcWork`) từ Windows để tự đăng ký lại AppBar khi OS reset `rcWork` (kèm 3 nhịp kiểm chứng 240/520/1200ms và self-heal khi chuyển cửa sổ).
+  2. **Dynamic Island biến mất sau tối ưu lazy-load:**
+     - `position_dynamic_island` trả về sớm khi `visible = false` (chế độ Tự ẩn / Chỉ hiện nhắc giờ) mà không tạo cửa sổ `island`, nên listener `island:alert`/`media:sync` không bao giờ chạy.
+     - **Sửa:** Luôn lazy-create `island` khi `enabled = true` (ẩn nếu `visible = false`, hiện nếu `visible = true`) với cờ `ISLAND_WANT_VISIBLE`; sửa selector `.isl-eq` → `.isl-wave`.
+  3. **Sóng nhạc bị kẹt 100% ở gần hết các thanh:**
+     - Rust `audio_viz.rs` phát `audio:spectrum` dạng `[u8; 10]` (`0..100`) nhưng `desktopwidget` đọc trực tiếp như `0.0..1.0` (lệch 100 lần).
+     - **Sửa:** Chuẩn hóa tập trung 1 chỗ qua `listenAudioSpectrum` trong `src/core/tauri-bridge.ts` (luôn trả về `0.0..1.0` cho mọi consumer), đồng thời bổ sung **AGC + treble tilt** trong `audio_viz.rs` để sóng chạy đều ở mọi mức âm lượng giữa các máy.
+  4. **Theme ở tab Giao diện đa số không đổi màu Dock:**
+     - `pro2.css` hardcode nền tối và chỉ có rule cho `light` / `frost`, bỏ quên 5 theme còn lại (`night`, `dark-glass`, `catppuccin`, `graphite`, `aurora`).
+     - **Sửa:** Định nghĩa đầy đủ token `--p2-th-*` cho cả 7 theme + Liquid Glass + Adaptive Glass trong `pro2.css`, và tự xóa `dockBgColor` khi bấm chọn Theme mới trong `settings/main.ts`.
+- **Bất biến cần giữ & Checklist trước khi release (Win 10 + Win 11):**
+  - Không bao giờ tin biến static `registered` cho AppBar/Taskbar — luôn kiểm chứng bằng OS API (`GetMonitorInfoW` / `IsWindowVisible`).
+  - Mọi consumer sóng nhạc phải dùng `listenAudioSpectrum` (`0.0..1.0`) thay vì `safeListen("audio:spectrum")` thô.
+  - Checklist test nhanh trước khi release trên cả Win 10 & Win 11:
+    1. Bật sẵn `replaceTaskbar: true`, khởi động lại app → Maximize Chrome/Edge xem có bị Dock đè không.
+    2. Bật Dynamic Island (cả 2 chế độ: luôn hiện & tự ẩn) → bấm **Báo thử** và đổi bài nhạc.
+    3. Mở nhạc ở mức volume 20% và 90% → kiểm tra sóng nhạc nhảy đều các thanh.
+    4. Bấm lần lượt cả 7 Theme ở tab Giao diện → xác nhận Dock đổi màu/viền/chấm active rõ ràng.
+
 
 
 

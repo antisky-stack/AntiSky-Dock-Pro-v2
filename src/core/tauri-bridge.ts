@@ -47,6 +47,19 @@ export async function safeListen<T>(event: string, cb: (payload: T) => void): Pr
   return listen<T>(event, (e) => cb(e.payload));
 }
 
+/**
+ * Unified IPC contract for `audio:spectrum`:
+ * Rust WASAPI `audio_viz` emits integer bands in `[0..100]`.
+ * Always normalize into `[0.0..1.0]` floats here so every consumer (Desktop Widget,
+ * Dynamic Island, future visualizers) shares the exact same unit with zero 100x drift.
+ */
+export function listenAudioSpectrum(cb: (bandsNormalized: number[]) => void): Promise<UnlistenFn> {
+  return safeListen<number[]>("audio:spectrum", (raw) => {
+    if (!Array.isArray(raw) || !raw.length) return;
+    cb(raw.map((v) => Math.max(0, Math.min(1, Number(v || 0) / 100))));
+  });
+}
+
 // High-level window & dock commands
 export function syncDockGeometry(
   height: number,

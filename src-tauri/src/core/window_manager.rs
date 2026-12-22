@@ -704,13 +704,13 @@ pub fn sync_dock_geometry(
         *lock_safe(&LAST_FULL_DOCK_GEO) = (x, y, phys_w, phys_h);
     }
 
-    // Keep AppBar config updated
+    // Keep AppBar config updated (horizontal Pro 2 always reserves the 48px bar height, not magnification headroom)
     let mut cfg = get_replace_cfg();
     cfg.edge = edge.to_string();
     cfg.thickness = if is_vertical {
         phys_w as f64 / m.scale
     } else {
-        phys_h as f64 / m.scale
+        48.0
     };
     set_replace_cfg(cfg);
 
@@ -1161,22 +1161,16 @@ pub fn position_dynamic_island(
 ) -> Result<(), String> {
     use std::sync::atomic::AtomicBool;
     static ISLAND_CREATING: AtomicBool = AtomicBool::new(false);
+    static ISLAND_WANT_VISIBLE: AtomicBool = AtomicBool::new(false);
 
     crate::core::state::DYNAMIC_ISLAND_ON.store(enabled, Ordering::SeqCst);
+    ISLAND_WANT_VISIBLE.store(enabled && visible, Ordering::SeqCst);
+
     if !enabled {
         destroy_window_deferred(app, "island");
         return Ok(());
     }
 
-    if !visible {
-        if let Some(island) = app.get_webview_window("island") {
-            let _ = island.hide();
-            trim_hidden_window_memory(app, &island);
-        }
-        return Ok(());
-    }
-
-    let _ = expanded;
     let mon_idx = ACTIVE_MONITOR_IDX.load(Ordering::SeqCst);
     let m = get_monitor_metrics_by_index(app, mon_idx);
     let lw = 380.0;
@@ -1194,6 +1188,11 @@ pub fn position_dynamic_island(
     };
 
     if let Some(island) = app.get_webview_window("island") {
+        if !visible {
+            let _ = island.hide();
+            trim_hidden_window_memory(app, &island);
+            return Ok(());
+        }
         wake_webview_visibility(app, &island);
         let _ = island.set_min_size(Some(PhysicalSize::new(32, 24)));
         let _ = island.set_size(PhysicalSize::new(pw, ph));
@@ -1206,6 +1205,9 @@ pub fn position_dynamic_island(
         return Ok(());
     }
 
+    // Always lazily create the island WebView whenever `enabled == true` (even in Auto-Hide / Reports-Only
+    // mode where `visible == false`), so its JS event listeners (`island:alert`, `notifications:push`,
+    // `media:sync`) stay alive and can pop the pill open immediately when an event arrives!
     if ISLAND_CREATING.swap(true, Ordering::SeqCst) {
         return Ok(());
     }
@@ -1240,11 +1242,13 @@ pub fn position_dynamic_island(
                 let _ = island.set_position(PhysicalPosition::new(px, py));
                 force_webview_bounds_sync(&island, pw, ph);
                 win::vibrancy::set_window_hit_regions(&island, &[island_hit]);
-                if crate::core::state::DYNAMIC_ISLAND_ON.load(Ordering::SeqCst) {
+                if !crate::core::state::DYNAMIC_ISLAND_ON.load(Ordering::SeqCst) {
+                    let _ = island.destroy();
+                } else if ISLAND_WANT_VISIBLE.load(Ordering::SeqCst) {
                     let _ = island.show();
                     bring_popup_above_dock(&app_ui, &island, false);
                 } else {
-                    let _ = island.destroy();
+                    let _ = island.hide();
                 }
             });
         }

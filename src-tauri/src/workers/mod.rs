@@ -303,7 +303,8 @@ pub fn spawn_all_workers(app: AppHandle) {
                 }
                 if !is_dock_off() && !GAME_FULLSCREEN_ACTIVE.load(Ordering::SeqCst) {
                     let cfg = crate::core::state::get_replace_cfg();
-                    if cfg.enabled && !win::appbar::is_registered() {
+                    if cfg.enabled {
+                        win::taskbar::preserve_hidden_taskbar_now();
                         if let Some(dock) = app.get_webview_window("dock") {
                             if let Ok(raw) = dock.hwnd() {
                                 let mon_idx = ACTIVE_MONITOR_IDX.load(Ordering::SeqCst);
@@ -314,15 +315,22 @@ pub fn spawn_all_workers(app: AppHandle) {
                                     48.0
                                 };
                                 let phys_thick = (bar_logical * m.scale).round() as i32;
-                                win::appbar::set_appbar(
-                                    raw.0 as isize,
-                                    win::appbar::AppBarEdge::from_str(&cfg.edge),
-                                    m.x,
-                                    m.y,
-                                    m.w,
-                                    m.h,
-                                    phys_thick,
-                                );
+                                let edge_enum = win::appbar::AppBarEdge::from_str(&cfg.edge);
+                                if !win::appbar::is_registered()
+                                    || !win::appbar::is_workarea_reserved(
+                                        edge_enum, m.x, m.y, m.w, m.h, phys_thick,
+                                    )
+                                {
+                                    win::appbar::set_appbar(
+                                        raw.0 as isize,
+                                        edge_enum,
+                                        m.x,
+                                        m.y,
+                                        m.w,
+                                        m.h,
+                                        phys_thick,
+                                    );
+                                }
                             }
                         }
                     }

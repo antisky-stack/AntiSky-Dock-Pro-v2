@@ -80,8 +80,9 @@ let bass = 0;
 let liveBars: number[] = [];
 let liveBarsAt = 0;
 
+/** Receives normalized `[0.0..1.0]` spectrum bands from `listenAudioSpectrum`. */
 export function pushLiveSpectrum(bars: number[]): void {
-  liveBars = bars;
+  liveBars = bars.map((v) => Math.max(0, Math.min(1, Number(v || 0))));
   liveBarsAt = Date.now();
 }
 
