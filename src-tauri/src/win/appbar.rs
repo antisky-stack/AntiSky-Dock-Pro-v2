@@ -160,6 +160,76 @@ pub fn is_workarea_reserved(
     true
 }
 
+/// Dedicated invisible Win32 helper HWND for `SHAppBarMessage`.
+/// Decoupling the AppBar reservation from the real WebView2 `dock` HWND guarantees
+/// Windows Explorer NEVER shifts, clips, or pushes the Dock 48px upward on `Alt+Tab`
+/// or when exiting fullscreen games!
+#[cfg(target_os = "windows")]
+fn get_or_create_appbar_helper_hwnd() -> isize {
+    use std::sync::mpsc;
+    use std::sync::OnceLock;
+    use windows::core::w;
+    use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, RegisterClassW,
+        TranslateMessage, MSG, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+    };
+
+    static HELPER_HWND: OnceLock<isize> = OnceLock::new();
+    *HELPER_HWND.get_or_init(|| {
+        unsafe extern "system" fn wndproc(
+            hwnd: HWND,
+            msg: u32,
+            wparam: WPARAM,
+            lparam: LPARAM,
+        ) -> LRESULT {
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
+
+        let (tx, rx) = mpsc::channel::<isize>();
+        let _ = std::thread::Builder::new()
+            .name("win32-appbar-host".into())
+            .spawn(move || unsafe {
+                let hinst: HINSTANCE = GetModuleHandleW(None).map(Into::into).unwrap_or_default();
+                let cls = w!("antiSkyAppBarHostWnd");
+                let wc = WNDCLASSW {
+                    lpfnWndProc: Some(wndproc),
+                    hInstance: hinst,
+                    lpszClassName: cls,
+                    ..Default::default()
+                };
+                let _ = RegisterClassW(&wc);
+                let hwnd = CreateWindowExW(
+                    WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                    cls,
+                    w!("antiSkyAppBarHost"),
+                    WS_POPUP,
+                    0,
+                    0,
+                    0,
+                    0,
+                    None,
+                    None,
+                    hinst,
+                    None,
+                )
+                .map(|h| h.0 as isize)
+                .unwrap_or(0);
+                let _ = tx.send(hwnd);
+                if hwnd == 0 {
+                    return;
+                }
+                let mut msg = MSG::default();
+                while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                    let _ = TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+            });
+        rx.recv_timeout(std::time::Duration::from_millis(800)).unwrap_or(0)
+    })
+}
+
 #[cfg(target_os = "windows")]
 pub fn set_appbar(
     hwnd_raw: isize,
@@ -177,11 +247,15 @@ pub fn set_appbar(
     };
     use windows::Win32::UI::WindowsAndMessaging::WM_USER;
 
+    // Always prefer our dedicated invisible AppBar helper HWND so Explorer never moves `dock`!
+    let helper = get_or_create_appbar_helper_hwnd();
+    let target_hwnd_raw = if helper != 0 { helper } else { hwnd_raw };
+
     let mut st = APPBAR_STATE.lock().unwrap_or_else(|e| e.into_inner());
     let workarea_ok = is_workarea_reserved(edge, mon_x, mon_y, mon_w, mon_h, thickness_px);
     if st.registered
         && workarea_ok
-        && st.hwnd_raw == hwnd_raw
+        && st.hwnd_raw == target_hwnd_raw
         && st.edge == edge
         && st.mon_x == mon_x
         && st.mon_y == mon_y
@@ -192,7 +266,7 @@ pub fn set_appbar(
         return;
     }
 
-    let hwnd = HWND(hwnd_raw as *mut core::ffi::c_void);
+    let hwnd = HWND(target_hwnd_raw as *mut core::ffi::c_void);
     let was_taskbar_hidden = crate::win::taskbar::is_os_taskbar_actually_hidden();
 
     // Edge-case protection: if edge, monitor, hwnd, thickness changed significantly, OR Windows 11
@@ -204,7 +278,7 @@ pub fn set_appbar(
             || st.edge != edge
             || st.mon_x != mon_x
             || st.mon_y != mon_y
-            || st.hwnd_raw != hwnd_raw
+            || st.hwnd_raw != target_hwnd_raw
             || thickness_jumped)
     {
         let mut old_abd = APPBARDATA {
@@ -265,7 +339,7 @@ pub fn set_appbar(
         if !st.registered {
             let _ = SHAppBarMessage(ABM_NEW, &mut abd);
             st.registered = true;
-            st.hwnd_raw = hwnd_raw;
+            st.hwnd_raw = target_hwnd_raw;
         }
         let _ = SHAppBarMessage(ABM_QUERYPOS, &mut abd);
         // Preserve requested thickness on the target edge while letting Windows negotiate around Taskbar
@@ -298,7 +372,7 @@ pub fn set_appbar(
     st.mon_w = mon_w;
     st.mon_h = mon_h;
     st.thickness_px = thickness_px;
-    write_appbar_lock(hwnd_raw);
+    write_appbar_lock(target_hwnd_raw);
 
     let should_hide_tb = was_taskbar_hidden
         || crate::core::state::PINNED_BAR_ON.load(std::sync::atomic::Ordering::SeqCst)

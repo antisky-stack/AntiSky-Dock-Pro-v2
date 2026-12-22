@@ -533,7 +533,7 @@ pub fn spawn_all_workers(app: AppHandle) {
                 let _ = app.emit("dock:overlap-state", false);
             }
 
-            if !is_dock_off() {
+            if !is_dock_off() && !win::fullscreen::is_alt_tab_switcher_active() {
                 if let Some(dock) = app.get_webview_window("dock") {
                     let dock_hwnd = dock.hwnd().map(|h| h.0 as isize).unwrap_or(0);
                     let maximized = win::fullscreen::is_any_window_maximized_on_monitor(
@@ -593,6 +593,11 @@ pub fn spawn_all_workers(app: AppHandle) {
             } else if !fs && hidden_for_fs {
                 hidden_for_fs = false;
                 GAME_FULLSCREEN_ACTIVE.store(false, Ordering::SeqCst);
+                let last_geo = crate::core::state::get_last_dock_geo();
+                if last_geo.2 > 20 && last_geo.3 > 20 {
+                    let _ = dock.set_position(tauri::PhysicalPosition::new(last_geo.0, last_geo.1));
+                    let _ = dock.set_size(tauri::PhysicalSize::new(last_geo.2, last_geo.3));
+                }
                 wake_webview_visibility(&app, &dock);
                 let _ = dock.show();
                 if DYNAMIC_ISLAND_ON.load(Ordering::SeqCst) {
@@ -603,6 +608,7 @@ pub fn spawn_all_workers(app: AppHandle) {
                 }
                 enforce_z_order(&app);
                 let _ = app.emit("dock:fullscreen-state", false);
+                reset_last_dock_geo();
                 let _ = app.emit("dock:reposition", ());
             }
 
