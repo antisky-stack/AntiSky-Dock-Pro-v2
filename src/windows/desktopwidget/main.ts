@@ -1,5 +1,11 @@
-import { type DockSettings, type MediaState } from "../../core/state";
+import { type DesktopWidgetTheme, type DockSettings, type MediaState, type TabItem } from "../../core/state";
 import { getDesktopRegionColor, safeEmit, safeListen, syncDesktopWidget } from "../../core/tauri-bridge";
+import {
+  ensureWallpaperLoaded,
+  isCanvasTheme,
+  pushLiveSpectrum,
+  renderCanvasTheme,
+} from "./canvas-themes";
 
 interface SysStatsPayload {
   cpu: number;
@@ -8,10 +14,11 @@ interface SysStatsPayload {
   temp?: number | null;
 }
 
-type WallTheme = "aurora" | "ring" | "corner" | "stack" | "ribbon" | "edge";
+type ClassicWallTheme = "aurora" | "ring" | "corner" | "stack" | "ribbon" | "edge";
+type WallTheme = DesktopWidgetTheme;
 type WaveMode = "wave" | "ring" | "heart" | "hair" | "ribbon" | "vwave";
 
-const THEME_MODE: Record<WallTheme, WaveMode> = {
+const THEME_MODE: Record<ClassicWallTheme, WaveMode> = {
   aurora: "wave",
   ring: "ring",
   corner: "heart",
@@ -66,11 +73,53 @@ let syncedVisibleOnce = false;
 let lowEndMode = false;
 let lastFrameAt = 0;
 let clockColorMode: "auto" | "light" | "dark" = "auto";
+let solidBgMode = false;
+let widgetScale = 1.0;
+let widgetAccent = "";
+let safeTopPx = 0;
+let safeBottomPx = 92;
+let depthTol = 8;
+let depthX = 0.5;
+let depthY = 0.45;
+let currentTrackTitle = "Chưa có nhạc đang phát";
+let currentCoverDataUrl: string | null = null;
+let currentHdCoverUrl: string | null = null;
+let browserTabs: TabItem[] = [];
+let resolvedInkColor = "#eafcff";
+let resolvedMuteColor = "rgba(215, 240, 248, 0.82)";
 
 window.addEventListener("contextmenu", (e) => e.preventDefault());
 let lastContrast: "light-ink" | "dark-ink" = "light-ink";
 let lastCssColorAt = 0;
 let t = 0;
+
+function parseAnyColorToRgb(col: string): Rgb {
+  const m = col.trim().match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
+  return hexToRgb(col);
+}
+
+function resolveEffectiveAccent(): string {
+  if (!widgetAccent) return "";
+  if (widgetAccent === "ink") return resolvedInkColor;
+  return widgetAccent;
+}
+
+function syncClassicWaveColors(): void {
+  const eff = resolveEffectiveAccent();
+  if (eff) {
+    const rgb = parseAnyColorToRgb(eff);
+    targetColA = [...rgb];
+    targetColB = [
+      Math.min(255, Math.round(rgb[0] * 0.85 + 40)),
+      Math.min(255, Math.round(rgb[1] * 0.85 + 40)),
+      Math.min(255, Math.round(rgb[2] * 0.85 + 40)),
+    ];
+  } else if (!lastCoverKey) {
+    targetColA = [...themeColA];
+    targetColB = [...themeColB];
+  }
+}
 
 function hexToRgb(hex: string): Rgb {
   const clean = hex.trim().replace(/^#/, "");
@@ -206,17 +255,25 @@ window.setInterval(tickClock, 5000);
 
 function applyTheme(next: WallTheme, solidBg: boolean, opacityPct: number): void {
   theme = next;
-  mode = THEME_MODE[next] || "wave";
-  root.dataset.theme = theme;
+  solidBgMode = solidBg;
+  const isCanvas = isCanvasTheme(next);
+  root.dataset.theme = next;
+  root.dataset.canvasMode = isCanvas ? "1" : "0";
   root.dataset.bg = solidBg ? "solid" : "transparent";
   root.style.setProperty("--dw-op", String(Math.max(0.4, Math.min(1, opacityPct / 100))));
+
+  if (isCanvas) {
+    if (next === "depth" || next === "frame" || next === "polaroid") {
+      ensureWallpaperLoaded();
+    }
+    return;
+  }
+
+  mode = THEME_MODE[next] || "wave";
   const cs = getComputedStyle(root);
   themeColA = hexToRgb(cs.getPropertyValue("--a").trim() || "#5eead4");
   themeColB = hexToRgb(cs.getPropertyValue("--b").trim() || "#a78bfa");
-  if (!lastCoverKey) {
-    targetColA = [...themeColA];
-    targetColB = [...themeColB];
-  }
+  syncClassicWaveColors();
 }
 
 const env = (u: number) => Math.sin(Math.PI * u);
@@ -314,15 +371,47 @@ const DRAW_MODES: Record<WaveMode, () => void> = {
 };
 
 function loop(ts: number): void {
-  // Pause 60fps canvas rendering whenever hidden, in fullscreen game, OR behind a maximized app -> 0% GPU/CPU!
+  // Pause canvas rendering whenever hidden, in fullscreen game, OR behind a maximized app -> 0% GPU/CPU!
   if (!document.hidden && !gameFullscreen && !hasMaximizedWindow) {
-    const minFrameMs = lowEndMode ? 48 : !playing && energy <= 0.12 ? 80 : 0;
+    const isCanvas = isCanvasTheme(theme);
+    const minFrameMs = lowEndMode ? 48 : isCanvas ? 28 : !playing && energy <= 0.12 ? 80 : 0;
     if (minFrameMs > 0 && ts - lastFrameAt < minFrameMs) {
       requestAnimationFrame(loop);
       return;
     }
+    const dt = Math.min(0.05, Math.max(0.008, lastFrameAt > 0 ? (ts - lastFrameAt) / 1000 : 0.016));
     lastFrameAt = ts;
     t = ts / 1000;
+
+    if (isCanvasTheme(theme)) {
+      g.clearRect(0, 0, W, H);
+      renderCanvasTheme(theme, {
+        g,
+        W,
+        H,
+        t,
+        dt,
+        now: ts,
+        playing,
+        showMusic,
+        solidBg: solidBgMode,
+        title: currentTrackTitle,
+        coverDataUrl: currentCoverDataUrl,
+        hdCoverUrl: currentHdCoverUrl,
+        scale: widgetScale,
+        accentHex: resolveEffectiveAccent(),
+        inkColor: resolvedInkColor,
+        muteColor: resolvedMuteColor,
+        safeTop: safeTopPx,
+        safeBottom: safeBottomPx,
+        depthTol,
+        depthX,
+        depthY,
+      });
+      requestAnimationFrame(loop);
+      return;
+    }
+
     const hasFreshAudio = Date.now() - lastSpectrumAt < 1000;
     const rawTarget = hasFreshAudio ? rawAudioLevel : 0;
     smoothAudioLevel += (rawTarget - smoothAudioLevel) * 0.08;
@@ -357,13 +446,39 @@ function loop(ts: number): void {
 void safeListen<DockSettings>("settings:sync", (s) => {
   const raw = s.desktopWidgetTheme as string | undefined;
   const valid: WallTheme =
-    raw === "aurora" || raw === "ring" || raw === "corner" || raw === "stack" || raw === "ribbon" || raw === "edge"
+    raw === "aurora" ||
+    raw === "ring" ||
+    raw === "corner" ||
+    raw === "stack" ||
+    raw === "ribbon" ||
+    raw === "edge" ||
+    raw === "depth" ||
+    raw === "frame" ||
+    raw === "flip" ||
+    raw === "vertical" ||
+    raw === "dial" ||
+    raw === "hud" ||
+    raw === "polaroid"
       ? raw
       : "aurora";
   showMusic = s.desktopWidgetShowMusic !== false;
   showSys = Boolean(s.desktopWidgetShowSys);
   lowEndMode = Boolean(s.lowEndMode);
   clockColorMode = s.desktopWidgetClockColor || "auto";
+  widgetScale = Math.max(0.6, Math.min(1.4, (s.desktopWidgetScale ?? 100) / 100));
+  widgetAccent = (s.desktopWidgetAccent || "").trim();
+  root.style.setProperty("--dw-scale", String(widgetScale));
+
+  // Avoid Dock overlap: reserve clean padding above bottom dock (or below top dock)
+  const avoidDock = s.desktopWidgetAvoidDock !== false;
+  const dockClearance = (s.size || 40) + (s.dockPad ?? 10) * 2 + (s.dockOffset ?? 10) + 28;
+  safeBottomPx = avoidDock && (s.pos === "bottom" || !s.pos) ? dockClearance : 0;
+  safeTopPx = avoidDock && s.pos === "top" ? dockClearance : 0;
+  root.style.setProperty("--dw-safe-bottom", `${safeBottomPx}px`);
+  root.style.setProperty("--dw-safe-top", `${safeTopPx}px`);
+  depthTol = Math.max(3, Math.min(60, s.desktopWidgetDepthTol ?? 8));
+  depthX = Math.max(0.1, Math.min(0.9, (s.desktopWidgetDepthX ?? 50) / 100));
+  depthY = Math.max(0.15, Math.min(0.8, (s.desktopWidgetDepthY ?? 45) / 100));
   trackEl.classList.toggle("hidden", !showMusic);
   sysHudEl.classList.toggle("on", showSys);
   applyTheme(valid, Boolean(s.desktopWidgetThemeBg), s.desktopWidgetOpacity ?? 100);
@@ -376,15 +491,52 @@ void safeListen<DockSettings>("settings:sync", (s) => {
   if (clockColorMode === "light") {
     lastContrast = "light-ink";
     root.dataset.contrast = "light-ink";
+    resolvedInkColor = "#eafcff";
+    resolvedMuteColor = "rgba(215, 240, 248, 0.82)";
     root.style.removeProperty("--ink");
     root.style.removeProperty("--mute");
+    syncClassicWaveColors();
   } else if (clockColorMode === "dark") {
     lastContrast = "dark-ink";
     root.dataset.contrast = "dark-ink";
+    resolvedInkColor = "#0f172a";
+    resolvedMuteColor = "rgba(15, 23, 42, 0.74)";
     root.style.removeProperty("--ink");
     root.style.removeProperty("--mute");
+    syncClassicWaveColors();
   } else {
     void refreshWallpaperContrast();
+  }
+});
+
+function resolveYouTubeHdCover(title: string): string | null {
+  if (!browserTabs.length) return null;
+  const ytTabs = browserTabs
+    .map((tab) => ({
+      tab,
+      id: (tab.url.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11})/) || [])[1] ?? null,
+    }))
+    .filter((x): x is { tab: TabItem; id: string } => Boolean(x.id));
+  if (!ytTabs.length) return null;
+  const lower = (title || "").toLowerCase().trim();
+  const matched =
+    (lower ? ytTabs.find((x) => x.tab.title.toLowerCase().includes(lower.slice(0, 18))) : undefined) ||
+    ytTabs.find((x) => x.tab.active) ||
+    ytTabs[0];
+  return matched ? `https://i.ytimg.com/vi/${matched.id}/maxresdefault.jpg` : null;
+}
+
+void safeListen<TabItem[]>("tabs:sync", (list) => {
+  if (Array.isArray(list)) {
+    browserTabs = list;
+    if (playing) currentHdCoverUrl = resolveYouTubeHdCover(currentTrackTitle);
+  }
+});
+
+void safeListen<{ tabs?: TabItem[] }>("browser:tabs", (p) => {
+  if (Array.isArray(p?.tabs)) {
+    browserTabs = p.tabs;
+    if (playing) currentHdCoverUrl = resolveYouTubeHdCover(currentTrackTitle);
   }
 });
 
@@ -392,6 +544,9 @@ void safeListen<MediaState>("media:sync", (m) => {
   playing = Boolean(m?.hasSession && m?.playing);
   plEl.textContent = playing ? "❚❚" : "▶";
   if (m?.hasSession && m.title) {
+    currentTrackTitle = m.artist ? `${m.title} — ${m.artist}` : m.title;
+    currentCoverDataUrl = m.coverDataUrl || null;
+    currentHdCoverUrl = resolveYouTubeHdCover(m.title);
     tiEl.textContent = m.title;
     arEl.textContent = m.artist || "Đang phát";
     const dur = Math.max(0, m.duration || 0);
@@ -399,15 +554,20 @@ void safeListen<MediaState>("media:sync", (m) => {
     pgEl.style.width = dur > 0 ? `${Math.min(100, (pos / dur) * 100).toFixed(1)}%` : playing ? "45%" : "0%";
     cuEl.textContent = fmtTime(pos);
     totEl.textContent = dur > 0 ? fmtTime(dur) : "LIVE";
-    if (m.coverDataUrl && m.coverDataUrl !== lastCoverKey) {
-      lastCoverKey = m.coverDataUrl;
-      extractTwoVibrantColors(m.coverDataUrl);
-    } else if (!m.coverDataUrl && lastCoverKey) {
-      lastCoverKey = "";
-      targetColA = [...themeColA];
-      targetColB = [...themeColB];
+    if (!widgetAccent) {
+      if (m.coverDataUrl && m.coverDataUrl !== lastCoverKey) {
+        lastCoverKey = m.coverDataUrl;
+        extractTwoVibrantColors(m.coverDataUrl);
+      } else if (!m.coverDataUrl && lastCoverKey) {
+        lastCoverKey = "";
+        targetColA = [...themeColA];
+        targetColB = [...themeColB];
+      }
     }
   } else {
+    currentTrackTitle = "Chưa có nhạc đang phát";
+    currentCoverDataUrl = null;
+    currentHdCoverUrl = null;
     tiEl.textContent = "Chưa có nhạc đang phát";
     arEl.textContent = "Mở YouTube hoặc Spotify để sóng nhạc chuyển động";
     pgEl.style.width = "0%";
@@ -424,9 +584,14 @@ void safeListen<MediaState>("media:sync", (m) => {
 void safeListen<number[]>("audio:spectrum", (bars) => {
   if (!Array.isArray(bars) || !bars.length) return;
   lastSpectrumAt = Date.now();
+  pushLiveSpectrum(bars);
   // Smooth overall energy only (no jagged per-bar jumps)
   const avg = bars.reduce((s, v) => s + v, 0) / bars.length;
   rawAudioLevel = Math.min(1, avg * 1.6);
+});
+
+void safeListen("desktopwidget:refresh-wallpaper", () => {
+  ensureWallpaperLoaded(true);
 });
 
 void safeListen<SysStatsPayload>("sysinfo:sync", (st) => {
@@ -560,8 +725,11 @@ async function refreshWallpaperContrast(): Promise<void> {
   }
   root.dataset.contrast = lastContrast;
   const palette = pickHarmoniousAdaptivePalette([sample.r, sample.g, sample.b], lastContrast === "light-ink");
+  resolvedInkColor = palette.ink;
+  resolvedMuteColor = palette.mute;
   root.style.setProperty("--ink", palette.ink);
   root.style.setProperty("--mute", palette.mute);
+  syncClassicWaveColors();
 }
 
 applyTheme("aurora", false, 100);

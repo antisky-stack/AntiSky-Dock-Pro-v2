@@ -6,7 +6,7 @@
   <title>antiSky Wallpaper Clock & Music</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;400&family=Space+Grotesk:wght@300;500&family=Sora:wght@200;400&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Be+Vietnam+Pro:wght@400&family=Chakra+Petch:wght@300;700&family=Dancing+Script:wght@700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;600&family=Oswald:wght@600&family=Outfit:wght@200;400&family=Sora:wght@200;400&family=Space+Grotesk:wght@300;500&display=swap" rel="stylesheet" />
   <style>
     *, *::before, *::after { box-sizing: border-box; user-select: none; }
     html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
@@ -92,7 +92,18 @@
     #viz { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
     .wall {
       position: fixed;
-      inset: 0;
+      top: var(--dw-safe-top, 0px);
+      right: 0;
+      bottom: var(--dw-safe-bottom, 0px);
+      left: 0;
+      opacity: var(--dw-op, 1);
+      transition: opacity 0.25s ease, top 0.22s ease, bottom 0.22s ease;
+    }
+    html[data-canvas-mode="1"] .clock,
+    html[data-canvas-mode="1"] .track {
+      display: none !important;
+    }
+    html[data-canvas-mode="1"] #viz {
       opacity: var(--dw-op, 1);
       transition: opacity 0.25s ease;
     }
@@ -118,6 +129,7 @@
       font-weight: var(--w);
       line-height: 0.9;
       font-variant-numeric: tabular-nums;
+      transform: scale(var(--dw-scale, 1));
     }
     .tm { display: flex; align-items: center; justify-content: center; }
     .sep { margin: 0 0.04em; opacity: 0.85; }
@@ -149,10 +161,13 @@
     }
     .meta { min-width: 0; flex: 1; }
     .ti {
-      display: block;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
       font-size: clamp(17px, 1.65vw, 24px);
       font-weight: 400;
-      white-space: nowrap;
+      line-height: 1.25;
+      white-space: normal;
       overflow: hidden;
       text-overflow: ellipsis;
     }

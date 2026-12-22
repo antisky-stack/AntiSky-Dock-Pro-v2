@@ -1,0 +1,924 @@
+import { getCurrentWallpaperDataUrl } from "../../core/tauri-bridge";
+
+export type CanvasThemeId = "depth" | "frame" | "flip" | "vertical" | "dial" | "hud" | "polaroid";
+
+export function isCanvasTheme(t: string): t is CanvasThemeId {
+  return (
+    t === "depth" ||
+    t === "frame" ||
+    t === "flip" ||
+    t === "vertical" ||
+    t === "dial" ||
+    t === "hud" ||
+    t === "polaroid"
+  );
+}
+
+export interface CanvasRenderContext {
+  g: CanvasRenderingContext2D;
+  W: number;
+  H: number;
+  t: number;
+  dt: number;
+  now: number;
+  playing: boolean;
+  showMusic: boolean;
+  solidBg: boolean;
+  title: string;
+  coverDataUrl: string | null;
+  hdCoverUrl: string | null;
+  scale: number; // 0.6 .. 1.4
+  accentHex: string; // "" = theme default
+  inkColor: string;
+  muteColor: string;
+  safeTop: number;
+  safeBottom: number;
+  depthTol: number;
+  depthX: number; // 0.1..0.9
+  depthY: number; // 0.15..0.8
+}
+
+const N = 72;
+const TAU = Math.PI * 2;
+const S = new Array<number>(N).fill(0);
+let bass = 0;
+
+let liveBars: number[] = [];
+let liveBarsAt = 0;
+
+export function pushLiveSpectrum(bars: number[]): void {
+  liveBars = bars;
+  liveBarsAt = Date.now();
+}
+
+function colorToRgba(col: string, alpha: number): string {
+  const s = col.trim();
+  const rgbMatch = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (rgbMatch) {
+    return `rgba(${rgbMatch[1]},${rgbMatch[2]},${rgbMatch[3]},${alpha})`;
+  }
+  const clean = s.replace(/^#/, "");
+  if (clean.length === 6) {
+    const r = parseInt(clean.slice(0, 2), 16) || 255;
+    const g = parseInt(clean.slice(2, 4), 16) || 255;
+    const b = parseInt(clean.slice(4, 6), 16) || 255;
+    return `rgba(${r},${g},${b},${alpha})`;
+  }
+  return `rgba(255,255,255,${alpha})`;
+}
+const hexToRgba = colorToRgba;
+
+function updateSpectrum(t: number, dt: number, playing: boolean): void {
+  const hasLive = playing && liveBars.length > 0 && Date.now() - liveBarsAt < 1200;
+  const raw = new Array<number>(N);
+
+  for (let i = 0; i < N; i++) {
+    if (!hasLive) {
+      raw[i] = playing
+        ? 0.28 + 0.18 * Math.sin(t * 2.4 + i * 0.24) + 0.1 * Math.cos(t * 1.5 - i * 0.14)
+        : 0.12 + 0.06 * Math.sin(t * 1.4 + i * 0.22) + 0.04 * Math.sin(t * 0.8 - i * 0.11);
+    } else {
+      const pos = (i / (N - 1)) * (liveBars.length - 1);
+      const lo = Math.floor(pos);
+      const hi = Math.min(liveBars.length - 1, lo + 1);
+      const frac = pos - lo;
+      const v = liveBars[lo] * (1 - frac) + liveBars[hi] * frac;
+      raw[i] = Math.min(1, Math.pow(Math.max(0, v * 1.35), 1.15) * (0.82 + 0.32 * (i / N)));
+    }
+  }
+
+  for (let i = 0; i < N; i++) {
+    const v = (raw[Math.max(0, i - 1)] + 2 * raw[i] + raw[Math.min(N - 1, i + 1)]) / 4;
+    const rate = v > S[i] ? 14 : 6;
+    S[i] += (v - S[i]) * (1 - Math.exp(-dt * rate));
+  }
+  const targetBass = (S[2] + S[5] + S[8]) / 3;
+  bass += (targetBass - bass) * (1 - Math.exp(-dt * 8));
+}
+
+// ---------- Fallback procedural landscape scene ----------
+let fallbackScene: HTMLCanvasElement | null = null;
+function getFallbackScene(): HTMLCanvasElement {
+  if (fallbackScene) return fallbackScene;
+  const c = document.createElement("canvas");
+  c.width = 1920;
+  c.height = 1080;
+  const x = c.getContext("2d")!;
+  const sky = ["#2b2d6e", "#b5638b", "#ffc58f"];
+  const hills = ["#9a5f86", "#6b4272", "#43295a", "#22163b"];
+  const sun = "#fff1cf";
+  const l = x.createLinearGradient(0, 0, 0, 820);
+  sky.forEach((k, i) => l.addColorStop(i / (sky.length - 1), k));
+  x.fillStyle = l;
+  x.fillRect(0, 0, 1920, 1080);
+  const r = x.createRadialGradient(1350, 480, 0, 1350, 480, 400);
+  r.addColorStop(0, sun);
+  r.addColorStop(0.14, sun);
+  r.addColorStop(0.15, sun + "55");
+  r.addColorStop(1, sun + "00");
+  x.fillStyle = r;
+  x.fillRect(0, 0, 1920, 1080);
+  hills.forEach((col, k) => {
+    x.fillStyle = col;
+    x.beginPath();
+    x.moveTo(0, 1080);
+    for (let i = 0; i <= 1920; i += 12) {
+      x.lineTo(
+        i,
+        540 + k * 130 + Math.sin(i * 0.004 + k * 2) * 85 + Math.sin(i * 0.013 + k * 5) * 32 + Math.sin(i * 0.041 + k) * 9
+      );
+    }
+    x.lineTo(1920, 1080);
+    x.fill();
+  });
+  fallbackScene = c;
+  return c;
+}
+
+// ---------- Windows Wallpaper & Crisp HD Cover Cache ----------
+type DrawableBg = HTMLImageElement | HTMLCanvasElement;
+let wpKey = "";
+let wpImg: HTMLImageElement | null = null;
+let wpFetching = false;
+let wpLastPoll = 0;
+
+let hdCoverKey = "";
+let hdCoverImg: HTMLImageElement | null = null;
+
+let smtcCoverKey = "";
+let smtcCoverImg: HTMLImageElement | null = null;
+
+export function ensureWallpaperLoaded(force = false): void {
+  const now = Date.now();
+  if (wpFetching) return;
+  if (!force && wpImg && now - wpLastPoll < 20_000) return;
+  wpFetching = true;
+  wpLastPoll = now;
+
+  void getCurrentWallpaperDataUrl()
+    .then((payload) => {
+      if (!payload || !payload.dataUrl) return;
+      if (payload.key === wpKey && wpImg) return;
+      const img = new Image();
+      img.onload = () => {
+        wpKey = payload.key;
+        wpImg = img;
+        fgImgRef = null;
+      };
+      img.src = payload.dataUrl;
+    })
+    .finally(() => {
+      wpFetching = false;
+    });
+}
+
+/**
+ * Polaroid image priority (NEVER uses blurry 96x96 SMTC thumbnails!):
+ * 1. Crisp YouTube HD thumbnail (maxresdefault 1280x720 -> fallback hqdefault 480x360)
+ * 2. High-res SMTC cover art (only if naturalWidth >= 260px, e.g. Spotify 640x640)
+ * 3. Sharp Windows Desktop Wallpaper (or fallback scene)
+ */
+function getPolaroidImage(hdCoverUrl: string | null, coverDataUrl: string | null): DrawableBg {
+  if (hdCoverUrl) {
+    if (hdCoverUrl !== hdCoverKey) {
+      hdCoverKey = hdCoverUrl;
+      hdCoverImg = null;
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        // YouTube returns a 120x90 placeholder if maxresdefault doesn't exist -> fallback to hqdefault
+        if (img.naturalWidth <= 160 && hdCoverUrl.includes("maxresdefault")) {
+          const fb = new Image();
+          fb.crossOrigin = "anonymous";
+          fb.onload = () => {
+            if (fb.naturalWidth >= 300) hdCoverImg = fb;
+          };
+          fb.src = hdCoverUrl.replace("maxresdefault", "hqdefault");
+          return;
+        }
+        if (img.naturalWidth >= 260) hdCoverImg = img;
+      };
+      img.onerror = () => {
+        if (hdCoverUrl.includes("maxresdefault")) {
+          const fb = new Image();
+          fb.crossOrigin = "anonymous";
+          fb.onload = () => {
+            if (fb.naturalWidth >= 300) hdCoverImg = fb;
+          };
+          fb.src = hdCoverUrl.replace("maxresdefault", "hqdefault");
+        }
+      };
+      img.src = hdCoverUrl;
+    }
+    if (hdCoverImg && hdCoverImg.complete && hdCoverImg.naturalWidth >= 260) return hdCoverImg;
+  }
+
+  if (coverDataUrl) {
+    if (coverDataUrl !== smtcCoverKey) {
+      smtcCoverKey = coverDataUrl;
+      smtcCoverImg = null;
+      const img = new Image();
+      img.onload = () => {
+        // Reject tiny blurry Windows SMTC thumbnails (< 260px)
+        if (img.naturalWidth >= 260 && img.naturalHeight >= 260) {
+          smtcCoverImg = img;
+        }
+      };
+      img.src = coverDataUrl;
+    }
+    if (smtcCoverImg && smtcCoverImg.complete && smtcCoverImg.naturalWidth >= 260) return smtcCoverImg;
+  }
+
+  return wpImg || getFallbackScene();
+}
+
+// ---------- Sky/Horizon Foreground Mask + Lazy MediaPipe SelfieSegmentation ----------
+let fgKey = -1;
+let fgImgRef: DrawableBg | null = null;
+let fgCanvasCache: HTMLCanvasElement | null = null;
+
+function skyFront(bg: DrawableBg, tol: number): HTMLCanvasElement {
+  if (fgImgRef === bg && fgKey === tol && fgCanvasCache) return fgCanvasCache;
+  fgImgRef = bg;
+  fgKey = tol;
+
+  const bw = bg instanceof HTMLImageElement ? bg.naturalWidth || bg.width : bg.width;
+  const bh = bg instanceof HTMLImageElement ? bg.naturalHeight || bg.height : bg.height;
+  const w = 480;
+  const h = Math.max(1, Math.round((w * bh) / Math.max(1, bw)));
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const x = c.getContext("2d", { willReadFrequently: true })!;
+  x.filter = "blur(1px)";
+  x.drawImage(bg, 0, 0, w, h);
+
+  const d = x.getImageData(0, 0, w, h).data;
+  const sky = new Uint8Array(w * h);
+  const fg = new Uint8Array(w * h);
+
+  const flood = (seeds: number[], mark: Uint8Array, ok: (p: number, n: number) => boolean) => {
+    const q = seeds;
+    for (const p of q) mark[p] = 1;
+    while (q.length) {
+      const p = q.pop()!;
+      const cx = p % w;
+      const neighbors = [cx > 0 ? p - 1 : -1, cx < w - 1 ? p + 1 : -1, p - w, p + w];
+      for (const n of neighbors) {
+        if (n >= 0 && n < w * h && !mark[n] && ok(p, n)) {
+          mark[n] = 1;
+          q.push(n);
+        }
+      }
+    }
+  };
+
+  const diff = (a: number, b: number) =>
+    Math.abs(d[a * 4] - d[b * 4]) +
+    Math.abs(d[a * 4 + 1] - d[b * 4 + 1]) +
+    Math.abs(d[a * 4 + 2] - d[b * 4 + 2]);
+
+  flood(
+    Array.from({ length: w }, (_, i) => i),
+    sky,
+    (p, n) => diff(p, n) < tol
+  );
+  flood(
+    Array.from({ length: w }, (_, i) => (h - 1) * w + i).filter((p) => !sky[p]),
+    fg,
+    (_p, n) => !sky[n]
+  );
+
+  const mask = x.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) mask.data[i * 4 + 3] = fg[i] * 255;
+  x.putImageData(mask, 0, 0);
+
+  const out = document.createElement("canvas");
+  out.width = Math.min(1920, bw);
+  out.height = Math.max(1, Math.round((out.width * bh) / Math.max(1, bw)));
+  const o = out.getContext("2d")!;
+  o.drawImage(bg, 0, 0, out.width, out.height);
+  o.globalCompositeOperation = "destination-in";
+  o.filter = "blur(1px)";
+  o.drawImage(c, 0, 0, out.width, out.height);
+  fgCanvasCache = out;
+  return out;
+}
+
+const peopleCache = new WeakMap<DrawableBg, HTMLCanvasElement | null | "wait">();
+let mpScriptPromise: Promise<boolean> | null = null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let mpSeg: any = null;
+let mpQueue: Promise<unknown> = Promise.resolve();
+
+function loadMediaPipeOnce(): Promise<boolean> {
+  if (mpScriptPromise) return mpScriptPromise;
+  mpScriptPromise = new Promise((resolve) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    if ((window as any).SelfieSegmentation) {
+      resolve(true);
+      return;
+    }
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/selfie_segmentation.js";
+    s.crossOrigin = "anonymous";
+    s.onload = () => resolve(true);
+    s.onerror = () => resolve(false);
+    document.head.appendChild(s);
+  });
+  return mpScriptPromise;
+}
+
+async function runPersonSeg(bg: DrawableBg): Promise<HTMLCanvasElement | null> {
+  const ok = await loadMediaPipeOnce();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const Ctor = (window as any).SelfieSegmentation;
+  if (!ok || !Ctor) return null;
+
+  const bw = bg instanceof HTMLImageElement ? bg.naturalWidth || bg.width : bg.width;
+  const bh = bg instanceof HTMLImageElement ? bg.naturalHeight || bg.height : bg.height;
+  if (bw < 16 || bh < 16) return null;
+
+  let resolveMask: ((m: CanvasImageSource) => void) | null = null;
+  if (!mpSeg) {
+    mpSeg = new Ctor({
+      locateFile: (f: string) =>
+        `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/${f}`,
+    });
+    mpSeg.setOptions({ modelSelection: 0 });
+  }
+  mpSeg.onResults((r: { segmentationMask: CanvasImageSource }) => {
+    if (resolveMask) {
+      const fn = resolveMask;
+      resolveMask = null;
+      fn(r.segmentationMask);
+    }
+  });
+
+  const small = document.createElement("canvas");
+  small.width = 512;
+  small.height = Math.max(1, Math.round((512 * bh) / bw));
+  small.getContext("2d")!.drawImage(bg, 0, 0, small.width, small.height);
+
+  const mask = await new Promise<CanvasImageSource>((res, rej) => {
+    resolveMask = res;
+    mpSeg.send({ image: small }).catch(rej);
+  });
+
+  const probe = document.createElement("canvas");
+  probe.width = 64;
+  probe.height = 64;
+  const px = probe.getContext("2d", { willReadFrequently: true })!;
+  px.drawImage(mask, 0, 0, 64, 64);
+  const a = px.getImageData(0, 0, 64, 64).data;
+  let hits = 0;
+  for (let i = 3; i < a.length; i += 4) if (a[i] > 128) hits++;
+  if (hits < 64 * 64 * 0.04) return null;
+
+  const out = document.createElement("canvas");
+  out.width = Math.min(1920, bw);
+  out.height = Math.max(1, Math.round((out.width * bh) / bw));
+  const o = out.getContext("2d")!;
+  o.drawImage(bg, 0, 0, out.width, out.height);
+  o.globalCompositeOperation = "destination-in";
+  o.drawImage(mask, 0, 0, out.width, out.height);
+  return out;
+}
+
+function getForegroundLayer(bg: DrawableBg, tol: number): HTMLCanvasElement | null {
+  if (!peopleCache.has(bg)) {
+    peopleCache.set(bg, "wait");
+    mpQueue = mpQueue
+      .then(() => runPersonSeg(bg))
+      .then((c) => peopleCache.set(bg, c))
+      .catch(() => peopleCache.set(bg, null));
+  }
+  const p = peopleCache.get(bg);
+  if (p === "wait") return skyFront(bg, tol);
+  return p || skyFront(bg, tol);
+}
+
+// ---------- Drawing Helpers ----------
+function drawText(
+  g: CanvasRenderingContext2D,
+  s: string,
+  x: number,
+  y: number,
+  size: number,
+  font: string,
+  align: CanvasTextAlign = "center",
+  color = "#ffffff",
+  weight: number | string = 400
+): void {
+  g.font = `${weight} ${size}px '${font}', 'Be Vietnam Pro', system-ui, sans-serif`;
+  g.textAlign = align;
+  g.textBaseline = "middle";
+  g.fillStyle = color;
+  g.fillText(s, x, y);
+}
+
+/**
+ * Draws track title with clean word-wrapping (up to 2 lines) and ellipsis truncation
+ * so long YouTube titles never stretch awkwardly across the screen or overlap visualizers.
+ */
+function drawWrappedTrack(
+  g: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  size: number,
+  font: string,
+  align: CanvasTextAlign,
+  color: string,
+  maxWidth: number,
+  weight: number | string = 400,
+  maxLines = 2
+): void {
+  if (!text) return;
+  g.font = `${weight} ${size}px '${font}', 'Be Vietnam Pro', system-ui, sans-serif`;
+  g.textAlign = align;
+  g.textBaseline = "middle";
+  g.fillStyle = color;
+
+  const ellipsis = "…";
+  const fitLine = (str: string): string => {
+    if (g.measureText(str).width <= maxWidth) return str;
+    let lo = 0;
+    let hi = str.length;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (g.measureText(str.slice(0, mid).trimEnd() + ellipsis).width <= maxWidth) lo = mid;
+      else hi = mid - 1;
+    }
+    return str.slice(0, Math.max(1, lo)).trimEnd() + ellipsis;
+  };
+
+  if (g.measureText(text).width <= maxWidth || maxLines <= 1) {
+    g.fillText(fitLine(text), x, y);
+    return;
+  }
+
+  const words = text.trim().split(/\s+/);
+  const lines: string[] = [];
+  let cur = "";
+
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i];
+    const cand = cur ? `${cur} ${word}` : word;
+    if (g.measureText(cand).width <= maxWidth) {
+      cur = cand;
+    } else if (lines.length < maxLines - 1) {
+      if (cur) lines.push(cur);
+      cur = word;
+    } else {
+      const rest = cur ? `${cur} ${words.slice(i).join(" ")}` : words.slice(i).join(" ");
+      lines.push(fitLine(rest));
+      cur = "";
+      break;
+    }
+  }
+  if (cur) lines.push(fitLine(cur));
+
+  const lineH = size * 1.28;
+  const startY = y - ((lines.length - 1) * lineH) / 2;
+  lines.forEach((ln, idx) => g.fillText(ln, x, startY + idx * lineH));
+}
+
+function roundBox(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+  color: string | CanvasGradient
+): void {
+  g.fillStyle = color;
+  g.beginPath();
+  g.roundRect(x, y, w, h, r);
+  g.fill();
+}
+
+function drawRay(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  a: number,
+  r1: number,
+  r2: number
+): void {
+  g.beginPath();
+  g.moveTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1);
+  g.lineTo(x + Math.cos(a) * r2, y + Math.sin(a) * r2);
+  g.stroke();
+}
+
+function fitCover(bg: DrawableBg, W: number, H: number, z = 1.0): [number, number, number, number] {
+  const bw = bg instanceof HTMLImageElement ? bg.naturalWidth || bg.width : bg.width;
+  const bh = bg instanceof HTMLImageElement ? bg.naturalHeight || bg.height : bg.height;
+  const k = Math.max(W / Math.max(1, bw), H / Math.max(1, bh)) * z;
+  const w = bw * k;
+  const h = bh * k;
+  return [(W - w) / 2, (H - h) / 2, w, h];
+}
+
+function drawOutline(g: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, color = "#ffffffb0"): void {
+  g.font = `400 ${size}px 'Anton', sans-serif`;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.lineWidth = 2;
+  g.strokeStyle = color;
+  g.strokeText(s, x, y);
+}
+
+// Airport Split-Flap Digit Slots
+const flipSlots: { c: string; p: string; at: number }[] = [];
+function drawFlap(
+  g: CanvasRenderingContext2D,
+  i: number,
+  ch: string,
+  x: number,
+  y: number,
+  w: number,
+  now: number
+): void {
+  const o = flipSlots[i] || (flipSlots[i] = { c: ch, p: ch, at: 0 });
+  if (o.c !== ch) {
+    o.p = o.c;
+    o.c = ch;
+    o.at = now;
+  }
+  const q = Math.min(1, (now - o.at) / 420);
+  const h = w * 1.5;
+  const half = (v: string, top: boolean, sy: number, shade: number) => {
+    g.save();
+    g.translate(x, y);
+    g.scale(1, Math.max(0.001, sy));
+    g.beginPath();
+    g.rect(-w / 2, top ? -h / 2 : 0, w, h / 2);
+    g.clip();
+    roundBox(g, -w / 2, -h / 2, w, h, w * 0.1, top ? "#24222a" : "#1a191f");
+    drawText(g, v, 0, h * 0.02, h * 0.72, "Oswald", "center", "#fff3e2", 600);
+    if (shade > 0) roundBox(g, -w / 2, -h / 2, w, h, w * 0.1, `rgba(0,0,0,${shade})`);
+    g.restore();
+  };
+  half(o.c, true, 1, 0);
+  half(q < 1 ? o.p : o.c, false, 1, 0);
+  if (q < 0.5) half(o.p, true, 1 - q * 2, q);
+  else if (q < 1) half(o.c, false, q * 2 - 1, 1 - q);
+  roundBox(g, x - w / 2, y - 1, w, 2, 0, "#000000");
+}
+
+// ---------- Main Renderer for all 7 New Clock & Music Layouts ----------
+export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext): void {
+  const {
+    g,
+    W,
+    H,
+    t,
+    dt,
+    now,
+    playing,
+    showMusic,
+    solidBg,
+    title,
+    coverDataUrl,
+    hdCoverUrl,
+    scale,
+    accentHex,
+    inkColor,
+    muteColor,
+    safeTop,
+    safeBottom,
+    depthTol,
+    depthX,
+    depthY,
+  } = ctx;
+  const Hfull = H;
+  const effH = Math.max(320, H - safeTop - safeBottom);
+  const U = Math.min(W, effH);
+  const sc = Math.max(0.6, Math.min(1.4, scale || 1));
+  updateSpectrum(t, dt, playing);
+
+  const d = new Date();
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  const dateStr = d.toLocaleDateString("vi-VN", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const trackLabel = showMusic ? title : "";
+
+  g.save();
+  g.shadowBlur = 0;
+  g.shadowColor = "transparent";
+  g.globalAlpha = 1;
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = "high";
+
+  switch (theme) {
+    case "depth": {
+      ensureWallpaperLoaded();
+      const bg: DrawableBg = wpImg || getFallbackScene();
+      const front = getForegroundLayer(bg, depthTol);
+      const [x, y, w, hhImg] = fitCover(bg, W, Hfull, 1.0);
+      g.drawImage(bg, x, y, w, hhImg);
+
+      const barCol = accentHex ? hexToRgba(accentHex, 0.28) : "rgba(255,255,255,0.18)";
+      const size = Math.min(effH * 0.42, W * 0.33) * sc;
+      const cx = W * depthX;
+      const cy = safeTop + effH * depthY;
+      g.shadowColor = "rgba(0,0,0,0.42)";
+      g.shadowBlur = 30;
+      drawText(g, `${hh}:${mm}`, cx, cy, size, "Anton", "center", inkColor);
+      g.shadowBlur = 0;
+
+      const waveBase = safeTop + effH * 0.9;
+      for (let i = 0; i < N; i++) {
+        const v = S[i] * effH * 0.26;
+        roundBox(g, (i * W) / N + 2, waveBase - v, W / N - 4, v + Hfull - waveBase, 4, barCol);
+      }
+
+      if (front) {
+        g.drawImage(front, x, y, w, hhImg);
+        drawOutline(g, `${hh}:${mm}`, cx, cy, size, accentHex ? hexToRgba(accentHex, 0.72) : "#ffffffb0");
+      }
+
+      g.shadowColor = "#000000";
+      g.shadowBlur = 12;
+      drawText(g, dateStr, cx, cy - size * 0.66, U * 0.032 * sc, "Be Vietnam Pro", "center", inkColor);
+      if (trackLabel) drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.94, U * 0.022 * Math.min(1.15, sc), "Be Vietnam Pro", "center", inkColor, Math.min(620, W * 0.56));
+      break;
+    }
+
+    case "frame": {
+      ensureWallpaperLoaded();
+      const bg: DrawableBg = wpImg || getFallbackScene();
+      const front = getForegroundLayer(bg, depthTol);
+      const [x, y, w, hhImg] = fitCover(bg, W, Hfull, 1.0);
+      g.drawImage(bg, x, y, w, hhImg);
+      roundBox(g, 0, 0, W, Hfull, 0, "rgba(0,0,0,0.68)");
+
+      const frameCol = accentHex || "#ffffff";
+      const L = W * 0.12;
+      const R = W * 0.88;
+      const top = safeTop + effH * 0.24;
+      const bot = safeTop + effH * 0.82;
+
+      g.save();
+      g.beginPath();
+      g.roundRect(L, top, R - L, bot - top, 28);
+      g.clip();
+      g.drawImage(bg, x, y, w, hhImg);
+      const size = Math.min(effH * 0.3, W * 0.27) * sc;
+      const cy = Math.min(bot - size / 2, Math.max(top + size / 2, safeTop + effH * depthY));
+      drawText(g, `${hh}:${mm}`, W * depthX, cy, size, "Anton", "center", inkColor);
+      g.restore();
+
+      g.strokeStyle = frameCol;
+      g.lineWidth = 3;
+      g.beginPath();
+      g.roundRect(L, top, R - L, bot - top, 28);
+      g.stroke();
+
+      if (front) {
+        g.save();
+        g.beginPath();
+        g.rect(L, 0, R - L, bot);
+        g.clip();
+        const z = 1 + bass * 0.025;
+        g.drawImage(front, x - (w * (z - 1)) / 2, y - hhImg * (z - 1), w * z, hhImg * z);
+        g.restore();
+        drawOutline(g, `${hh}:${mm}`, W * depthX, cy, size, hexToRgba(frameCol, 0.72));
+      }
+
+      g.shadowColor = "#000000";
+      g.shadowBlur = 10;
+      drawText(g, dateStr, L, safeTop + effH * 0.18, U * 0.03 * sc, "Be Vietnam Pro", "left", inkColor);
+      g.shadowBlur = 0;
+
+      for (let i = 0; i < N; i++) {
+        const v = 3 + S[i] * effH * 0.085;
+        roundBox(g, L + (i * (R - L)) / N, safeTop + effH * 0.885 - v / 2, ((R - L) / N) * 0.55, v, 4, frameCol);
+      }
+      if (trackLabel) drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.945, U * 0.021 * Math.min(1.15, sc), "Be Vietnam Pro", "center", inkColor, Math.min(620, W * 0.6));
+      break;
+    }
+
+    case "flip": {
+      if (solidBg) roundBox(g, 0, 0, W, Hfull, 0, "rgba(10,11,16,0.72)");
+      const acc = accentHex || "#ff9a3c";
+      const w = Math.min(W * 0.16, effH * 0.21) * sc;
+      const y = safeTop + effH * 0.4;
+      const glow = g.createRadialGradient(W / 2, y, 0, W / 2, y, w * 3.6);
+      glow.addColorStop(0, hexToRgba(acc, 0.18 + bass * 0.48));
+      glow.addColorStop(1, hexToRgba(acc, 0));
+      roundBox(g, 0, 0, W, Hfull, 0, glow);
+
+      const digits = hh + mm;
+      [-2.17, -1.13, 1.13, 2.17].forEach((k, i) => drawFlap(g, i, digits[i], W / 2 + k * w, y, w, now));
+      [-0.25, 0.25].forEach((k) => {
+        g.fillStyle = acc;
+        g.beginPath();
+        g.arc(W / 2, y + k * w, w * 0.06 * (1 + bass), 0, TAU);
+        g.fill();
+      });
+
+      g.shadowColor = "rgba(0,0,0,0.65)";
+      g.shadowBlur = 12;
+      drawText(g, dateStr, W / 2, y - w * 1.05, U * 0.03 * sc, "Oswald", "center", inkColor, 600);
+      g.shadowBlur = 0;
+
+      const eqY = safeTop + effH * 0.84;
+      for (let i = 0; i < N; i++) {
+        const b = S[(i * 29) % N] * effH * 0.15;
+        const x = (i * W) / N;
+        roundBox(g, x, eqY - b, (W / N) * 0.7, b, 3, acc);
+        roundBox(g, x, eqY + 3, (W / N) * 0.7, b * 0.36, 3, hexToRgba(acc, 0.24));
+      }
+      if (trackLabel) {
+        g.shadowColor = "rgba(0,0,0,0.75)";
+        g.shadowBlur = 10;
+        drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.935, U * 0.022 * Math.min(1.15, sc), "Be Vietnam Pro", "center", inkColor, Math.min(620, W * 0.56));
+      }
+      break;
+    }
+
+    case "vertical": {
+      if (solidBg) roundBox(g, 0, 0, W, Hfull, 0, "rgba(8,10,16,0.55)");
+      const acc = accentHex || "#ffd23f";
+      const z = Math.min(effH * 0.34, W * 0.38) * sc;
+      const x = W * 0.075;
+      g.shadowColor = "rgba(0,0,0,0.45)";
+      g.shadowBlur = 16;
+      drawText(g, hh, x, safeTop + effH * 0.28, z, "Anton", "left", inkColor);
+      drawText(g, mm, x, safeTop + effH * 0.28 + z * 1.02, z, "Anton", "left", acc);
+      g.save();
+      g.translate(x * 0.52, safeTop + effH * 0.48);
+      g.rotate(-Math.PI / 2);
+      drawText(g, dateStr, 0, 0, U * 0.024 * sc, "Anton", "center", muteColor);
+      g.restore();
+      g.shadowBlur = 0;
+
+      for (let i = 0; i < 40; i++) {
+        const b = S[i] * W * 0.22;
+        roundBox(g, W - b, safeTop + effH * 0.08 + i * effH * 0.019, b, effH * 0.01, 2, i % 5 ? inkColor : acc);
+      }
+      if (trackLabel) {
+        g.shadowColor = "rgba(0,0,0,0.65)";
+        g.shadowBlur = 10;
+        drawWrappedTrack(g, trackLabel, W - 26, safeTop + effH * 0.93, U * 0.023 * Math.min(1.15, sc), "Anton", "right", inkColor, Math.min(520, W * 0.42));
+      }
+      break;
+    }
+
+    case "dial": {
+      if (solidBg) roundBox(g, 0, 0, W, Hfull, 0, "rgba(6,8,14,0.72)");
+      const acc = accentHex || "#ff4d4d";
+      const cy = safeTop + effH * 0.48;
+      const R = Math.min(effH * 0.58, W * 0.52) * sc;
+      const cx = -R * 0.12;
+      const ms = d.getMilliseconds() / 1000;
+      const ease = Math.min(1, ms * 4);
+      const sm = d.getSeconds() - 1 + ease;
+
+      roundBox(g, 0, cy - R * 0.065, W, R * 0.13, 0, hexToRgba(acc, 0.72 + bass * 0.25));
+
+      const drawRing = (n: number, val: number, rad: number, size: number, step: number, alpha: number) => {
+        for (let i = 0; i < n; i++) {
+          let a = ((i - val) * TAU) / n;
+          a = Math.atan2(Math.sin(a), Math.cos(a));
+          if (Math.abs(a) > 1.6) continue;
+          if (i % step && Math.abs(a) > 0.02) continue;
+          g.save();
+          g.translate(cx, cy);
+          g.rotate(a);
+          const on = Math.abs(a) < TAU / n / 2;
+          drawText(
+            g,
+            String(i).padStart(2, "0"),
+            rad,
+            0,
+            on ? size * 1.3 : size,
+            "Anton",
+            "center",
+            on ? "#ffffff" : hexToRgba("#ffffff", alpha)
+          );
+          g.restore();
+        }
+      };
+
+      drawRing(24, Number(hh), R * 0.45, R * 0.09, 1, 0.36);
+      drawRing(60, Number(mm), R * 0.72, R * 0.075, 5, 0.4);
+      drawRing(60, sm, R * 0.98, R * 0.055, 5, 0.3);
+
+      g.strokeStyle = hexToRgba(acc, 0.55);
+      g.lineWidth = 2;
+      for (let i = 0; i < 72; i++) {
+        const a = (i / 71 - 0.5) * 2.6;
+        drawRay(g, cx, cy, a, R * 1.08, R * (1.09 + S[i] * 0.22));
+      }
+
+      g.shadowColor = "rgba(0,0,0,0.65)";
+      g.shadowBlur = 12;
+      drawText(g, dateStr, W - W * 0.05, safeTop + effH * 0.87, U * 0.03 * sc, "Oswald", "right", inkColor);
+      if (trackLabel) drawWrappedTrack(g, trackLabel, W - W * 0.05, safeTop + effH * 0.935, U * 0.022 * Math.min(1.15, sc), "Be Vietnam Pro", "right", muteColor, Math.min(480, W * 0.4));
+      break;
+    }
+
+    case "hud": {
+      if (solidBg) roundBox(g, 0, 0, W, Hfull, 0, "rgba(4,10,18,0.58)");
+      const c = accentHex || "#7cf5ff";
+      const r = U * 0.13 * sc;
+      const x = r + W * 0.05;
+      const y = safeTop + effH * 0.3;
+
+      g.shadowColor = hexToRgba(c, 0.55);
+      g.shadowBlur = 10;
+      g.strokeStyle = c;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(x, y, r * 1.15, 0, TAU);
+      g.stroke();
+
+      g.lineWidth = 8;
+      g.beginPath();
+      g.arc(x, y, r, -TAU / 4, -TAU / 4 + ((d.getSeconds() + d.getMilliseconds() / 1000) / 60) * TAU);
+      g.stroke();
+
+      drawText(g, `${hh}:${mm}`, x, y, r * 0.62, "Chakra Petch", "center", inkColor, 700);
+      drawText(g, dateStr, x - r, y + r * 1.55, U * 0.022 * sc, "Chakra Petch", "left", c, 300);
+      g.shadowBlur = 0;
+
+      const bands: [string, number][] = [
+        ["BASS", bass],
+        ["MID", S[30]],
+        ["TREBLE", S[60]],
+      ];
+      bands.forEach(([name, val], i) => {
+        const yy = y + r * 2 + i * U * 0.05 * sc;
+        drawText(g, name, x - r, yy, U * 0.018 * sc, "Chakra Petch", "left", inkColor, 700);
+        for (let k = 0; k < 20; k++) {
+          roundBox(g, x - r + U * 0.1 * sc + k * 9, yy - 6, 6, 12, 1, k < val * 24 ? c : "rgba(255,255,255,0.16)");
+        }
+      });
+
+      const hudEqY = safeTop + effH * 0.89;
+      for (let i = 0; i < 32; i++) {
+        const segs = Math.floor(S[i * 2] * 16);
+        for (let k = 0; k < segs; k++) {
+          roundBox(g, W * 0.55 + i * W * 0.013, hudEqY - k * 9, W * 0.009, 6, 1, c);
+        }
+      }
+      if (trackLabel) {
+        g.shadowColor = "rgba(0,0,0,0.8)";
+        g.shadowBlur = 8;
+        drawWrappedTrack(g, trackLabel, W * 0.55, safeTop + effH * 0.935, U * 0.02 * Math.min(1.15, sc), "Chakra Petch", "left", inkColor, Math.min(520, W * 0.4), 700);
+      }
+      break;
+    }
+
+    case "polaroid": {
+      ensureWallpaperLoaded();
+      if (solidBg) roundBox(g, 0, 0, W, Hfull, 0, "rgba(10,12,18,0.58)");
+      const bg = getPolaroidImage(hdCoverUrl, coverDataUrl);
+      const bw = bg instanceof HTMLImageElement ? bg.naturalWidth || bg.width : bg.width;
+      const bh = bg instanceof HTMLImageElement ? bg.naturalHeight || bg.height : bg.height;
+      const w = Math.min(U * 0.56, W * 0.8) * sc;
+      const ph = w * 1.18;
+      const tapeCol = accentHex ? hexToRgba(accentHex, 0.78) : "#f3d98bbb";
+      const barCol = accentHex ? hexToRgba(accentHex, 0.92) : "#ffffff";
+
+      g.save();
+      g.translate(W / 2, safeTop + effH * 0.47);
+      g.rotate(-0.05 + bass * 0.03);
+      g.shadowColor = "rgba(0,0,0,0.48)";
+      g.shadowBlur = 32;
+      roundBox(g, -w / 2, -ph / 2, w, ph, 6, "#faf6ee");
+      g.shadowBlur = 0;
+
+      const side = Math.min(bw, bh);
+      g.drawImage(bg, (bw - side) / 2, (bh - side) / 2, side, side, -w * 0.44, -ph / 2 + w * 0.06, w * 0.88, w * 0.82);
+
+      for (let i = 0; i < 36; i++) {
+        const b = 4 + S[i * 2] * w * 0.15;
+        roundBox(g, -w * 0.4 + i * w * 0.022, -ph / 2 + w * 0.82 - b, w * 0.012, b, 3, barCol);
+      }
+      drawText(g, `${hh}:${mm}`, 0, ph / 2 - w * 0.2, w * 0.15, "Dancing Script", "center", "#2b2a33", 700);
+      drawText(g, dateStr, 0, ph / 2 - w * 0.075, w * 0.052, "Dancing Script", "center", "#6a6470", 700);
+      roundBox(g, -w * 0.14, -ph / 2 - 14, w * 0.28, 30, 0, tapeCol);
+      g.restore();
+
+      if (trackLabel) {
+        g.shadowColor = "rgba(0,0,0,0.65)";
+        g.shadowBlur = 12;
+        drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.935, U * 0.028 * Math.min(1.15, sc), "Dancing Script", "center", inkColor, Math.min(600, W * 0.56), 700);
+      }
+      break;
+    }
+  }
+
+  g.restore();
+}

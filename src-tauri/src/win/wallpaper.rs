@@ -169,3 +169,74 @@ pub fn get_wallpaper_accent_hex() -> Option<String> {
 pub fn get_wallpaper_accent_hex() -> Option<String> {
     None
 }
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WallpaperImagePayload {
+    pub key: String,
+    pub data_url: String,
+}
+
+#[cfg(target_os = "windows")]
+pub fn get_current_wallpaper_data_url() -> Option<WallpaperImagePayload> {
+    use base64::Engine;
+    use std::time::UNIX_EPOCH;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SystemParametersInfoW, SPI_GETDESKWALLPAPER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    };
+
+    let mut path_buf = [0u16; 520];
+    let ok = unsafe {
+        SystemParametersInfoW(
+            SPI_GETDESKWALLPAPER,
+            path_buf.len() as u32,
+            Some(path_buf.as_mut_ptr() as *mut _),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+        .is_ok()
+    };
+    if !ok {
+        return None;
+    }
+    let end = path_buf.iter().position(|&c| c == 0).unwrap_or(path_buf.len());
+    let wp = String::from_utf16_lossy(&path_buf[..end]).trim().to_string();
+    if wp.is_empty() {
+        return None;
+    }
+
+    let meta = std::fs::metadata(&wp).ok()?;
+    let len = meta.len();
+    // Guard against unexpectedly massive raw files (> 16 MB)
+    if len == 0 || len > 16 * 1024 * 1024 {
+        return None;
+    }
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+
+    let bytes = std::fs::read(&wp).ok()?;
+    let lower = wp.to_ascii_lowercase();
+    let mime = if lower.ends_with(".png") {
+        "image/png"
+    } else if lower.ends_with(".webp") {
+        "image/webp"
+    } else if lower.ends_with(".bmp") {
+        "image/bmp"
+    } else {
+        "image/jpeg"
+    };
+
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    Some(WallpaperImagePayload {
+        key: format!("{wp}|{mtime}|{len}"),
+        data_url: format!("data:{mime};base64,{b64}"),
+    })
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn get_current_wallpaper_data_url() -> Option<WallpaperImagePayload> {
+    None
+}

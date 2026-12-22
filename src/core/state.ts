@@ -61,6 +61,21 @@ export interface AppFolder {
   apps: AppFolderEntry[];
 }
 
+export type DesktopWidgetTheme =
+  | "aurora"
+  | "ring"
+  | "corner"
+  | "stack"
+  | "ribbon"
+  | "edge"
+  | "depth"
+  | "frame"
+  | "flip"
+  | "vertical"
+  | "dial"
+  | "hud"
+  | "polaroid";
+
 export type LayoutPresetId = "minimal" | "pro" | "dashboard";
 
 export interface DockSettings {
@@ -115,9 +130,14 @@ export interface DockSettings {
   dockBgColor?: string;
   dockOpacity?: number;
   desktopWidget?: boolean;
-  desktopWidgetTheme?: "aurora" | "ring" | "corner" | "stack" | "ribbon" | "edge";
+  desktopWidgetTheme?: DesktopWidgetTheme;
   desktopWidgetThemeBg?: boolean;
   desktopWidgetClockColor?: "auto" | "light" | "dark";
+  desktopWidgetAccent?: string;
+  desktopWidgetAvoidDock?: boolean;
+  desktopWidgetDepthTol?: number;
+  desktopWidgetDepthX?: number;
+  desktopWidgetDepthY?: number;
   desktopWidgetPos?: "center" | "top-center" | "top-left" | "top-right";
   desktopWidgetScale?: number;
   desktopWidgetOpacity?: number;

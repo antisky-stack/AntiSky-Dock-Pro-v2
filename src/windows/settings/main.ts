@@ -400,13 +400,15 @@ function renderTabBody(): string {
 
   if (activeTab === "widget") {
     const curDw = S.desktopWidgetTheme || "aurora";
+    const isDepthLayout = curDw === "depth" || curDw === "frame";
+    const usesWallpaper = isDepthLayout || curDw === "polaroid";
     return (
       `<div class="sp-ph"><span class="sp-ic" style="--c:#b794ff">🕒</span><div><h1>Widget Desktop</h1><p>Đồng hồ & sóng nhạc tương thích màu nền ngay trên màn hình chính</p></div></div>` +
       `<section class="sp-card"><h3>Wallpaper đồng hồ & sóng nhạc</h3>` +
       spTg("desktopWidget", "🕒", "#b794ff", "Bật lớp Đồng hồ & Sóng nhạc toàn màn hình", "Nằm dưới mọi cửa sổ, xuyên chuột 100%") +
       `</section>` +
       (S.desktopWidget
-        ? `<h3 class="sp-sec">Chọn bố cục (6 mẫu)</h3><div class="sp-lps">` +
+        ? `<h3 class="sp-sec">Chọn bố cục — Sóng mượt tối giản (6 mẫu)</h3><div class="sp-lps">` +
           `<button type="button" class="sp-lp${curDw === "aurora" ? " on" : ""}" data-dw-th="aurora"><div class="sp-pv aurora"><b>10:24</b></div>Aurora</button>` +
           `<button type="button" class="sp-lp${curDw === "ring" ? " on" : ""}" data-dw-th="ring"><div class="sp-pv ring"><b>10:24</b></div>Vòng sáng</button>` +
           `<button type="button" class="sp-lp${curDw === "corner" ? " on" : ""}" data-dw-th="corner"><div class="sp-pv corner"><b>10:24</b></div>Góc sáng</button>` +
@@ -414,6 +416,53 @@ function renderTabBody(): string {
           `<button type="button" class="sp-lp${curDw === "ribbon" ? " on" : ""}" data-dw-th="ribbon"><div class="sp-pv ribbon"><b>10:24</b></div>Dải lụa</button>` +
           `<button type="button" class="sp-lp${curDw === "edge" ? " on" : ""}" data-dw-th="edge"><div class="sp-pv edge"><b>10:24</b></div>Cạnh dọc</button>` +
           `</div>` +
+          `<h3 class="sp-sec">Bố cục đồng hồ nhạc nâng cao (7 mẫu mới)</h3><div class="sp-lps">` +
+          `<button type="button" class="sp-lp${curDw === "depth" ? " on" : ""}" data-dw-th="depth"><div class="sp-pv depth"><b>10:24</b></div>Chiều sâu</button>` +
+          `<button type="button" class="sp-lp${curDw === "frame" ? " on" : ""}" data-dw-th="frame"><div class="sp-pv frame"><b>10:24</b></div>Khung nổi</button>` +
+          `<button type="button" class="sp-lp${curDw === "flip" ? " on" : ""}" data-dw-th="flip"><div class="sp-pv flip"><b>10:24</b></div>Lật số</button>` +
+          `<button type="button" class="sp-lp${curDw === "vertical" ? " on" : ""}" data-dw-th="vertical"><div class="sp-pv vertical"><b>10\n24</b></div>Cột dọc</button>` +
+          `<button type="button" class="sp-lp${curDw === "dial" ? " on" : ""}" data-dw-th="dial"><div class="sp-pv dial"><b>10:24</b></div>Vòng số</button>` +
+          `<button type="button" class="sp-lp${curDw === "hud" ? " on" : ""}" data-dw-th="hud"><div class="sp-pv hud"><b>10:24</b></div>HUD Sci-Fi</button>` +
+          `<button type="button" class="sp-lp${curDw === "polaroid" ? " on" : ""}" data-dw-th="polaroid"><div class="sp-pv polaroid"><b>10:24</b></div>Polaroid</button>` +
+          `</div>` +
+          (isDepthLayout
+            ? `<h3 class="sp-sec">Tinh chỉnh Chiều sâu / Khung nổi (AI tách chủ thể)</h3><section class="sp-card"><h3>Vị trí đồng hồ & độ tách</h3>` +
+              spRow(
+                "✂️",
+                "#a78bfa",
+                "Độ tách nền trời (khi ảnh không có người)",
+                "Giá trị nhỏ tách sắc nét hơn, giá trị lớn mở rộng vùng tách",
+                `<div class="sp-rg"><b class="val-pill" id="l16">${S.desktopWidgetDepthTol ?? 8}</b><input type="range" min="3" max="60" step="1" value="${S.desktopWidgetDepthTol ?? 8}" data-r="desktopWidgetDepthTol"></div>`
+              ) +
+              spRow(
+                "↔️",
+                "#4cc2ff",
+                "Vị trí ngang đồng hồ (X)",
+                "",
+                `<div class="sp-rg"><b class="val-pill" id="l17">${S.desktopWidgetDepthX ?? 50}%</b><input type="range" min="15" max="85" step="1" value="${S.desktopWidgetDepthX ?? 50}" data-r="desktopWidgetDepthX"></div>`
+              ) +
+              spRow(
+                "↕️",
+                "#2dd4bf",
+                "Độ cao đồng hồ (Y)",
+                "",
+                `<div class="sp-rg"><b class="val-pill" id="l18">${S.desktopWidgetDepthY ?? 45}%</b><input type="range" min="15" max="80" step="1" value="${S.desktopWidgetDepthY ?? 45}" data-r="desktopWidgetDepthY"></div>`
+              ) +
+              `</section>`
+            : "") +
+          (usesWallpaper
+            ? `<section class="sp-card"><h3>Đồng bộ ảnh nền Windows</h3>` +
+              spRow(
+                "🖼️",
+                "#ff7ab6",
+                "Cập nhật lại ảnh nền hiện tại",
+                curDw === "polaroid"
+                  ? "Polaroid tự dùng ảnh bìa bài hát khi phát nhạc, hoặc ảnh nền Windows khi dừng"
+                  : "Tự động đọc ảnh nền Windows để tách lớp chủ thể (AI MediaPipe)",
+                `<button type="button" class="sb on" data-dw-refresh-wp="1">🔄 Làm mới ảnh nền</button>`
+              ) +
+              `</section>`
+            : "") +
           `<h3 class="sp-sec">Hiển thị & màu sắc</h3><section class="sp-card"><h3>Tùy chọn hiển thị</h3>` +
           spRow(
             "🔤",
@@ -427,17 +476,42 @@ function renderTabBody(): string {
               `</div>`
           ) +
           spRow(
+            "🎨",
+            "#a78bfa",
+            "Màu nhấn riêng (sóng nhạc, viền, cột bass, vòng HUD)",
+            "Chữ chính vẫn tự thích nghi nền · Chọn Mặc định, Theo màu chữ hoặc màu bất kỳ",
+            `<div class="sp-sws">` +
+              `<button type="button" class="sb${!S.desktopWidgetAccent ? " on" : ""}" data-dw-acc="">Mặc định</button>` +
+              `<button type="button" class="sb${S.desktopWidgetAccent === "ink" ? " on" : ""}" data-dw-acc="ink">✨ Theo màu chữ</button>` +
+              ["#5eead4", "#4cc2ff", "#a78bfa", "#ff5d8f", "#ff9a3c", "#ffd23f", "#4ade80"]
+                .map(
+                  (hex) =>
+                    `<button type="button" class="sp-sw${S.desktopWidgetAccent === hex ? " on" : ""}" data-dw-acc="${hex}" style="background:${hex}" title="${hex}"></button>`
+                )
+                .join("") +
+              `<input type="color" value="${S.desktopWidgetAccent && S.desktopWidgetAccent.startsWith("#") ? S.desktopWidgetAccent : "#5eead4"}" data-dw-acc-pick="1" title="Chọn màu tùy ý" style="width:26px;height:26px;border:0;background:none;cursor:pointer;padding:0">` +
+              `</div>`
+          ) +
+          spRow(
+            "🔎",
+            "#4cc2ff",
+            "Cỡ chữ & Kích thước Widget",
+            "Phóng to hoặc thu nhỏ đồng hồ, khung Polaroid, vòng HUD (60% – 140%)",
+            `<div class="sp-rg"><b class="val-pill" id="l14">${S.desktopWidgetScale ?? 100}%</b><input type="range" min="60" max="140" step="5" value="${S.desktopWidgetScale ?? 100}" data-r="desktopWidgetScale"></div>`
+          ) +
+          spRow(
             "☀️",
             "#2dd4bf",
             "Độ rõ (Opacity)",
             "",
             `<div class="sp-rg"><b class="val-pill" id="l13">${S.desktopWidgetOpacity ?? 100}%</b><input type="range" min="40" max="100" step="5" value="${S.desktopWidgetOpacity ?? 100}" data-r="desktopWidgetOpacity"></div>`
           ) +
-          spTg("desktopWidgetThemeBg", "🖼️", "#ff7ab6", "Nền gradient của theme", "Tắt để trong suốt, xuyên hình nền Windows") +
+          spTg("desktopWidgetAvoidDock", "🛡️", "#38bdf8", "Tránh thanh Dock (chữ luôn nằm trên Dock)", "Tự chừa khoảng trống để tên bài hát & đồng hồ không bao giờ bị Dock che") +
+          spTg("desktopWidgetThemeBg", "🖼️", "#ff7ab6", "Nền tối mờ của theme", "Tắt để trong suốt, xuyên hình nền Windows") +
           spTg("desktopWidgetShowMusic", "🎵", "#4ade80", "Hiện tên bài hát & thanh tiến độ") +
           spTg("desktopWidgetShowSys", "📊", "#ff7070", "Hiện CPU · RAM · GPU góc trên") +
           `</section>`
-        : `<section class="sp-card"><div class="sp-row"><span class="th">Bật công tắc phía trên để cấu hình 6 bố cục đồng hồ & sóng nhạc theo màu YouTube.</span></div></section>`)
+        : `<section class="sp-card"><div class="sp-row"><span class="th">Bật công tắc phía trên để cấu hình 13 bố cục đồng hồ & sóng nhạc.</span></div></section>`)
     );
   }
 
@@ -733,7 +807,7 @@ cd.addEventListener("mousedown", (e) => {
 cd.addEventListener("click", (e) => {
   const target = e.target as HTMLElement | null;
   const textInp = target?.closest<HTMLElement>("input, textarea");
-  if (textInp && !(textInp instanceof HTMLInputElement && textInp.type === "range")) {
+  if (textInp && !(textInp instanceof HTMLInputElement && (textInp.type === "range" || textInp.type === "color"))) {
     // Run AFTER mouseup/ReleaseCapture so Windows never reverts focus to outer HWND on mouse release!
     if (!document.hasFocus()) {
       void focusWindowInput("settings").then(() => {
@@ -787,7 +861,7 @@ cd.addEventListener("click", (e) => {
   }
 
   const t = target?.closest<HTMLElement>(
-    "[data-l],[data-th],[data-pos],[data-wm],[data-mon],[data-ah],[data-t],[data-nt],[data-sc],[data-sv],[data-rtb],[data-pin],[data-add-custom-path],[data-apps-rescan],[data-sc-vis],[data-sc-del],[data-add-macro],[data-as],[data-admin],[data-doom],[data-prof],[data-lowend],[data-desk-ico],[data-pick],[data-gem-eye],[data-gem-fetch],[data-gem-mdl],[data-gem-test],[data-gem-save],[data-dw-th],[data-dw-pos],[data-dw-col],[data-dock-col],[data-ln],[data-snip],[data-exp],[data-imp],[data-ed-go],[data-ed-rst],[data-logs],[data-sreset],[data-upd-chk],[data-upd-go],[data-upd-open],[data-css-save],[data-th-exp],[data-th-imp],[data-fld-add],[data-fld-sel],[data-fld-del],[data-mini-w],[data-mini-mv],[data-isl-test],[data-ra-tg],[data-ra-mv],[data-ra-rst]"
+    "[data-l],[data-th],[data-pos],[data-wm],[data-mon],[data-ah],[data-t],[data-nt],[data-sc],[data-sv],[data-rtb],[data-pin],[data-add-custom-path],[data-apps-rescan],[data-sc-vis],[data-sc-del],[data-add-macro],[data-as],[data-admin],[data-doom],[data-prof],[data-lowend],[data-desk-ico],[data-pick],[data-gem-eye],[data-gem-fetch],[data-gem-mdl],[data-gem-test],[data-gem-save],[data-dw-th],[data-dw-pos],[data-dw-col],[data-dw-acc],[data-dw-refresh-wp],[data-dock-col],[data-ln],[data-snip],[data-exp],[data-imp],[data-ed-go],[data-ed-rst],[data-logs],[data-sreset],[data-upd-chk],[data-upd-go],[data-upd-open],[data-css-save],[data-th-exp],[data-th-imp],[data-fld-add],[data-fld-sel],[data-fld-del],[data-mini-w],[data-mini-mv],[data-isl-test],[data-ra-tg],[data-ra-mv],[data-ra-rst]"
   );
   if (!t) return;
 
@@ -1298,6 +1372,16 @@ cd.addEventListener("click", (e) => {
     return;
   }
 
+  if (t.dataset.dwAcc !== undefined) {
+    S.desktopWidgetAccent = t.dataset.dwAcc;
+    drawS();
+    void safeEmit("settings:update", { desktopWidgetAccent: S.desktopWidgetAccent });
+    return;
+  }
+  if (t.dataset.dwRefreshWp) {
+    void safeEmit("desktopwidget:refresh-wallpaper", {});
+    return;
+  }
   if (t.dataset.dwTh) {
     const next = t.dataset.dwTh as NonNullable<DockSettings["desktopWidgetTheme"]>;
     S.desktopWidgetTheme = next;
@@ -1577,6 +1661,11 @@ cd.addEventListener("input", (e) => {
     renderAppPickerList();
     return;
   }
+  if (inp.dataset.dwAccPick) {
+    S.desktopWidgetAccent = inp.value;
+    void safeEmit("settings:update", { desktopWidgetAccent: inp.value });
+    return;
+  }
   const r = inp.dataset.r as
     | "size"
     | "dockPad"
@@ -1591,6 +1680,9 @@ cd.addEventListener("input", (e) => {
     | "dockOpacity"
     | "desktopWidgetScale"
     | "desktopWidgetOpacity"
+    | "desktopWidgetDepthTol"
+    | "desktopWidgetDepthX"
+    | "desktopWidgetDepthY"
     | undefined;
   if (!r) return;
   const val = Number(inp.value);
@@ -1631,9 +1723,20 @@ cd.addEventListener("input", (e) => {
   } else if (r === "desktopWidgetScale") {
     const l12 = document.querySelector("#l12");
     if (l12) l12.textContent = `${val}%`;
+    const l14 = document.querySelector("#l14");
+    if (l14) l14.textContent = `${val}%`;
   } else if (r === "desktopWidgetOpacity") {
     const l13 = document.querySelector("#l13");
     if (l13) l13.textContent = `${val}%`;
+  } else if (r === "desktopWidgetDepthTol") {
+    const l16 = document.querySelector("#l16");
+    if (l16) l16.textContent = `${val}`;
+  } else if (r === "desktopWidgetDepthX") {
+    const l17 = document.querySelector("#l17");
+    if (l17) l17.textContent = `${val}%`;
+  } else if (r === "desktopWidgetDepthY") {
+    const l18 = document.querySelector("#l18");
+    if (l18) l18.textContent = `${val}%`;
   }
   applyThemeTokens(S);
   void safeEmit("settings:update", { [r]: val });

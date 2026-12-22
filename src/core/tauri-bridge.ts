@@ -716,6 +716,15 @@ export interface DesktopRegionColor {
   lum: number;
 }
 
+export interface WallpaperImagePayload {
+  key: string;
+  dataUrl: string;
+}
+
+export function getCurrentWallpaperDataUrl(): Promise<WallpaperImagePayload | undefined> {
+  return safeInvoke<WallpaperImagePayload>("get_current_wallpaper_data_url");
+}
+
 export function getDesktopRegionColor(
   rx?: number,
   ry?: number,

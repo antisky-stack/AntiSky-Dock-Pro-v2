@@ -712,6 +712,80 @@ body {
   border-right: 3px solid #4ade80;
   padding-right: 9px;
 }
+.sp-pv.depth {
+  background: linear-gradient(180deg, #2b2d6e 0%, #b5638b 52%, #22163b 100%);
+}
+.sp-pv.depth b {
+  font-weight: 900;
+  font-size: 24px;
+  text-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+}
+.sp-pv.frame {
+  background: #090b12;
+  padding: 10px;
+}
+.sp-pv.frame b {
+  border: 2px solid #fff;
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-size: 16px;
+  background: linear-gradient(145deg, #2b2d6e, #43295a);
+}
+.sp-pv.flip {
+  background: radial-gradient(circle at 50% 50%, rgba(255, 140, 50, 0.32), #0b0d14 70%);
+}
+.sp-pv.flip b {
+  background: linear-gradient(180deg, #282630 49%, #000 50%, #1b1a22 51%);
+  padding: 6px 12px;
+  border-radius: 6px;
+  color: #fff3e2;
+  font-size: 17px;
+}
+.sp-pv.vertical {
+  place-items: center start;
+  padding-left: 16px;
+  background: linear-gradient(90deg, #131622, #0b0e16);
+}
+.sp-pv.vertical b {
+  font-size: 20px;
+  line-height: 0.92;
+  font-weight: 900;
+  white-space: pre-line;
+  color: #ffd23f;
+}
+.sp-pv.dial {
+  background: linear-gradient(180deg, #0c0e16 36%, rgba(255, 77, 77, 0.72) 50%, #0c0e16 64%);
+}
+.sp-pv.dial b {
+  font-size: 18px;
+  font-weight: 800;
+}
+.sp-pv.hud {
+  background: radial-gradient(circle at 30% 50%, rgba(124, 245, 255, 0.25), #060b14 68%);
+}
+.sp-pv.hud b {
+  color: #7cf5ff;
+  border: 2px solid #7cf5ff;
+  border-radius: 50%;
+  width: 50px;
+  height: 50px;
+  display: grid;
+  place-items: center;
+  font-size: 11.5px;
+}
+.sp-pv.polaroid {
+  background: #141722;
+}
+.sp-pv.polaroid b {
+  background: #faf6ee;
+  color: #2b2a33;
+  padding: 12px 10px 6px;
+  border-radius: 3px;
+  font-size: 13px;
+  font-style: italic;
+  transform: rotate(-4deg);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
 
 /* Quick utility tiles — compact & balanced with Taskbar card */
 .sp-qts {

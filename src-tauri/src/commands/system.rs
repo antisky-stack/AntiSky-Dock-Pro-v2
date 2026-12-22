@@ -498,3 +498,11 @@ pub async fn disconnect_wifi() -> Result<(), String> {
         .await
         .map_err(|e| e.to_string())?
 }
+
+#[tauri::command]
+pub async fn get_current_wallpaper_data_url() -> Option<win::wallpaper::WallpaperImagePayload> {
+    tauri::async_runtime::spawn_blocking(win::wallpaper::get_current_wallpaper_data_url)
+        .await
+        .ok()
+        .flatten()
+}
