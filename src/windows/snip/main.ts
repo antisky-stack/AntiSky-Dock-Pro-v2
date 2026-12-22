@@ -1,4 +1,5 @@
-import { safeEmit, safeInvoke, safeListen, setClipboardText } from "../../core/tauri-bridge";
+import { loadAppState, safeEmit, safeInvoke, safeListen, setClipboardText } from "../../core/tauri-bridge";
+import type { DockSettings } from "../../core/state";
 
 const bgImg = document.querySelector<HTMLImageElement>("#snip-bg")!;
 const canvas = document.querySelector<HTMLCanvasElement>("#snip-canvas")!;
@@ -6,6 +7,29 @@ const ctx = canvas.getContext("2d")!;
 const dimTip = document.querySelector<HTMLElement>("#snip-dim")!;
 const sizeBadge = document.querySelector<HTMLElement>("#snip-size")!;
 const bar = document.querySelector<HTMLElement>("#snip-bar")!;
+const aiPanel = document.querySelector<HTMLElement>("#snip-ai-panel")!;
+const aiTitle = document.querySelector<HTMLElement>("#sn-ai-title")!;
+const aiBody = document.querySelector<HTMLElement>("#sn-ai-body")!;
+const aiInput = document.querySelector<HTMLInputElement>("#sn-ai-q")!;
+const aiCopyBtn = document.querySelector<HTMLButtonElement>("#sn-ai-copy")!;
+
+let geminiApiKey = "";
+let geminiModel = "gemini-2.5-flash";
+let lastCroppedB64 = "";
+let lastAiText = "";
+let aiBusy = false;
+
+async function refreshGeminiConfig(): Promise<void> {
+  const saved = await loadAppState();
+  const s = saved?.settings;
+  if (s?.geminiApiKey) geminiApiKey = s.geminiApiKey.trim();
+  if (s?.geminiModel) geminiModel = s.geminiModel.trim();
+}
+void refreshGeminiConfig();
+void safeListen<DockSettings>("settings:sync", (s) => {
+  if (s.geminiApiKey !== undefined) geminiApiKey = (s.geminiApiKey || "").trim();
+  if (s.geminiModel) geminiModel = s.geminiModel.trim();
+});
 
 type Tool = "select" | "pen" | "arrow" | "rect";
 interface Shape {
@@ -239,11 +263,116 @@ function closeSnip(): void {
   shapes = [];
   drawingShape = null;
   tool = "select";
+  lastCroppedB64 = "";
+  lastAiText = "";
+  aiBusy = false;
   bar.style.display = "none";
+  aiPanel.style.display = "none";
   sizeBadge.style.display = "none";
   bgImg.removeAttribute("src");
   void safeInvoke("clear_latest_screenshot");
   void safeInvoke("hide_window", { label: "snip" });
+}
+
+function positionAiPanel(): void {
+  aiPanel.style.display = "flex";
+  const pw = aiPanel.offsetWidth || 440;
+  const ph = aiPanel.offsetHeight || 280;
+  let left = Math.round((window.innerWidth - pw) / 2);
+  let top = Math.round((window.innerHeight - ph) / 2);
+  if (sel) {
+    if (sel.x + sel.w + pw + 16 < window.innerWidth) {
+      left = sel.x + sel.w + 12;
+      top = Math.max(12, Math.min(window.innerHeight - ph - 12, sel.y));
+    } else if (sel.x - pw - 16 > 0) {
+      left = sel.x - pw - 12;
+      top = Math.max(12, Math.min(window.innerHeight - ph - 12, sel.y));
+    } else {
+      left = Math.max(12, Math.min(window.innerWidth - pw - 12, sel.x));
+      top = Math.max(12, Math.min(window.innerHeight - ph - 12, sel.y + sel.h + 52));
+    }
+  }
+  aiPanel.style.left = `${left}px`;
+  aiPanel.style.top = `${top}px`;
+}
+
+function captureCroppedJpegBase64(): string | null {
+  const raw = renderCroppedCanvas();
+  if (!raw) return null;
+  const maxW = 1280;
+  let target = raw;
+  if (raw.width > maxW) {
+    const scaled = document.createElement("canvas");
+    scaled.width = maxW;
+    scaled.height = Math.max(1, Math.round((raw.height * maxW) / raw.width));
+    scaled.getContext("2d")!.drawImage(raw, 0, 0, scaled.width, scaled.height);
+    target = scaled;
+  }
+  const url = target.toDataURL("image/jpeg", 0.88);
+  const comma = url.indexOf(",");
+  return comma > 0 ? url.slice(comma + 1) : null;
+}
+
+async function runGeminiVision(mode: "translate" | "explain", customQuestion?: string): Promise<void> {
+  if (aiBusy) return;
+  if (!geminiApiKey) await refreshGeminiConfig();
+  if (!lastCroppedB64) {
+    const b64 = captureCroppedJpegBase64();
+    if (!b64) return;
+    lastCroppedB64 = b64;
+  }
+
+  aiTitle.textContent =
+    mode === "translate" ? `🌐 Dịch ảnh (${geminiModel})` : `🤖 Gemini Vision (${geminiModel})`;
+  positionAiPanel();
+
+  if (!geminiApiKey) {
+    lastAiText = "";
+    aiBody.textContent =
+      "Chưa cấu hình Gemini API Key.\n\nVào Cài đặt → Game & Hệ thống → mục Gemini AI để dán API Key miễn phí từ Google AI Studio.";
+    return;
+  }
+
+  const prompt = customQuestion?.trim()
+    ? `Trả lời ngắn gọn, chính xác bằng tiếng Việt dựa trên hình ảnh đính kèm: ${customQuestion.trim()}`
+    : mode === "translate"
+      ? "Trích xuất và dịch toàn bộ chữ trong hình ảnh này sang tiếng Việt tự nhiên, giữ nguyên bố cục dễ đọc. Chỉ trả về bản dịch gọn gàng."
+      : "Phân tích hình ảnh này bằng tiếng Việt ngắn gọn, đi thẳng vào trọng tâm: nếu là lỗi code hãy chỉ rõ nguyên nhân và cách sửa; nếu là văn bản/biểu đồ/UI hãy tóm tắt ý chính rõ ràng.";
+
+  aiBusy = true;
+  lastAiText = "";
+  aiBody.textContent = "⏳ Đang gửi vùng ảnh cho Gemini phân tích…";
+  try {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent?key=${encodeURIComponent(geminiApiKey)}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: "user",
+            parts: [
+              { text: prompt },
+              { inline_data: { mime_type: "image/jpeg", data: lastCroppedB64 } },
+            ],
+          },
+        ],
+        generationConfig: { temperature: 0.3, maxOutputTokens: 1200 },
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+    const reply: string =
+      data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("")?.trim() ||
+      "(Gemini không trả về nội dung)";
+    lastAiText = reply;
+    aiBody.textContent = reply;
+    aiInput.focus();
+  } catch (err) {
+    aiBody.textContent = `❌ Lỗi gọi Gemini (${geminiModel}): ${err instanceof Error ? err.message : String(err)}`;
+  } finally {
+    aiBusy = false;
+  }
 }
 
 function renderCroppedCanvas(): HTMLCanvasElement | null {
@@ -384,7 +513,13 @@ bar.addEventListener("click", (e) => {
     bar.querySelectorAll<HTMLElement>("[data-col]").forEach((b) => b.classList.toggle("on", b.dataset.col === color));
     return;
   }
-  if (t.id === "sn-undo") {
+  if (t.id === "sn-ai-tr") {
+    lastCroppedB64 = "";
+    void runGeminiVision("translate");
+  } else if (t.id === "sn-ai-ask") {
+    lastCroppedB64 = "";
+    void runGeminiVision("explain");
+  } else if (t.id === "sn-undo") {
     shapes.pop();
     redraw();
   } else if (t.id === "sn-copy") {
@@ -396,9 +531,48 @@ bar.addEventListener("click", (e) => {
   }
 });
 
+document.querySelector("#sn-ai-close")?.addEventListener("click", () => {
+  aiPanel.style.display = "none";
+});
+
+aiCopyBtn.addEventListener("click", () => {
+  if (!lastAiText) return;
+  void setClipboardText(lastAiText);
+  aiCopyBtn.textContent = "✅ Đã copy";
+  window.setTimeout(() => {
+    aiCopyBtn.textContent = "📋 Copy";
+  }, 1600);
+});
+
+document.querySelector("#sn-ai-send")?.addEventListener("click", () => {
+  const q = aiInput.value.trim();
+  if (!q) return;
+  aiInput.value = "";
+  void runGeminiVision("explain", q);
+});
+
+aiInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    const q = aiInput.value.trim();
+    if (!q) return;
+    aiInput.value = "";
+    void runGeminiVision("explain", q);
+  }
+});
+
 window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closeSnip();
-  else if (e.ctrlKey && e.key.toLowerCase() === "c") void copySelection();
+  const inInput = document.activeElement === aiInput;
+  if (e.key === "Escape") {
+    if (aiPanel.style.display === "flex") {
+      aiPanel.style.display = "none";
+    } else {
+      closeSnip();
+    }
+    return;
+  }
+  if (inInput) return;
+  if (e.ctrlKey && e.key.toLowerCase() === "c") void copySelection();
   else if (e.ctrlKey && e.key.toLowerCase() === "s") {
     e.preventDefault();
     void saveSelection();

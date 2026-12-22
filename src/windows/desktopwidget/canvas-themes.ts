@@ -1,4 +1,4 @@
-import { getCurrentWallpaperDataUrl } from "../../core/tauri-bridge";
+import { getCurrentWallpaperDataUrl, loadDepthMaskCache, saveDepthMaskCache } from "../../core/tauri-bridge";
 
 export type CanvasThemeId = "depth" | "frame" | "flip" | "vertical" | "dial" | "hud" | "polaroid";
 
@@ -313,11 +313,25 @@ function skyFront(bg: DrawableBg, tol: number): HTMLCanvasElement {
     Math.abs(d[a * 4 + 1] - d[b * 4 + 1]) +
     Math.abs(d[a * 4 + 2] - d[b * 4 + 2]);
 
-  flood(
-    Array.from({ length: w }, (_, i) => i),
-    sky,
-    (p, n) => diff(p, n) < tol
-  );
+  // Sobel-like edge barrier prevents background flood from bleeding across sharp character silhouettes
+  const edgeBarrier = Math.max(22, tol * 2.2);
+  const edgeStrength = (idx: number) => {
+    const cx = idx % w;
+    const cy = (idx - cx) / w;
+    if (cx <= 0 || cx >= w - 1 || cy <= 0 || cy >= h - 1) return 0;
+    return diff(idx - 1, idx + 1) + diff(idx - w, idx + w);
+  };
+
+  // Seed from top edge + upper 55% of left/right edges for dark/neon anime & game wallpapers
+  const bgSeeds: number[] = [];
+  for (let i = 0; i < w; i++) bgSeeds.push(i);
+  const sideMaxY = Math.floor(h * 0.55);
+  for (let y = 1; y < sideMaxY; y++) {
+    bgSeeds.push(y * w);
+    bgSeeds.push(y * w + (w - 1));
+  }
+
+  flood(bgSeeds, sky, (p, n) => diff(p, n) < tol && edgeStrength(n) < edgeBarrier);
   flood(
     Array.from({ length: w }, (_, i) => (h - 1) * w + i).filter((p) => !sky[p]),
     fg,
@@ -334,7 +348,7 @@ function skyFront(bg: DrawableBg, tol: number): HTMLCanvasElement {
   const o = out.getContext("2d")!;
   o.drawImage(bg, 0, 0, out.width, out.height);
   o.globalCompositeOperation = "destination-in";
-  o.filter = "blur(1px)";
+  o.filter = "blur(1.2px)";
   o.drawImage(c, 0, 0, out.width, out.height);
   fgCanvasCache = out;
   return out;
@@ -420,11 +434,50 @@ async function runPersonSeg(bg: DrawableBg): Promise<HTMLCanvasElement | null> {
   return out;
 }
 
+async function loadCachedMaskCanvas(cacheKey: string): Promise<HTMLCanvasElement | null> {
+  if (!cacheKey) return null;
+  const dataUrl = await loadDepthMaskCache(cacheKey);
+  if (!dataUrl) return null;
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      if (img.naturalWidth < 16 || img.naturalHeight < 16) {
+        resolve(null);
+        return;
+      }
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      c.getContext("2d")!.drawImage(img, 0, 0);
+      resolve(c);
+    };
+    img.onerror = () => resolve(null);
+    img.src = dataUrl;
+  });
+}
+
 function getForegroundLayer(bg: DrawableBg, tol: number): HTMLCanvasElement | null {
   if (!peopleCache.has(bg)) {
     peopleCache.set(bg, "wait");
+    const cacheKey = bg === wpImg && wpKey ? `v2:${wpKey}` : "";
     mpQueue = mpQueue
-      .then(() => runPersonSeg(bg))
+      .then(async () => {
+        if (cacheKey) {
+          const cached = await loadCachedMaskCanvas(cacheKey);
+          if (cached) return cached;
+        }
+        const seg = await runPersonSeg(bg);
+        if (seg && cacheKey) {
+          try {
+            // Persist AI cutout PNG to disk so future boots load in <15ms with 0% CPU/network
+            const dataUrl = seg.toDataURL("image/png");
+            void saveDepthMaskCache(cacheKey, dataUrl);
+          } catch {
+            // ignore canvas encode errors
+          }
+        }
+        return seg;
+      })
       .then((c) => peopleCache.set(bg, c))
       .catch(() => peopleCache.set(bg, null));
   }

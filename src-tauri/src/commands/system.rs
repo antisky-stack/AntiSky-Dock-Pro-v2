@@ -507,6 +507,56 @@ pub async fn get_current_wallpaper_data_url() -> Option<win::wallpaper::Wallpape
         .flatten()
 }
 
+fn depth_mask_cache_path(key: &str) -> std::path::PathBuf {
+    // Simple deterministic FNV-1a 64-bit hash so any wallpaper path/mtime maps to a safe filename
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in key.as_bytes() {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    storage::config::media_dir().join(format!("depth_mask_{h:016x}.png"))
+}
+
+#[tauri::command]
+pub async fn load_depth_mask_cache(key: String) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use base64::Engine;
+        let path = depth_mask_cache_path(&key);
+        let bytes = std::fs::read(path).ok()?;
+        if bytes.len() < 64 {
+            return None;
+        }
+        let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
+        Some(format!("data:image/png;base64,{b64}"))
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+#[tauri::command]
+pub async fn save_depth_mask_cache(key: String, data_url: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use base64::Engine;
+        let b64 = data_url
+            .split_once(",")
+            .map(|(_, r)| r)
+            .unwrap_or(data_url.as_str());
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(b64)
+            .map_err(|e| e.to_string())?;
+        let dir = storage::config::media_dir();
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let path = depth_mask_cache_path(&key);
+        let tmp = path.with_extension("png.tmp");
+        std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+        std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiagnosticsReport {

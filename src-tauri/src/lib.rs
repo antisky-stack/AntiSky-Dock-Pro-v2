@@ -399,6 +399,8 @@ pub fn run() {
             commands::windows::get_desktop_luminance,
             commands::windows::get_desktop_region_color,
             commands::system::get_current_wallpaper_data_url,
+            commands::system::load_depth_mask_cache,
+            commands::system::save_depth_mask_cache,
             commands::windows::sync_desktop_widget,
             commands::windows::copy_screenshot_rgba,
             commands::windows::save_screenshot_png,
@@ -478,6 +480,34 @@ pub fn run() {
                     "x": lx,
                     "y": ly,
                 }),
+            );
+        }
+        RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Over { .. }),
+            ..
+        } if label == "island" => {
+            let _ = _app_handle.emit("island:file-drag-over", ());
+        }
+        RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Leave),
+            ..
+        } if label == "island" => {
+            let _ = _app_handle.emit("island:file-drag-leave", ());
+        }
+        RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }),
+            ..
+        } if label == "island" => {
+            let path_strings: Vec<String> = paths
+                .iter()
+                .map(|p| p.to_string_lossy().to_string())
+                .collect();
+            let _ = _app_handle.emit(
+                "island:file-drop",
+                serde_json::json!({ "paths": path_strings }),
             );
         }
         RunEvent::WindowEvent {

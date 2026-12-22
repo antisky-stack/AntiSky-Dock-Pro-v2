@@ -721,6 +721,14 @@ export function getCurrentWallpaperDataUrl(): Promise<WallpaperImagePayload | un
   return safeInvoke<WallpaperImagePayload>("get_current_wallpaper_data_url");
 }
 
+export function loadDepthMaskCache(key: string): Promise<string | undefined> {
+  return safeInvoke<string>("load_depth_mask_cache", { key });
+}
+
+export function saveDepthMaskCache(key: string, dataUrl: string): Promise<void> {
+  return safeInvoke("save_depth_mask_cache", { key, dataUrl });
+}
+
 export interface DiagnosticsReport {
   appVersion: string;
   osLabel: string;

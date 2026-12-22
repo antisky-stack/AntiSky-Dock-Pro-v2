@@ -17,6 +17,7 @@ import {
   mediaControl,
   safeEmit,
   safeListen,
+  setClipboardText,
   setDynamicIsland,
 } from "../../core/tauri-bridge";
 
@@ -92,9 +93,26 @@ let faceJustChanged = false;
 let leaveTimer = 0;
 let autoHideTimer = 0;
 let alertDismissTimer = 0;
+interface ShelfItem {
+  id: string;
+  name: string;
+  path: string;
+}
+
+interface TimerState {
+  label: string;
+  totalSec: number;
+  remSec: number;
+  running: boolean;
+}
+
 let activeAlert: IslandAlert | null = null;
+let shelfItems: ShelfItem[] = [];
+let isDragHovering = false;
+let timerState: TimerState | null = null;
 
 function isIslandHiddenWhenIdle(): boolean {
+  if (shelfItems.length > 0 || timerState || isDragHovering) return false;
   return Boolean(settings.dynamicIslandAutoHide || settings.dynamicIslandReportsOnly);
 }
 
@@ -206,11 +224,20 @@ function render(): void {
   faceJustChanged = false;
 
   pill.classList.toggle("expanded", expanded);
+  pill.classList.toggle("drop-active", isDragHovering);
   pill.classList.toggle("playing", isPlaying && !activeAlert);
   pill.classList.toggle("alert-warn", activeAlert?.urgency === "warn");
   pill.classList.toggle("alert-urgent", activeAlert?.urgency === "urgent");
 
   pill.classList.toggle("alert-mode", Boolean(activeAlert));
+  if (isDragHovering) {
+    pill.innerHTML =
+      `<div class="isl-compact">` +
+      `<span style="font-size:15px">🧲</span>` +
+      `<div class="isl-mid"><span class="isl-title-sm">Thả file vào ngăn kéo Island</span></div>` +
+      `</div>`;
+    return;
+  }
   if (activeAlert) {
     const icon =
       activeAlert.urgency === "urgent" ? "🚨" : activeAlert.urgency === "warn" ? "⏰" : "✨";
@@ -250,6 +277,24 @@ function render(): void {
   });
 
   if (!expanded) {
+    if (timerState) {
+      pill.innerHTML =
+        `<div class="isl-compact">` +
+        `<span style="font-size:14px">⏱️</span>` +
+        `<div class="isl-mid"><span class="isl-title-sm">${esc(timerState.label)}</span></div>` +
+        `<span class="isl-timer-badge">${fmt(timerState.remSec)}</span>` +
+        `</div>`;
+      return;
+    }
+    if (shelfItems.length > 0 && !hasMedia) {
+      pill.innerHTML =
+        `<div class="isl-compact">` +
+        `<span style="font-size:14px">📎</span>` +
+        `<div class="isl-mid"><span class="isl-title-sm">Ngăn kéo · ${shelfItems.length} file</span></div>` +
+        `<span style="font-size:10.5px;color:var(--acc);font-weight:700">Mở</span>` +
+        `</div>`;
+      return;
+    }
     if (hasMedia && media) {
       const { src, fallback } = resolveCover(media);
       const cvHtml = src
@@ -280,6 +325,39 @@ function render(): void {
   }
 
   // Expanded view
+  if (shelfItems.length > 0 && !timerState) {
+    pill.innerHTML =
+      `<div class="isl-shelf-wrap">` +
+      `<div class="isl-shelf-hd"><b>📎 Ngăn kéo tạm (${shelfItems.length} file)</b><div style="display:flex;gap:5px"><button type="button" class="isl-shelf-mini" data-pomo-start="25">⏱️ 25p</button><button type="button" class="isl-shelf-mini" data-shelf-clear="1">Xóa hết</button></div></div>` +
+      `<div class="isl-shelf-list">` +
+      shelfItems
+        .map(
+          (it) =>
+            `<div class="isl-shelf-item" title="${esc(it.path)}">` +
+            `<span class="isl-shelf-name" data-shelf-open="${esc(it.id)}">📄 ${esc(it.name)}</span>` +
+            `<button type="button" class="isl-shelf-mini" data-shelf-cp="${esc(it.id)}" title="Copy đường dẫn">📋</button>` +
+            `<button type="button" class="isl-shelf-mini" data-shelf-rm="${esc(it.id)}" title="Xóa">✕</button>` +
+            `</div>`
+        )
+        .join("") +
+      `</div></div>`;
+    return;
+  }
+
+  if (timerState) {
+    const pct = timerState.totalSec > 0 ? ((timerState.totalSec - timerState.remSec) / timerState.totalSec) * 100 : 0;
+    pill.innerHTML =
+      `<div class="isl-shelf-wrap">` +
+      `<div class="isl-shelf-hd"><b>⏱️ ${esc(timerState.label)}</b><span class="isl-timer-badge" style="font-size:14px">${fmt(timerState.remSec)}</span></div>` +
+      `<div class="isl-track"><i class="isl-fill" style="width:${Math.max(0, Math.min(100, pct)).toFixed(1)}%"></i></div>` +
+      `<div class="isl-pomo-row">` +
+      `<button type="button" class="isl-pomo-pill" data-pomo-tg="1">${timerState.running ? "⏸ Tạm dừng" : "▶ Tiếp tục"}</button>` +
+      `<button type="button" class="isl-pomo-pill" data-pomo-add="5">+5p</button>` +
+      `<button type="button" class="isl-pomo-pill" data-pomo-stop="1">✕ Hủy</button>` +
+      `</div></div>`;
+    return;
+  }
+
   if (hasMedia && media) {
     const { src, fallback } = resolveCover(media);
     const durText = media.duration > 0 ? fmt(media.duration) : "Live";
@@ -320,7 +398,8 @@ function render(): void {
       `<div class="isl-idle-meta">` +
       `<div class="isl-idle-time">${timeFull}</div>` +
       `<div class="isl-idle-date">${esc(dateStr)}</div>` +
-      `<div class="isl-idle-hint">✨ ${esc(face.name)} · Bấm icon để đổi biểu cảm</div>` +
+      `<div class="isl-idle-hint">✨ ${esc(face.name)} · Kéo file lên đây để giữ tạm</div>` +
+      `<div class="isl-pomo-row"><button type="button" class="isl-pomo-pill" data-pomo-start="25">⏱️ Pomodoro 25p</button><button type="button" class="isl-pomo-pill" data-pomo-start="10">⏱️ 10p</button></div>` +
       `</div></div>`;
   }
 }
@@ -391,6 +470,72 @@ pill.addEventListener("click", (e) => {
     return;
   }
 
+  const pomoStart = target.closest<HTMLElement>("[data-pomo-start]");
+  if (pomoStart?.dataset.pomoStart) {
+    const mins = Math.max(1, Number(pomoStart.dataset.pomoStart) || 25);
+    timerState = { label: `Pomodoro ${mins}p`, totalSec: mins * 60, remSec: mins * 60, running: true };
+    void setDynamicIsland(true, expanded, true);
+    render();
+    return;
+  }
+
+  if (target.closest("[data-pomo-tg]") && timerState) {
+    timerState.running = !timerState.running;
+    render();
+    return;
+  }
+
+  const pomoAdd = target.closest<HTMLElement>("[data-pomo-add]");
+  if (pomoAdd?.dataset.pomoAdd && timerState) {
+    const addSec = (Number(pomoAdd.dataset.pomoAdd) || 5) * 60;
+    timerState.totalSec += addSec;
+    timerState.remSec += addSec;
+    render();
+    return;
+  }
+
+  if (target.closest("[data-pomo-stop]")) {
+    timerState = null;
+    render();
+    return;
+  }
+
+  if (target.closest("[data-shelf-clear]")) {
+    shelfItems = [];
+    render();
+    return;
+  }
+
+  const shelfOpen = target.closest<HTMLElement>("[data-shelf-open]");
+  if (shelfOpen?.dataset.shelfOpen) {
+    const item = shelfItems.find((x) => x.id === shelfOpen.dataset.shelfOpen);
+    if (item) void executeMacro("app", item.path);
+    return;
+  }
+
+  const shelfCp = target.closest<HTMLElement>("[data-shelf-cp]");
+  if (shelfCp?.dataset.shelfCp) {
+    const item = shelfItems.find((x) => x.id === shelfCp.dataset.shelfCp);
+    if (item) {
+      void setClipboardText(item.path);
+      showTransientAlert({
+        id: `sh_cp_${Date.now()}`,
+        title: "📋 Đã copy đường dẫn",
+        body: item.name,
+        urgency: "info",
+        durationSec: 3,
+      });
+    }
+    return;
+  }
+
+  const shelfRm = target.closest<HTMLElement>("[data-shelf-rm]");
+  if (shelfRm?.dataset.shelfRm) {
+    shelfItems = shelfItems.filter((x) => x.id !== shelfRm.dataset.shelfRm);
+    render();
+    return;
+  }
+
   if (target.closest("[data-face]")) {
     faceIdx = (faceIdx + 1) % FACES.length;
     faceJustChanged = true;
@@ -425,8 +570,25 @@ window.setInterval(() => {
   render();
 }, 5500);
 
-// Live 1-second tick for clock & media progress
+// Live 1-second tick for clock, Pomodoro timer & media progress
 window.setInterval(() => {
+  if (timerState && timerState.running) {
+    timerState.remSec = Math.max(0, timerState.remSec - 1);
+    if (timerState.remSec === 0) {
+      const doneLabel = timerState.label;
+      timerState = null;
+      showTransientAlert({
+        id: `pomo_done_${Date.now()}`,
+        title: `⏱️ Hết giờ ${doneLabel}!`,
+        body: "Nghỉ mắt 5 phút và uống nước nhé",
+        urgency: "warn",
+        durationSec: 8,
+      });
+      return;
+    }
+    render();
+    return;
+  }
   if (media?.hasSession) {
     if (media.playing && (media.duration === 0 || media.position < media.duration)) {
       media.position++;
@@ -436,6 +598,64 @@ window.setInterval(() => {
     render();
   }
 }, 1000);
+
+void safeListen("island:file-drag-over", () => {
+  if (!isDragHovering) {
+    isDragHovering = true;
+    void setDynamicIsland(true, true, true);
+    render();
+  }
+});
+
+void safeListen("island:file-drag-leave", () => {
+  if (isDragHovering) {
+    isDragHovering = false;
+    render();
+  }
+});
+
+void safeListen<{ paths?: string[] }>("island:file-drop", (payload) => {
+  isDragHovering = false;
+  const paths = Array.isArray(payload?.paths) ? payload.paths : [];
+  if (!paths.length) {
+    render();
+    return;
+  }
+  for (const p of paths) {
+    if (!p || shelfItems.some((x) => x.path.toLowerCase() === p.toLowerCase())) continue;
+    const name = p.split(/[\\/]/).pop() || p;
+    shelfItems.unshift({ id: `sh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name, path: p });
+  }
+  shelfItems = shelfItems.slice(0, 8);
+  expanded = true;
+  void setDynamicIsland(true, true, true);
+  render();
+});
+
+void safeListen<{ action?: "start" | "toggle" | "stop"; minutes?: number; label?: string }>(
+  "island:timer",
+  (payload) => {
+    if (payload?.action === "stop") {
+      timerState = null;
+      render();
+      return;
+    }
+    if (payload?.action === "toggle" && timerState) {
+      timerState.running = !timerState.running;
+      render();
+      return;
+    }
+    const mins = Math.max(1, Math.min(180, Math.round(Number(payload?.minutes) || 25)));
+    timerState = {
+      label: payload?.label || `Pomodoro ${mins}p`,
+      totalSec: mins * 60,
+      remSec: mins * 60,
+      running: true,
+    };
+    void setDynamicIsland(true, false, true);
+    render();
+  }
+);
 
 void safeListen<DockSettings>("settings:sync", (next) => {
   settings = { ...next };

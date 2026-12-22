@@ -440,6 +440,25 @@ function buildResults(): void {
       });
     });
 
+  // 3a. Live Pomodoro / Timer shortcut (`pomo 25`, `timer 10`)
+  const pomoMatch = ql.match(/^(?:pomo|pomodoro|timer|hen gio)(?:\s+(\d+))?$/);
+  if (pomoMatch) {
+    const mins = Math.max(1, Math.min(180, Number(pomoMatch[1]) || 25));
+    out.unshift({
+      title: `⏱️ Bắt đầu đếm ngược ${mins} phút trên Dynamic Island`,
+      sub: "Live Activity Pomodoro · Hết giờ sẽ báo nhắc nghỉ mắt",
+      iconHtml: "⏱️",
+      badge: "Island",
+      run: () => {
+        void safeEmit("settings:update", { dynamicIsland: true });
+        window.setTimeout(() => {
+          void safeEmit("island:timer", { action: "start", minutes: mins, label: `Pomodoro ${mins}p` });
+        }, 120);
+        void toggleLauncherWindow(false);
+      },
+    });
+  }
+
   // 3b. Quick system commands
   if (ql) {
     QUICK_COMMANDS.filter(
