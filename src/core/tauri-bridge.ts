@@ -93,19 +93,6 @@ export function setDockEcoMode(eco: boolean): Promise<void> {
   return safeInvoke("set_dock_eco_mode", { eco });
 }
 
-export function setDockResizable(resizable: boolean): Promise<void> {
-  return safeInvoke("set_dock_resizable", { resizable });
-}
-
-export function resizeDockLive(
-  width: number,
-  pos: DockPos,
-  monitorIndex = 0,
-  pinnedBar = false
-): Promise<void> {
-  return safeInvoke("resize_dock_live", { width, pos, monitorIndex, pinnedBar });
-}
-
 export function listMonitors(): Promise<MonitorInfo[] | undefined> {
   return safeInvoke<MonitorInfo[]>("list_monitors");
 }
@@ -121,10 +108,6 @@ export function setReplaceTaskbar(
 
 export function setFullscreenAutoHide(enabled: boolean): Promise<void> {
   return safeInvoke("set_fullscreen_auto_hide", { enabled });
-}
-
-export function setIntellihide(enabled: boolean): Promise<void> {
-  return safeInvoke("set_intellihide", { enabled });
 }
 
 export function setAdaptiveGlass(enabled: boolean): Promise<void> {

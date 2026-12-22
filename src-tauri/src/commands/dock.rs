@@ -1,7 +1,7 @@
 use crate::core::state::{
     get_current_edge, get_replace_cfg, reset_last_dock_geo, set_replace_cfg, spawn_watchdog_once,
     ReplaceTaskbarConfig, ACTIVE_MONITOR_IDX, ADAPTIVE_GLASS_ON, AUDIO_VIZ_ON, DOCK_IS_ECO,
-    FULLSCREEN_AUTO_HIDE, HIDE_TASKBAR_ONLY, INTELLIHIDE_ON, PINNED_BAR_ON, WIDGET_CLIPBOARD_ON,
+    FULLSCREEN_AUTO_HIDE, HIDE_TASKBAR_ONLY, PINNED_BAR_ON, WIDGET_CLIPBOARD_ON,
     WIDGET_CLOCK_ON, WIDGET_MEDIA_ON, WIDGET_SYSINFO_ON, WIDGET_VOLUME_ON,
 };
 use crate::core::window_manager::{self, get_monitor_metrics_by_index, MonitorInfo};
@@ -52,25 +52,6 @@ pub fn set_dock_off(
 pub fn set_dock_eco_mode(eco: bool) -> Result<(), String> {
     DOCK_IS_ECO.store(eco, Ordering::SeqCst);
     Ok(())
-}
-
-#[tauri::command]
-pub fn set_dock_resizable(_app: AppHandle, _resizable: bool) -> Result<(), String> {
-    // Keep frameless transparent dock window `resizable: false` on Windows so toggling WS_THICKFRAME
-    // NEVER corrupts WM_NCCALCSIZE or clips the WebView2 viewport. Resizing is handled smoothly
-    // via our dedicated edge resize handle + `resize_dock_live`.
-    Ok(())
-}
-
-#[tauri::command]
-pub fn resize_dock_live(
-    app: AppHandle,
-    width: f64,
-    pos: String,
-    monitor_index: Option<usize>,
-    pinned_bar: Option<bool>,
-) -> Result<(), String> {
-    window_manager::resize_dock_live(&app, width, &pos, monitor_index, pinned_bar.unwrap_or(false))
 }
 
 #[tauri::command]
@@ -163,12 +144,6 @@ pub fn set_replace_taskbar(
 #[tauri::command]
 pub fn set_fullscreen_auto_hide(enabled: bool) -> Result<(), String> {
     FULLSCREEN_AUTO_HIDE.store(enabled, Ordering::SeqCst);
-    Ok(())
-}
-
-#[tauri::command]
-pub fn set_intellihide(enabled: bool) -> Result<(), String> {
-    INTELLIHIDE_ON.store(enabled, Ordering::SeqCst);
     Ok(())
 }
 

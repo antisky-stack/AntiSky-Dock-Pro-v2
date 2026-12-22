@@ -2,7 +2,6 @@ import { esc, normalizeRightActions, type DockSettings } from "../../../core/sta
 import { RIGHT_ACTION_META, spRow } from "../ui-helpers";
 
 export function renderHorizTab(S: DockSettings): string {
-  const isPro2 = S.pro2Bar !== false;
   const activeRa = normalizeRightActions(S.rightActions);
   const hiddenRa = RIGHT_ACTION_META.filter((m) => !activeRa.includes(m.id));
   const metaMap = new Map(RIGHT_ACTION_META.map((m) => [m.id, m]));
@@ -54,11 +53,6 @@ export function renderHorizTab(S: DockSettings): string {
       "Trên hoặc dưới màn hình",
       `<div class="sp-seg"><button class="sb${S.pos === "bottom" ? " on" : ""}" data-pos="bottom">Dưới màn hình</button><button class="sb${S.pos === "top" ? " on" : ""}" data-pos="top">Trên màn hình</button></div>`
     ) +
-    (!isPro2
-      ? spRow("↔️", "#4cc2ff", "Độ dài thanh Dock", "", `<div class="sp-seg"><button class="sb${S.widthMode === "compact" ? " on" : ""}" data-wm="compact">Chuẩn</button><button class="sb${S.widthMode === "wide" ? " on" : ""}" data-wm="wide">Rộng 88%</button><button class="sb${S.widthMode === "full" ? " on" : ""}" data-wm="full">Full</button></div>`) +
-        spRow("↕️", "#b794ff", "Chiều cao mỗi hàng (Bento)", "", `<div class="sp-rg"><b class="val-pill" id="l8">${S.rowHeight || 92}px</b><input type="range" min="68" max="140" step="4" value="${S.rowHeight || 92}" data-r="rowHeight"></div>`) +
-        spRow("✎", "#ffb454", "Tùy chỉnh lưới trực tiếp", "", `<div class="rw-acts"><button class="sb on" data-ed-go="1">✎ Sửa bố cục</button><button class="sb" data-ed-rst="1">↺ Đặt lại</button></div>`)
-      : "") +
     `</section>` +
     `<section class="sp-card sp-two"><h3>Biểu tượng & hiệu ứng hover</h3>` +
     spRow("🔳", "#4cc2ff", "Kích thước icon", "", `<div class="sp-rg"><b class="val-pill" id="l1">${S.size}px</b><input type="range" min="32" max="60" value="${S.size}" data-r="size"></div>`) +

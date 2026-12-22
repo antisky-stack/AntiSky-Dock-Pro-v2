@@ -1,5 +1,4 @@
 import "../../styles/tokens.css";
-import "../../styles/dock-shell.css";
 import "../../styles/pro2.css";
 import { Pro2Bar } from "../../components/pro2-bar";
 

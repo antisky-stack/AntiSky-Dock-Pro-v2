@@ -1,4 +1,4 @@
-/* Shared theme tokens & base styles — faithful to Dock - giao diện.html */
+/* Shared theme tokens & base styles for antiSky Dock Pro 2 */
 :root {
   --sf: #e9edf7;
   --sm: #97a1ba;
@@ -84,11 +84,6 @@
   --cd: #f8faff;
 }
 
-/* #2 Crisp text legibility over bright wallpapers on dark/glass themes */
-:root:not([data-th="light"]):not([data-th="frost"]) .dock {
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
-}
-
 /* Global Liquid Glass Scrollbars */
 * {
   box-sizing: border-box;
@@ -150,207 +145,10 @@ textarea {
   -webkit-user-select: text;
 }
 
-/* Liquid Glass overrides — sleek translucent specular glass (no clunky double borders) */
-:root.lg .dock {
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.03) 55%, rgba(255, 255, 255, 0.08)),
-    color-mix(in srgb, var(--cd) 48%, transparent);
-  backdrop-filter: blur(var(--lb, 20px)) saturate(1.75) brightness(1.04);
-  -webkit-backdrop-filter: blur(var(--lb, 20px)) saturate(1.75) brightness(1.04);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 26px;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.42),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
-    0 20px 44px rgba(0, 0, 0, 0.42),
-    0 2px 6px rgba(0, 0, 0, 0.25);
-}
-
-:root.lg .dock.l-mini {
-  border-radius: 20px;
-  border-color: rgba(255, 255, 255, 0.2);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.36),
-    0 14px 32px rgba(0, 0, 0, 0.4);
-}
-
-:root.lg .widget-card {
-  background: linear-gradient(
-    165deg,
-    color-mix(in srgb, var(--sf) 7%, transparent),
-    color-mix(in srgb, var(--pn) 82%, transparent)
-  );
-  border: 1px solid color-mix(in srgb, var(--sf) 13%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--sf) 16%, transparent);
-}
-
-:root.lg .ctl {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-}
-
-:root.lg .cb {
-  background: color-mix(in srgb, var(--sf) 7%, transparent);
-  border: 1px solid color-mix(in srgb, var(--sf) 14%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--sf) 18%, transparent);
-  border-radius: 10px;
-}
-
-:root.lg .cb:hover {
-  background: color-mix(in srgb, var(--sf) 15%, transparent);
-  border-color: color-mix(in srgb, var(--sf) 26%, transparent);
-}
-
-/* Specular Cursor Light on Liquid Glass (subtle, compact glow tracking --mx, --my) */
-:root.lg .dock::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  z-index: 1;
-  opacity: var(--spec-op, 0);
-  background: radial-gradient(
-    120px circle at var(--mx, 50%) var(--my, 50%),
-    color-mix(in srgb, var(--acc) 8%, rgba(255, 255, 255, 0.07)),
-    transparent 68%
-  );
-  transition: opacity 0.22s ease;
-}
-
-/* Adaptive Glass (TranslucentTB-style: ultra-clear on desktop, frosted when a window is maximized) */
-:root.adaptive-glass .dock {
-  background: color-mix(in srgb, var(--cd) 30%, transparent);
-  backdrop-filter: blur(calc(var(--lb, 20px) * 0.65)) saturate(1.4);
-  -webkit-backdrop-filter: blur(calc(var(--lb, 20px) * 0.65)) saturate(1.4);
-  transition: background 0.28s ease, backdrop-filter 0.28s ease, border-color 0.28s ease;
-}
-
-:root.adaptive-glass.has-max-win .dock {
-  background: color-mix(in srgb, var(--cd) 86%, transparent);
-  backdrop-filter: blur(calc(var(--lb, 20px) * 1.35)) saturate(1.9);
-  -webkit-backdrop-filter: blur(calc(var(--lb, 20px) * 1.35)) saturate(1.9);
-  border-color: color-mix(in srgb, var(--sf) 24%, transparent);
-}
-
-/* Spring Physics for App Icons, Badges & Folder Stacks */
-.ai {
-  position: relative;
-  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.16s ease, box-shadow 0.18s ease;
-}
-
-@keyframes springBounce {
-  0% { transform: translateY(0) scale(1); }
-  30% { transform: translateY(-10px) scale(1.12); }
-  58% { transform: translateY(2px) scale(0.96); }
-  78% { transform: translateY(-4px) scale(1.03); }
-  100% { transform: translateY(0) scale(1); }
-}
-
-.ai.bn {
-  animation: springBounce 0.46s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-/* Red Notification Badge on App Icons */
-.app-badge {
-  position: absolute;
-  top: -3px;
-  right: -3px;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: linear-gradient(145deg, #ff4d6d, #e11d48);
-  color: #fff;
-  font: 700 10px/17px system-ui, sans-serif;
-  text-align: center;
-  box-shadow: 0 2px 6px rgba(225, 29, 72, 0.65), 0 0 0 1.5px var(--cd);
-  pointer-events: none;
-  z-index: 6;
-}
-
-/* App Folder / Stack 2x2 Mini-Grid Tile */
-.ai.app-folder {
-  display: grid !important;
-  grid-template-columns: repeat(2, 1fr);
-  grid-template-rows: repeat(2, 1fr);
-  gap: 3px;
-  padding: 5px;
-  background: color-mix(in srgb, var(--sf) 11%, var(--pn));
-  border: 1px solid color-mix(in srgb, var(--acc) 35%, var(--ov2));
-}
-
-.ai.app-folder .f-mini {
-  width: 100%;
-  height: 100%;
-  border-radius: 4px;
-  overflow: hidden;
-  display: grid;
-  place-items: center;
-  background: rgba(255, 255, 255, 0.08);
-  font-size: 9px;
-  font-weight: 700;
-  color: var(--sf);
-}
-
-.ai.app-folder .f-mini img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
 /* Live WASAPI Audio Spectrum Bars */
-.eq.live-viz i {
+.isl-wave.live-viz i {
   animation: none !important;
   transition: height 0.06s linear;
-}
-
-/* Smartphone-style drag-to-group merge highlight & edge reorder insertion bars */
-.ai.merge-target {
-  transform: scale(1.14) !important;
-  box-shadow: 0 0 0 2.5px var(--acc), 0 0 18px color-mix(in srgb, var(--acc) 65%, transparent) !important;
-  border-radius: 14px;
-  z-index: 8;
-}
-
-.ai.drop-before::before,
-.ai.drop-after::before {
-  content: "";
-  position: absolute;
-  top: 10%;
-  bottom: 10%;
-  width: 3px;
-  border-radius: 999px;
-  background: var(--acc);
-  box-shadow: 0 0 10px var(--acc);
-  pointer-events: none;
-  z-index: 12;
-}
-
-.ai.drop-before::before {
-  left: -5px;
-}
-
-.ai.drop-after::before {
-  right: -5px;
-}
-
-:root[data-orient="vertical"] .dock.l-mini .ai.drop-before::before,
-:root[data-orient="vertical"] .dock.l-mini .ai.drop-after::before {
-  left: 10%;
-  right: 10%;
-  width: auto;
-  height: 3px;
-}
-
-:root[data-orient="vertical"] .dock.l-mini .ai.drop-before::before {
-  top: -6px;
-  bottom: auto;
-}
-
-:root[data-orient="vertical"] .dock.l-mini .ai.drop-after::before {
-  bottom: -6px;
-  top: auto;
 }
 
 /* Folder popup color swatches & inline rename */
@@ -397,30 +195,8 @@ textarea {
   border-color: #fff;
 }
 
-/* Transient volume wheel pill on Music widget */
-.np-vol-pill {
-  position: absolute;
-  top: 6px;
-  right: 8px;
-  z-index: 20;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--cd);
-  border: 1px solid var(--acc);
-  color: var(--acc);
-  font: 700 10.5px/1.4 ui-monospace, Consolas, monospace;
-  pointer-events: none;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
-}
-
-:root.lg .cb.on {
-  background: color-mix(in srgb, var(--acc) 22%, transparent);
-  border-color: color-mix(in srgb, var(--acc) 70%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--acc) 45%, #fff);
-}
-
+/* Liquid Glass & Dark Glass popup card overrides */
 :root.lg .cal-card,
-:root.lg .nc,
 :root.lg .cd {
   background: linear-gradient(145deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03)), var(--cd);
   backdrop-filter: blur(24px) saturate(1.7);
@@ -428,36 +204,8 @@ textarea {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 18px 44px #0008;
 }
 
-/* Dark Liquid Glass enhanced specular depth */
-:root[data-th="dark-glass"].lg .dock,
-:root[data-th="dark-glass"] .dock {
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.11), rgba(14, 18, 28, 0.64) 45%, rgba(255, 255, 255, 0.05)),
-    rgba(8, 10, 16, 0.68);
-  backdrop-filter: blur(var(--lb, 24px)) saturate(1.7) contrast(1.05);
-  -webkit-backdrop-filter: blur(var(--lb, 24px)) saturate(1.7) contrast(1.05);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.34),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
-    0 22px 46px rgba(0, 0, 0, 0.62),
-    0 2px 8px rgba(0, 0, 0, 0.42);
-}
-
-:root[data-th="dark-glass"] .ctl {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-}
-
-:root[data-th="dark-glass"] .cb {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
-}
-
 :root[data-th="dark-glass"] .cd,
-:root[data-th="dark-glass"] .cal-card,
-:root[data-th="dark-glass"] .nc {
+:root[data-th="dark-glass"] .cal-card {
   background: linear-gradient(155deg, rgba(255, 255, 255, 0.11), rgba(10, 13, 20, 0.88) 42%),
     rgba(8, 10, 16, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.24);

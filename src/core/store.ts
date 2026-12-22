@@ -1,25 +1,16 @@
 import {
-  cloneDefaultVerticalLayout,
-  cloneDefaultWidgetLayout,
   DEFAULT_SETTINGS,
-  INITIAL_SCENES,
   INITIAL_SHORTCUTS,
-  isVerticalEdge,
-  LAYOUT_PRESETS,
   migrateSettings,
-  normalizeWidgetLayout,
   pad,
   ymd,
   type CalendarState,
   type ClipItem,
   type DockSettings,
-  type LayoutPresetId,
   type PersistedAppState,
   type PersistedMediaFrame,
   type SceneItem,
   type ShortcutItem,
-  type VerticalWidgetItem,
-  type WidgetLayoutItem,
 } from "./state";
 import { isTauri, loadAppState, mediaProtocolUrl, saveAppState } from "./tauri-bridge";
 
@@ -31,11 +22,7 @@ export interface MediaFrameRuntime extends PersistedMediaFrame {
 export type StoreListener = (reason: string) => void;
 
 export class AppStore {
-  public settings: DockSettings = {
-    ...DEFAULT_SETTINGS,
-    widgetLayout: cloneDefaultWidgetLayout(),
-    verticalLayout: cloneDefaultVerticalLayout(),
-  };
+  public settings: DockSettings = { ...DEFAULT_SETTINGS };
   public calendar: CalendarState = { notes: {}, rem: [] };
   public mediaFrame: MediaFrameRuntime = {
     mode: "char",
@@ -48,23 +35,10 @@ export class AppStore {
     live2dFile: null,
   };
   public shortcuts: ShortcutItem[] = INITIAL_SHORTCUTS.map((s) => ({ ...s }));
-  public scenes: SceneItem[] = INITIAL_SCENES.map((s) => ({
-    ...s,
-    cfg: { ...s.cfg },
-    apps: [...s.apps],
-  }));
+  public scenes: SceneItem[] = [];
   public activeScene = -1;
-  public clips: ClipItem[] = [
-    { t: "php artisan migrate:fresh --seed", pin: true },
-    { t: "https://claude.ai/new", pin: false },
-    { t: "npm run dev", pin: false },
-  ];
+  public clips: ClipItem[] = [];
 
-  // Layout undo stack (saves both horizontal & vertical profiles independently)
-  private layoutUndoStack: Array<{
-    horizontal: WidgetLayoutItem[];
-    vertical: VerticalWidgetItem[];
-  }> = [];
   private listeners = new Set<StoreListener>();
   private isHydrating = false;
   private hasHydrated = false;
@@ -77,7 +51,7 @@ export class AppStore {
   private seedDefaultCalendar(): void {
     const n = new Date();
     const d = new Date(n.getTime() + 90_000);
-    this.calendar.notes[ymd(n)] = ["Hoàn thiện giao diện dock", "Chọn model Live2D"];
+    this.calendar.notes[ymd(n)] = ["Hoàn thiện giao diện dock"];
     this.calendar.rem = [
       {
         id: 1,
@@ -98,30 +72,6 @@ export class AppStore {
     this.listeners.forEach((fn) => fn(reason));
   }
 
-  public pushLayoutUndoSnapshot(): void {
-    this.layoutUndoStack.push({
-      horizontal: this.settings.widgetLayout.map((w) => ({ ...w })),
-      vertical: this.settings.verticalLayout.map((w) => ({ ...w })),
-    });
-    if (this.layoutUndoStack.length > 15) {
-      this.layoutUndoStack.shift();
-    }
-  }
-
-  public canUndoLayout(): boolean {
-    return this.layoutUndoStack.length > 0;
-  }
-
-  public undoLayout(): boolean {
-    const prev = this.layoutUndoStack.pop();
-    if (!prev) return false;
-    this.settings.widgetLayout = prev.horizontal;
-    this.settings.verticalLayout = prev.vertical;
-    this.notify("layout");
-    this.schedulePersist();
-    return true;
-  }
-
   public patchSettings(patch: Partial<DockSettings>, reason = "settings"): void {
     const nextPatch = { ...patch };
     if ("autoHideMode" in nextPatch && nextPatch.autoHideMode !== undefined) {
@@ -135,30 +85,6 @@ export class AppStore {
     this.schedulePersist();
   }
 
-  public applyPreset(presetId: LayoutPresetId): void {
-    const preset = LAYOUT_PRESETS[presetId];
-    if (!preset) return;
-    this.pushLayoutUndoSnapshot();
-    Object.assign(this.settings, preset.visibility, { col: false });
-    this.settings.widgetLayout = normalizeWidgetLayout(preset.items);
-    this.notify("layout");
-    this.schedulePersist();
-  }
-
-  public resetLayout(): void {
-    this.pushLayoutUndoSnapshot();
-    if (isVerticalEdge(this.settings.pos)) {
-      this.settings.verticalWidth = 310;
-      this.settings.verticalLayout = cloneDefaultVerticalLayout();
-    } else {
-      this.settings.mcSide = "left";
-      this.settings.rowHeight = 92;
-      this.settings.widgetLayout = cloneDefaultWidgetLayout();
-    }
-    this.notify("layout");
-    this.schedulePersist();
-  }
-
   public safeResetAllPositionAndLayout(): void {
     this.settings.pos = "bottom";
     this.settings.layout = "full";
@@ -169,10 +95,6 @@ export class AppStore {
     this.settings.autoHideMode = "off";
     this.settings.auto = false;
     this.settings.autoHideOnSwitch = false;
-    this.settings.verticalWidth = 310;
-    this.settings.rowHeight = 92;
-    this.settings.widgetLayout = cloneDefaultWidgetLayout();
-    this.settings.verticalLayout = cloneDefaultVerticalLayout();
     this.notify("safe-reset");
     this.schedulePersist();
   }
@@ -223,7 +145,6 @@ export class AppStore {
       // Legacy toggles removed from Settings UI; force off so saved state never gets stuck active
       this.settings.pinnedBar = false;
       this.settings.hideTaskbarOnly = false;
-      // Restore strip window was removed; prevent "line" auto-hide from making the dock invisible
       if (this.settings.autoHideMode === "line") {
         this.settings.autoHideMode = "off";
       }

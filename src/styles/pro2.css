@@ -78,18 +78,30 @@
   --p2-th-bd: color-mix(in srgb, var(--acc) 45%, rgba(255, 255, 255, 0.24));
 }
 
+.dock-shell {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 6px;
+  overflow: visible;
+}
+
+:root[data-pos="top"] .dock-shell {
+  justify-content: flex-start;
+  flex-direction: column-reverse;
+}
+
 .dock-shell.pro2-active {
   padding: 0 14px var(--p2-offset, 10px);
   justify-content: flex-end;
   align-items: stretch;
   overflow: visible;
-}
-
-.dock-shell.pro2-active > .dock,
-.dock-shell.pro2-active > .edit-bar,
-.dock-shell.pro2-active > .comp-drawer,
-.dock-shell.pro2-active > .dock-edge-resize {
-  display: none !important;
 }
 
 .pro2-bar {
