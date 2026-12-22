@@ -21,6 +21,8 @@ jobs:
 
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
@@ -36,8 +38,14 @@ jobs:
       - name: TypeScript & Vite production build
         run: npm run build
 
-      - name: Rust check & unit tests
+      - name: Runtime state.json migration tests
+        run: npm run test:migrations
+
+      - name: Rust strict check (0 warnings), clippy & unit tests
         working-directory: src-tauri
+        env:
+          RUSTFLAGS: "-D warnings"
         run: |
           cargo check
           cargo test
+          cargo clippy --all-targets

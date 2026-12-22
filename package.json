@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "verify": "node scripts/verify-contracts.mjs",
+    "test:migrations": "node scripts/test-migrations.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri"

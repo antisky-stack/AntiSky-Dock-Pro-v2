@@ -100,22 +100,23 @@ console.log("Running antiSky Dock Pro 2 contract verification...\n");
   }
 }
 
-// 4. Every data-r slider in settings/tabs/*.ts must be handled in settings/main.ts
+// 4. Every data-r slider in settings/tabs/*.ts must be handled in settings/range-handler.ts or settings/main.ts
 {
   const tabFiles = walk(path.join(root, "src/windows/settings/tabs"), [".ts"]);
-  const settingsMain = read("src/windows/settings/main.ts");
+  const handlersSrc =
+    read("src/windows/settings/main.ts") + "\n" + read("src/windows/settings/range-handler.ts");
   const missing = [];
   for (const f of tabFiles) {
     const txt = fs.readFileSync(f, "utf8");
     for (const m of txt.matchAll(/data-r="([^"]+)"/g)) {
       const key = m[1];
-      if (!settingsMain.includes(`"${key}"`)) {
+      if (!handlersSrc.includes(`"${key}"`) && !handlersSrc.includes(`${key}:`)) {
         missing.push(`${path.basename(f)} -> data-r="${key}"`);
       }
     }
   }
   if (missing.length === 0) {
-    pass("All Settings range sliders (data-r) are wired in settings/main.ts");
+    pass("All Settings range sliders (data-r) are wired in settings/range-handler.ts");
   } else {
     fail(`Unwired Settings sliders: ${missing.join(", ")}`);
   }
@@ -132,6 +133,22 @@ console.log("Running antiSky Dock Pro 2 contract verification...\n");
     pass(`All ${themes.length} Appearance themes have Pro 2 palettes in pro2.css (${themes.join(", ")})`);
   } else {
     fail(`Themes missing from pro2.css: ${missingThemes.join(", ")}`);
+  }
+}
+
+// 6. Legacy state.json migration safety invariants (compile-free behavioral check on built dist or source)
+{
+  const stateSrc = read("src/core/state.ts");
+  const checks = [
+    ["pos !== \"top\" && merged.pos !== \"bottom\"", "Forces legacy left/right pos back to horizontal bottom"],
+    ["antisky-stack/AntiSky-Dock-Pro-v2", "Migrates legacy antisky-dock repo URL to Pro-v2"],
+    ["normalizeRightActions(raw?.rightActions)", "Normalizes missing/corrupt rightActions on upgrade"],
+  ];
+  const bad = checks.filter(([needle]) => !stateSrc.includes(needle)).map(([, desc]) => desc);
+  if (bad.length === 0) {
+    pass("Legacy state.json migration guards verified in src/core/state.ts");
+  } else {
+    fail(`Missing state.json migration guards: ${bad.join("; ")}`);
   }
 }
 

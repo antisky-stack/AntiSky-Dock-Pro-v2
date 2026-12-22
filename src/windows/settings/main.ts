@@ -53,6 +53,8 @@ import {
   type UpdateCheckResult,
 } from "../../core/tauri-bridge";
 import { APP_VERSION, NAV_TABS, TAB_COLORS, type SettingsTab } from "./ui-helpers";
+import { showSettingsToast } from "./toast";
+import { applyRangeSliderValue } from "./range-handler";
 import { renderAppearanceTab } from "./tabs/appearance";
 import { renderWidgetTab } from "./tabs/widget";
 import { renderHorizTab } from "./tabs/horiz";
@@ -158,33 +160,6 @@ let updateResult: UpdateCheckResult | null = null;
 let updateError = "";
 let diagReport: DiagnosticsReport | null = null;
 let diagCopied = false;
-let toastTimer = 0;
-
-function showSettingsToast(title: string, body = ""): void {
-  let el = document.getElementById("sp-toast");
-  if (!el) {
-    el = document.createElement("div");
-    el.id = "sp-toast";
-    el.style.cssText =
-      "position:fixed;left:50%;bottom:18px;transform:translateX(-50%) translateY(8px);z-index:99999;" +
-      "max-width:440px;padding:9px 16px;border-radius:14px;background:rgba(15,20,30,0.94);" +
-      "border:1px solid rgba(143,216,255,0.35);color:#f4f7ff;font:500 12.5px/1.35 'Segoe UI',system-ui,sans-serif;" +
-      "box-shadow:0 12px 32px rgba(0,0,0,0.55);opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease;";
-    document.body.appendChild(el);
-  }
-  el.innerHTML = `<b style="display:block;color:#8fd8ff">${esc(title)}</b>${body ? `<span style="opacity:.85;font-size:11.5px">${esc(body)}</span>` : ""}`;
-  requestAnimationFrame(() => {
-    if (!el) return;
-    el.style.opacity = "1";
-    el.style.transform = "translateX(-50%) translateY(0)";
-  });
-  window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => {
-    if (!el) return;
-    el.style.opacity = "0";
-    el.style.transform = "translateX(-50%) translateY(8px)";
-  }, 3400);
-}
 let activeFolderId = "";
 let folderDraftName = "";
 
@@ -1278,100 +1253,10 @@ cd.addEventListener("input", (e) => {
     void safeEmit("settings:update", { desktopWidgetAccent: inp.value });
     return;
   }
-  const r = inp.dataset.r as
-    | "size"
-    | "dockPad"
-    | "iconPad"
-    | "dockOffset"
-    | "iconRadius"
-    | "mag"
-    | "blur"
-    | "autoHideDelay"
-    | "verticalWidth"
-    | "rowHeight"
-    | "dockOpacity"
-    | "desktopWidgetScale"
-    | "desktopWidgetTextScale"
-    | "desktopWidgetPosX"
-    | "desktopWidgetPosY"
-    | "desktopWidgetBassScale"
-    | "desktopWidgetBarWidth"
-    | "desktopWidgetOpacity"
-    | "desktopWidgetDepthTol"
-    | "desktopWidgetDepthX"
-    | "desktopWidgetDepthY"
-    | undefined;
+  const r = applyRangeSliderValue(S, inp.dataset.r, inp.value);
   if (!r) return;
-  const val = Number(inp.value);
-  S[r] = val;
-  if (r === "size") {
-    const l1 = document.querySelector("#l1");
-    if (l1) l1.textContent = `${S.size}px`;
-  } else if (r === "dockOpacity") {
-    const l14 = document.querySelector("#l14");
-    if (l14) l14.textContent = `${val}%`;
-  } else if (r === "iconPad") {
-    const l15 = document.querySelector("#l15");
-    if (l15) l15.textContent = `${val}px`;
-  } else if (r === "dockPad") {
-    const l10 = document.querySelector("#l10");
-    if (l10) l10.textContent = `${val}px`;
-  } else if (r === "dockOffset") {
-    const l11 = document.querySelector("#l11");
-    if (l11) l11.textContent = `${val}px`;
-  } else if (r === "iconRadius") {
-    const l9 = document.querySelector("#l9");
-    if (l9) l9.textContent = `${S.iconRadius}%`;
-  } else if (r === "mag") {
-    const l2 = document.querySelector("#l2");
-    if (l2) l2.textContent = `${S.mag.toFixed(2)}x`;
-  } else if (r === "blur") {
-    const l3 = document.querySelector("#l3");
-    if (l3) l3.textContent = `${S.blur}px`;
-  } else if (r === "autoHideDelay") {
-    const l4 = document.querySelector("#l4");
-    if (l4) l4.textContent = `${S.autoHideDelay}s`;
-  } else if (r === "verticalWidth") {
-    const l7 = document.querySelector("#l7");
-    if (l7) l7.textContent = `${S.verticalWidth}px`;
-  } else if (r === "rowHeight") {
-    const l8 = document.querySelector("#l8");
-    if (l8) l8.textContent = `${S.rowHeight}px`;
-  } else if (r === "desktopWidgetScale") {
-    const l12 = document.querySelector("#l12");
-    if (l12) l12.textContent = `${val}%`;
-    const l14 = document.querySelector("#l14");
-    if (l14) l14.textContent = `${val}%`;
-  } else if (r === "desktopWidgetTextScale") {
-    const l19 = document.querySelector("#l19");
-    if (l19) l19.textContent = `${val}%`;
-  } else if (r === "desktopWidgetPosX") {
-    const l20 = document.querySelector("#l20");
-    if (l20) l20.textContent = `${val}%`;
-  } else if (r === "desktopWidgetPosY") {
-    const l21 = document.querySelector("#l21");
-    if (l21) l21.textContent = `${val}%`;
-  } else if (r === "desktopWidgetBassScale") {
-    const l22 = document.querySelector("#l22");
-    if (l22) l22.textContent = `${val}%`;
-  } else if (r === "desktopWidgetBarWidth") {
-    const l23 = document.querySelector("#l23");
-    if (l23) l23.textContent = `${val}%`;
-  } else if (r === "desktopWidgetOpacity") {
-    const l13 = document.querySelector("#l13");
-    if (l13) l13.textContent = `${val}%`;
-  } else if (r === "desktopWidgetDepthTol") {
-    const l16 = document.querySelector("#l16");
-    if (l16) l16.textContent = `${val}`;
-  } else if (r === "desktopWidgetDepthX") {
-    const l17 = document.querySelector("#l17");
-    if (l17) l17.textContent = `${val}%`;
-  } else if (r === "desktopWidgetDepthY") {
-    const l18 = document.querySelector("#l18");
-    if (l18) l18.textContent = `${val}%`;
-  }
   applyThemeTokens(S);
-  void safeEmit("settings:update", { [r]: val });
+  void safeEmit("settings:update", { [r]: S[r] });
 });
 
 document.addEventListener("keydown", (e) => {
