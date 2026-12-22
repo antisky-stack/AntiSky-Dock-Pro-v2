@@ -5,6 +5,7 @@ import {
   isCanvasTheme,
   pushLiveSpectrum,
   renderCanvasTheme,
+  renderClassicDepthLayers,
 } from "./canvas-themes";
 
 interface SysStatsPayload {
@@ -30,6 +31,8 @@ const THEME_MODE: Record<ClassicWallTheme, WaveMode> = {
 const DAYS_VI = ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"];
 
 const root = document.documentElement;
+const bgDepthCv = document.getElementById("bg-depth") as HTMLCanvasElement;
+const fgDepthCv = document.getElementById("fg-depth") as HTMLCanvasElement;
 const cv = document.getElementById("viz") as HTMLCanvasElement;
 const g = cv.getContext("2d")!;
 const hhEl = document.getElementById("hh")!;
@@ -75,6 +78,13 @@ let lastFrameAt = 0;
 let clockColorMode: "auto" | "light" | "dark" = "auto";
 let solidBgMode = false;
 let widgetScale = 1.0;
+let widgetTextScale = 1.0;
+let widgetBassScale = 1.0;
+let widgetBarWidthScale = 1.0;
+let widgetPosOffX = 0;
+let widgetPosOffY = 0;
+let widgetDepthEffect = false;
+let widgetClockCustomColor = "";
 let widgetAccent = "";
 let safeTopPx = 0;
 let safeBottomPx = 92;
@@ -233,6 +243,12 @@ function fit(): void {
   cv.width = Math.max(1, Math.round(W * D));
   cv.height = Math.max(1, Math.round(H * D));
   g.setTransform(D, 0, 0, D, 0, 0);
+  if (bgDepthCv && fgDepthCv) {
+    bgDepthCv.width = W;
+    bgDepthCv.height = H;
+    fgDepthCv.width = W;
+    fgDepthCv.height = H;
+  }
 }
 window.addEventListener("resize", fit);
 fit();
@@ -259,14 +275,19 @@ function applyTheme(next: WallTheme, solidBg: boolean, opacityPct: number): void
   const isCanvas = isCanvasTheme(next);
   root.dataset.theme = next;
   root.dataset.canvasMode = isCanvas ? "1" : "0";
+  root.dataset.depthClassic = !isCanvas && widgetDepthEffect ? "1" : "0";
   root.dataset.bg = solidBg ? "solid" : "transparent";
   root.style.setProperty("--dw-op", String(Math.max(0.4, Math.min(1, opacityPct / 100))));
 
   if (isCanvas) {
-    if (next === "depth" || next === "frame" || next === "polaroid") {
+    if (next === "depth" || next === "frame" || next === "polaroid" || widgetDepthEffect) {
       ensureWallpaperLoaded();
     }
     return;
+  }
+
+  if (widgetDepthEffect && bgDepthCv && fgDepthCv) {
+    renderClassicDepthLayers(bgDepthCv, fgDepthCv, W, H, depthTol);
   }
 
   mode = THEME_MODE[next] || "wave";
@@ -399,6 +420,12 @@ function loop(ts: number): void {
         coverDataUrl: currentCoverDataUrl,
         hdCoverUrl: currentHdCoverUrl,
         scale: widgetScale,
+        textScale: widgetTextScale,
+        bassScale: widgetBassScale,
+        barWidthScale: widgetBarWidthScale,
+        posOffX: widgetPosOffX,
+        posOffY: widgetPosOffY,
+        depthEffect: theme === "depth" || theme === "frame" ? widgetDepthEffect !== false : widgetDepthEffect,
         accentHex: resolveEffectiveAccent(),
         inkColor: resolvedInkColor,
         muteColor: resolvedMuteColor,
@@ -412,10 +439,14 @@ function loop(ts: number): void {
       return;
     }
 
+    if (widgetDepthEffect && bgDepthCv && fgDepthCv && Math.floor(t * 2) !== Math.floor((t - dt) * 2)) {
+      renderClassicDepthLayers(bgDepthCv, fgDepthCv, W, H, depthTol);
+    }
+
     const hasFreshAudio = Date.now() - lastSpectrumAt < 1000;
     const rawTarget = hasFreshAudio ? rawAudioLevel : 0;
     smoothAudioLevel += (rawTarget - smoothAudioLevel) * 0.08;
-    const targetEnergy = playing ? Math.min(1.35, 0.85 + smoothAudioLevel * 0.55) : 0.08;
+    const targetEnergy = (playing ? Math.min(1.35, 0.85 + smoothAudioLevel * 0.55) : 0.08) * widgetBassScale;
     energy += (targetEnergy - energy) * 0.05;
 
     // Smooth 60fps RGB color morphing toward YouTube thumbnail dominant colors (or theme default)
@@ -433,7 +464,7 @@ function loop(ts: number): void {
     }
 
     g.clearRect(0, 0, W, H);
-    g.lineWidth = 1.45;
+    g.lineWidth = 1.45 * widgetBarWidthScale;
     g.lineCap = "round";
     g.lineJoin = "round";
     g.shadowBlur = lowEndMode || (theme === "corner" && root.dataset.bg === "solid") ? 0 : 10;
@@ -465,9 +496,22 @@ void safeListen<DockSettings>("settings:sync", (s) => {
   showSys = Boolean(s.desktopWidgetShowSys);
   lowEndMode = Boolean(s.lowEndMode);
   clockColorMode = s.desktopWidgetClockColor || "auto";
-  widgetScale = Math.max(0.6, Math.min(1.4, (s.desktopWidgetScale ?? 100) / 100));
+  widgetClockCustomColor = (s.desktopWidgetClockCustomColor || "").trim();
+  widgetScale = Math.max(0.5, Math.min(1.5, (s.desktopWidgetScale ?? 100) / 100));
+  widgetTextScale = Math.max(0.7, Math.min(1.4, (s.desktopWidgetTextScale ?? 100) / 100));
+  widgetBassScale = Math.max(0.4, Math.min(2.0, (s.desktopWidgetBassScale ?? 100) / 100));
+  widgetBarWidthScale = Math.max(0.5, Math.min(2.0, (s.desktopWidgetBarWidth ?? 100) / 100));
+  widgetPosOffX = Math.max(-0.4, Math.min(0.4, (s.desktopWidgetPosX ?? 0) / 100));
+  widgetPosOffY = Math.max(-0.35, Math.min(0.35, (s.desktopWidgetPosY ?? 0) / 100));
+  widgetDepthEffect =
+    s.desktopWidgetDepthEffect !== undefined
+      ? Boolean(s.desktopWidgetDepthEffect)
+      : valid === "depth" || valid === "frame";
   widgetAccent = (s.desktopWidgetAccent || "").trim();
   root.style.setProperty("--dw-scale", String(widgetScale));
+  root.style.setProperty("--dw-text-scale", String(widgetTextScale));
+  root.style.setProperty("--dw-off-x", `${(widgetPosOffX * 100).toFixed(1)}vw`);
+  root.style.setProperty("--dw-off-y", `${(widgetPosOffY * 100).toFixed(1)}vh`);
 
   // Avoid Dock overlap: reserve clean padding above bottom dock (or below top dock)
   const avoidDock = s.desktopWidgetAvoidDock !== false;
@@ -488,7 +532,13 @@ void safeListen<DockSettings>("settings:sync", (s) => {
   } else if (!s.desktopWidget || s.off) {
     syncedVisibleOnce = false;
   }
-  if (clockColorMode === "light") {
+  if (widgetClockCustomColor && widgetClockCustomColor.startsWith("#")) {
+    resolvedInkColor = widgetClockCustomColor;
+    resolvedMuteColor = widgetClockCustomColor;
+    root.style.setProperty("--ink", widgetClockCustomColor);
+    root.style.setProperty("--mute", widgetClockCustomColor);
+    syncClassicWaveColors();
+  } else if (clockColorMode === "light") {
     lastContrast = "light-ink";
     root.dataset.contrast = "light-ink";
     resolvedInkColor = "#eafcff";

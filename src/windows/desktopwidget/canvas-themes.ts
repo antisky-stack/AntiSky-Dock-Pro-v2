@@ -27,7 +27,13 @@ export interface CanvasRenderContext {
   title: string;
   coverDataUrl: string | null;
   hdCoverUrl: string | null;
-  scale: number; // 0.6 .. 1.4
+  scale: number; // 0.5 .. 1.5 (clock/widget size)
+  textScale: number; // 0.7 .. 1.4 (date & track title size)
+  bassScale: number; // 0.4 .. 2.0 (visualizer bar height / sensitivity)
+  barWidthScale: number; // 0.5 .. 2.0 (bar thickness / stroke width)
+  posOffX: number; // -0.4 .. 0.4 (horizontal shift)
+  posOffY: number; // -0.35 .. 0.35 (vertical shift)
+  depthEffect: boolean; // global Depth Effect toggle
   accentHex: string; // "" = theme default
   inkColor: string;
   muteColor: string;
@@ -36,6 +42,34 @@ export interface CanvasRenderContext {
   depthTol: number;
   depthX: number; // 0.1..0.9
   depthY: number; // 0.15..0.8
+}
+
+/**
+ * Draws the full-screen wallpaper background + AI foreground mask on separate canvases
+ * so ALL 6 classic HTML themes (Aurora, Ring, Corner, Stack, Ribbon, Edge) also get Depth Effect!
+ */
+export function renderClassicDepthLayers(
+  bgCanvas: HTMLCanvasElement,
+  fgCanvas: HTMLCanvasElement,
+  W: number,
+  H: number,
+  tol: number
+): void {
+  ensureWallpaperLoaded();
+  const bg: DrawableBg = wpImg || getFallbackScene();
+  const front = getForegroundLayer(bg, tol);
+  const [x, y, w, hhImg] = fitCover(bg, W, H, 1.0);
+
+  const bx = bgCanvas.getContext("2d");
+  if (bx) {
+    bx.clearRect(0, 0, W, H);
+    bx.drawImage(bg, x, y, w, hhImg);
+  }
+  const fx = fgCanvas.getContext("2d");
+  if (fx) {
+    fx.clearRect(0, 0, W, H);
+    if (front) fx.drawImage(front, x, y, w, hhImg);
+  }
 }
 
 const N = 72;
@@ -585,6 +619,12 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
     coverDataUrl,
     hdCoverUrl,
     scale,
+    textScale,
+    bassScale,
+    barWidthScale,
+    posOffX,
+    posOffY,
+    depthEffect,
     accentHex,
     inkColor,
     muteColor,
@@ -597,7 +637,12 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
   const Hfull = H;
   const effH = Math.max(320, H - safeTop - safeBottom);
   const U = Math.min(W, effH);
-  const sc = Math.max(0.6, Math.min(1.4, scale || 1));
+  const sc = Math.max(0.5, Math.min(1.5, scale || 1));
+  const tsc = Math.max(0.7, Math.min(1.4, textScale || 1));
+  const bsc = Math.max(0.4, Math.min(2.0, bassScale || 1));
+  const wsc = Math.max(0.5, Math.min(2.0, barWidthScale || 1));
+  const ox = (posOffX || 0) * W;
+  const oy = (posOffY || 0) * effH;
   updateSpectrum(t, dt, playing);
 
   const d = new Date();
@@ -618,27 +663,39 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
   g.imageSmoothingEnabled = true;
   g.imageSmoothingQuality = "high";
 
+  // Global Depth Effect background layer for the 5 transparent canvas themes (flip, vertical, dial, hud, polaroid)
+  let overlayFront: HTMLCanvasElement | null = null;
+  let overlayFit: [number, number, number, number] = [0, 0, W, Hfull];
+  if (depthEffect && theme !== "depth" && theme !== "frame") {
+    ensureWallpaperLoaded();
+    const bg: DrawableBg = wpImg || getFallbackScene();
+    overlayFront = getForegroundLayer(bg, depthTol);
+    overlayFit = fitCover(bg, W, Hfull, 1.0);
+    g.drawImage(bg, overlayFit[0], overlayFit[1], overlayFit[2], overlayFit[3]);
+  }
+
   switch (theme) {
     case "depth": {
       ensureWallpaperLoaded();
       const bg: DrawableBg = wpImg || getFallbackScene();
-      const front = getForegroundLayer(bg, depthTol);
+      const front = depthEffect ? getForegroundLayer(bg, depthTol) : null;
       const [x, y, w, hhImg] = fitCover(bg, W, Hfull, 1.0);
       g.drawImage(bg, x, y, w, hhImg);
 
       const barCol = accentHex ? hexToRgba(accentHex, 0.28) : "rgba(255,255,255,0.18)";
       const size = Math.min(effH * 0.42, W * 0.33) * sc;
-      const cx = W * depthX;
-      const cy = safeTop + effH * depthY;
+      const cx = W * depthX + ox;
+      const cy = safeTop + effH * depthY + oy;
       g.shadowColor = "rgba(0,0,0,0.42)";
       g.shadowBlur = 30;
       drawText(g, `${hh}:${mm}`, cx, cy, size, "Anton", "center", inkColor);
       g.shadowBlur = 0;
 
       const waveBase = safeTop + effH * 0.9;
+      const barW = Math.max(2, (W / N - 4) * wsc);
       for (let i = 0; i < N; i++) {
-        const v = S[i] * effH * 0.26;
-        roundBox(g, (i * W) / N + 2, waveBase - v, W / N - 4, v + Hfull - waveBase, 4, barCol);
+        const v = S[i] * effH * 0.26 * bsc;
+        roundBox(g, (i * W) / N + 2, waveBase - v, barW, v + Hfull - waveBase, 4, barCol);
       }
 
       if (front) {
@@ -648,15 +705,15 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
 
       g.shadowColor = "#000000";
       g.shadowBlur = 12;
-      drawText(g, dateStr, cx, cy - size * 0.66, U * 0.032 * sc, "Be Vietnam Pro", "center", inkColor);
-      if (trackLabel) drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.94, U * 0.022 * Math.min(1.15, sc), "Be Vietnam Pro", "center", inkColor, Math.min(620, W * 0.56));
+      drawText(g, dateStr, cx, cy - size * 0.66, U * 0.032 * tsc, "Be Vietnam Pro", "center", inkColor);
+      if (trackLabel) drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.94, U * 0.022 * tsc, "Be Vietnam Pro", "center", inkColor, Math.min(620, W * 0.56));
       break;
     }
 
     case "frame": {
       ensureWallpaperLoaded();
       const bg: DrawableBg = wpImg || getFallbackScene();
-      const front = getForegroundLayer(bg, depthTol);
+      const front = depthEffect ? getForegroundLayer(bg, depthTol) : null;
       const [x, y, w, hhImg] = fitCover(bg, W, Hfull, 1.0);
       g.drawImage(bg, x, y, w, hhImg);
       roundBox(g, 0, 0, W, Hfull, 0, "rgba(0,0,0,0.68)");
@@ -673,8 +730,8 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       g.clip();
       g.drawImage(bg, x, y, w, hhImg);
       const size = Math.min(effH * 0.3, W * 0.27) * sc;
-      const cy = Math.min(bot - size / 2, Math.max(top + size / 2, safeTop + effH * depthY));
-      drawText(g, `${hh}:${mm}`, W * depthX, cy, size, "Anton", "center", inkColor);
+      const cy = Math.min(bot - size / 2, Math.max(top + size / 2, safeTop + effH * depthY + oy));
+      drawText(g, `${hh}:${mm}`, W * depthX + ox, cy, size, "Anton", "center", inkColor);
       g.restore();
 
       g.strokeStyle = frameCol;
@@ -688,22 +745,22 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
         g.beginPath();
         g.rect(L, 0, R - L, bot);
         g.clip();
-        const z = 1 + bass * 0.025;
+        const z = 1 + bass * 0.025 * bsc;
         g.drawImage(front, x - (w * (z - 1)) / 2, y - hhImg * (z - 1), w * z, hhImg * z);
         g.restore();
-        drawOutline(g, `${hh}:${mm}`, W * depthX, cy, size, hexToRgba(frameCol, 0.72));
+        drawOutline(g, `${hh}:${mm}`, W * depthX + ox, cy, size, hexToRgba(frameCol, 0.72));
       }
 
       g.shadowColor = "#000000";
       g.shadowBlur = 10;
-      drawText(g, dateStr, L, safeTop + effH * 0.18, U * 0.03 * sc, "Be Vietnam Pro", "left", inkColor);
+      drawText(g, dateStr, L, safeTop + effH * 0.18, U * 0.03 * tsc, "Be Vietnam Pro", "left", inkColor);
       g.shadowBlur = 0;
 
       for (let i = 0; i < N; i++) {
-        const v = 3 + S[i] * effH * 0.085;
-        roundBox(g, L + (i * (R - L)) / N, safeTop + effH * 0.885 - v / 2, ((R - L) / N) * 0.55, v, 4, frameCol);
+        const v = 3 + S[i] * effH * 0.085 * bsc;
+        roundBox(g, L + (i * (R - L)) / N, safeTop + effH * 0.885 - v / 2, ((R - L) / N) * 0.55 * wsc, v, 4, frameCol);
       }
-      if (trackLabel) drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.945, U * 0.021 * Math.min(1.15, sc), "Be Vietnam Pro", "center", inkColor, Math.min(620, W * 0.6));
+      if (trackLabel) drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.945, U * 0.021 * tsc, "Be Vietnam Pro", "center", inkColor, Math.min(620, W * 0.6));
       break;
     }
 
@@ -711,37 +768,39 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       if (solidBg) roundBox(g, 0, 0, W, Hfull, 0, "rgba(10,11,16,0.72)");
       const acc = accentHex || "#ff9a3c";
       const w = Math.min(W * 0.16, effH * 0.21) * sc;
-      const y = safeTop + effH * 0.4;
-      const glow = g.createRadialGradient(W / 2, y, 0, W / 2, y, w * 3.6);
-      glow.addColorStop(0, hexToRgba(acc, 0.18 + bass * 0.48));
+      const cx = W / 2 + ox;
+      const y = safeTop + effH * 0.4 + oy;
+      const glow = g.createRadialGradient(cx, y, 0, cx, y, w * 3.6);
+      glow.addColorStop(0, hexToRgba(acc, 0.18 + bass * 0.48 * bsc));
       glow.addColorStop(1, hexToRgba(acc, 0));
       roundBox(g, 0, 0, W, Hfull, 0, glow);
 
       const digits = hh + mm;
-      [-2.17, -1.13, 1.13, 2.17].forEach((k, i) => drawFlap(g, i, digits[i], W / 2 + k * w, y, w, now));
+      [-2.17, -1.13, 1.13, 2.17].forEach((k, i) => drawFlap(g, i, digits[i], cx + k * w, y, w, now));
       [-0.25, 0.25].forEach((k) => {
         g.fillStyle = acc;
         g.beginPath();
-        g.arc(W / 2, y + k * w, w * 0.06 * (1 + bass), 0, TAU);
+        g.arc(cx, y + k * w, w * 0.06 * (1 + bass * bsc), 0, TAU);
         g.fill();
       });
 
       g.shadowColor = "rgba(0,0,0,0.65)";
       g.shadowBlur = 12;
-      drawText(g, dateStr, W / 2, y - w * 1.05, U * 0.03 * sc, "Oswald", "center", inkColor, 600);
+      drawText(g, dateStr, cx, y - w * 1.05, U * 0.03 * tsc, "Oswald", "center", inkColor, 600);
       g.shadowBlur = 0;
 
       const eqY = safeTop + effH * 0.84;
       for (let i = 0; i < N; i++) {
-        const b = S[(i * 29) % N] * effH * 0.15;
+        const b = S[(i * 29) % N] * effH * 0.15 * bsc;
         const x = (i * W) / N;
-        roundBox(g, x, eqY - b, (W / N) * 0.7, b, 3, acc);
-        roundBox(g, x, eqY + 3, (W / N) * 0.7, b * 0.36, 3, hexToRgba(acc, 0.24));
+        roundBox(g, x, eqY - b, (W / N) * 0.7 * wsc, b, 3, acc);
+        roundBox(g, x, eqY + 3, (W / N) * 0.7 * wsc, b * 0.36, 3, hexToRgba(acc, 0.24));
       }
+      if (overlayFront) g.drawImage(overlayFront, overlayFit[0], overlayFit[1], overlayFit[2], overlayFit[3]);
       if (trackLabel) {
         g.shadowColor = "rgba(0,0,0,0.75)";
         g.shadowBlur = 10;
-        drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.935, U * 0.022 * Math.min(1.15, sc), "Be Vietnam Pro", "center", inkColor, Math.min(620, W * 0.56));
+        drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.935, U * 0.022 * tsc, "Be Vietnam Pro", "center", inkColor, Math.min(620, W * 0.56));
       }
       break;
     }
@@ -750,26 +809,28 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       if (solidBg) roundBox(g, 0, 0, W, Hfull, 0, "rgba(8,10,16,0.55)");
       const acc = accentHex || "#ffd23f";
       const z = Math.min(effH * 0.34, W * 0.38) * sc;
-      const x = W * 0.075;
+      const x = W * 0.075 + ox;
+      const baseY = safeTop + effH * 0.28 + oy;
       g.shadowColor = "rgba(0,0,0,0.45)";
       g.shadowBlur = 16;
-      drawText(g, hh, x, safeTop + effH * 0.28, z, "Anton", "left", inkColor);
-      drawText(g, mm, x, safeTop + effH * 0.28 + z * 1.02, z, "Anton", "left", acc);
+      drawText(g, hh, x, baseY, z, "Anton", "left", inkColor);
+      drawText(g, mm, x, baseY + z * 1.02, z, "Anton", "left", acc);
       g.save();
-      g.translate(x * 0.52, safeTop + effH * 0.48);
+      g.translate(x * 0.52, safeTop + effH * 0.48 + oy);
       g.rotate(-Math.PI / 2);
-      drawText(g, dateStr, 0, 0, U * 0.024 * sc, "Anton", "center", muteColor);
+      drawText(g, dateStr, 0, 0, U * 0.024 * tsc, "Anton", "center", muteColor);
       g.restore();
       g.shadowBlur = 0;
 
       for (let i = 0; i < 40; i++) {
-        const b = S[i] * W * 0.22;
-        roundBox(g, W - b, safeTop + effH * 0.08 + i * effH * 0.019, b, effH * 0.01, 2, i % 5 ? inkColor : acc);
+        const b = S[i] * W * 0.22 * bsc;
+        roundBox(g, W - b, safeTop + effH * 0.08 + i * effH * 0.019, b, effH * 0.01 * wsc, 2, i % 5 ? inkColor : acc);
       }
+      if (overlayFront) g.drawImage(overlayFront, overlayFit[0], overlayFit[1], overlayFit[2], overlayFit[3]);
       if (trackLabel) {
         g.shadowColor = "rgba(0,0,0,0.65)";
         g.shadowBlur = 10;
-        drawWrappedTrack(g, trackLabel, W - 26, safeTop + effH * 0.93, U * 0.023 * Math.min(1.15, sc), "Anton", "right", inkColor, Math.min(520, W * 0.42));
+        drawWrappedTrack(g, trackLabel, W - 26, safeTop + effH * 0.93, U * 0.023 * tsc, "Anton", "right", inkColor, Math.min(520, W * 0.42));
       }
       break;
     }
@@ -777,14 +838,14 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
     case "dial": {
       if (solidBg) roundBox(g, 0, 0, W, Hfull, 0, "rgba(6,8,14,0.72)");
       const acc = accentHex || "#ff4d4d";
-      const cy = safeTop + effH * 0.48;
+      const cy = safeTop + effH * 0.48 + oy;
       const R = Math.min(effH * 0.58, W * 0.52) * sc;
-      const cx = -R * 0.12;
+      const cx = -R * 0.12 + ox;
       const ms = d.getMilliseconds() / 1000;
       const ease = Math.min(1, ms * 4);
       const sm = d.getSeconds() - 1 + ease;
 
-      roundBox(g, 0, cy - R * 0.065, W, R * 0.13, 0, hexToRgba(acc, 0.72 + bass * 0.25));
+      roundBox(g, 0, cy - R * 0.065, W, R * 0.13, 0, hexToRgba(acc, 0.72 + bass * 0.25 * bsc));
 
       const drawRing = (n: number, val: number, rad: number, size: number, step: number, alpha: number) => {
         for (let i = 0; i < n; i++) {
@@ -815,16 +876,17 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       drawRing(60, sm, R * 0.98, R * 0.055, 5, 0.3);
 
       g.strokeStyle = hexToRgba(acc, 0.55);
-      g.lineWidth = 2;
+      g.lineWidth = 2 * wsc;
       for (let i = 0; i < 72; i++) {
         const a = (i / 71 - 0.5) * 2.6;
-        drawRay(g, cx, cy, a, R * 1.08, R * (1.09 + S[i] * 0.22));
+        drawRay(g, cx, cy, a, R * 1.08, R * (1.09 + S[i] * 0.22 * bsc));
       }
 
+      if (overlayFront) g.drawImage(overlayFront, overlayFit[0], overlayFit[1], overlayFit[2], overlayFit[3]);
       g.shadowColor = "rgba(0,0,0,0.65)";
       g.shadowBlur = 12;
-      drawText(g, dateStr, W - W * 0.05, safeTop + effH * 0.87, U * 0.03 * sc, "Oswald", "right", inkColor);
-      if (trackLabel) drawWrappedTrack(g, trackLabel, W - W * 0.05, safeTop + effH * 0.935, U * 0.022 * Math.min(1.15, sc), "Be Vietnam Pro", "right", muteColor, Math.min(480, W * 0.4));
+      drawText(g, dateStr, W - W * 0.05, safeTop + effH * 0.86, U * 0.03 * tsc, "Oswald", "right", inkColor);
+      if (trackLabel) drawWrappedTrack(g, trackLabel, W - W * 0.05, safeTop + effH * 0.935, U * 0.022 * tsc, "Be Vietnam Pro", "right", muteColor, Math.min(480, W * 0.4));
       break;
     }
 
@@ -832,50 +894,51 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       if (solidBg) roundBox(g, 0, 0, W, Hfull, 0, "rgba(4,10,18,0.58)");
       const c = accentHex || "#7cf5ff";
       const r = U * 0.13 * sc;
-      const x = r + W * 0.05;
-      const y = safeTop + effH * 0.3;
+      const x = r + W * 0.05 + ox;
+      const y = safeTop + effH * 0.3 + oy;
 
       g.shadowColor = hexToRgba(c, 0.55);
       g.shadowBlur = 10;
       g.strokeStyle = c;
-      g.lineWidth = 2;
+      g.lineWidth = 2 * wsc;
       g.beginPath();
       g.arc(x, y, r * 1.15, 0, TAU);
       g.stroke();
 
-      g.lineWidth = 8;
+      g.lineWidth = 8 * wsc;
       g.beginPath();
       g.arc(x, y, r, -TAU / 4, -TAU / 4 + ((d.getSeconds() + d.getMilliseconds() / 1000) / 60) * TAU);
       g.stroke();
 
       drawText(g, `${hh}:${mm}`, x, y, r * 0.62, "Chakra Petch", "center", inkColor, 700);
-      drawText(g, dateStr, x - r, y + r * 1.55, U * 0.022 * sc, "Chakra Petch", "left", c, 300);
+      drawText(g, dateStr, x - r, y + r * 1.55, U * 0.022 * tsc, "Chakra Petch", "left", c, 300);
       g.shadowBlur = 0;
 
       const bands: [string, number][] = [
-        ["BASS", bass],
-        ["MID", S[30]],
-        ["TREBLE", S[60]],
+        ["BASS", bass * bsc],
+        ["MID", S[30] * bsc],
+        ["TREBLE", S[60] * bsc],
       ];
       bands.forEach(([name, val], i) => {
         const yy = y + r * 2 + i * U * 0.05 * sc;
-        drawText(g, name, x - r, yy, U * 0.018 * sc, "Chakra Petch", "left", inkColor, 700);
+        drawText(g, name, x - r, yy, U * 0.018 * tsc, "Chakra Petch", "left", inkColor, 700);
         for (let k = 0; k < 20; k++) {
-          roundBox(g, x - r + U * 0.1 * sc + k * 9, yy - 6, 6, 12, 1, k < val * 24 ? c : "rgba(255,255,255,0.16)");
+          roundBox(g, x - r + U * 0.1 * sc + k * 9, yy - 6, 6 * Math.min(1.3, wsc), 12, 1, k < val * 24 ? c : "rgba(255,255,255,0.16)");
         }
       });
 
       const hudEqY = safeTop + effH * 0.89;
       for (let i = 0; i < 32; i++) {
-        const segs = Math.floor(S[i * 2] * 16);
+        const segs = Math.min(26, Math.floor(S[i * 2] * 16 * bsc));
         for (let k = 0; k < segs; k++) {
-          roundBox(g, W * 0.55 + i * W * 0.013, hudEqY - k * 9, W * 0.009, 6, 1, c);
+          roundBox(g, W * 0.55 + i * W * 0.013, hudEqY - k * 9, W * 0.009 * wsc, 6, 1, c);
         }
       }
+      if (overlayFront) g.drawImage(overlayFront, overlayFit[0], overlayFit[1], overlayFit[2], overlayFit[3]);
       if (trackLabel) {
         g.shadowColor = "rgba(0,0,0,0.8)";
         g.shadowBlur = 8;
-        drawWrappedTrack(g, trackLabel, W * 0.55, safeTop + effH * 0.935, U * 0.02 * Math.min(1.15, sc), "Chakra Petch", "left", inkColor, Math.min(520, W * 0.4), 700);
+        drawWrappedTrack(g, trackLabel, W * 0.55, safeTop + effH * 0.935, U * 0.02 * tsc, "Chakra Petch", "left", inkColor, Math.min(520, W * 0.4), 700);
       }
       break;
     }
@@ -892,8 +955,8 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       const barCol = accentHex ? hexToRgba(accentHex, 0.92) : "#ffffff";
 
       g.save();
-      g.translate(W / 2, safeTop + effH * 0.47);
-      g.rotate(-0.05 + bass * 0.03);
+      g.translate(W / 2 + ox, safeTop + effH * 0.47 + oy);
+      g.rotate(-0.05 + bass * 0.03 * bsc);
       g.shadowColor = "rgba(0,0,0,0.48)";
       g.shadowBlur = 32;
       roundBox(g, -w / 2, -ph / 2, w, ph, 6, "#faf6ee");
@@ -903,18 +966,19 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       g.drawImage(bg, (bw - side) / 2, (bh - side) / 2, side, side, -w * 0.44, -ph / 2 + w * 0.06, w * 0.88, w * 0.82);
 
       for (let i = 0; i < 36; i++) {
-        const b = 4 + S[i * 2] * w * 0.15;
-        roundBox(g, -w * 0.4 + i * w * 0.022, -ph / 2 + w * 0.82 - b, w * 0.012, b, 3, barCol);
+        const b = 4 + S[i * 2] * w * 0.15 * bsc;
+        roundBox(g, -w * 0.4 + i * w * 0.022, -ph / 2 + w * 0.82 - b, w * 0.012 * wsc, b, 3, barCol);
       }
       drawText(g, `${hh}:${mm}`, 0, ph / 2 - w * 0.2, w * 0.15, "Dancing Script", "center", "#2b2a33", 700);
-      drawText(g, dateStr, 0, ph / 2 - w * 0.075, w * 0.052, "Dancing Script", "center", "#6a6470", 700);
+      drawText(g, dateStr, 0, ph / 2 - w * 0.075, w * 0.052 * tsc, "Dancing Script", "center", "#6a6470", 700);
       roundBox(g, -w * 0.14, -ph / 2 - 14, w * 0.28, 30, 0, tapeCol);
       g.restore();
 
+      if (overlayFront) g.drawImage(overlayFront, overlayFit[0], overlayFit[1], overlayFit[2], overlayFit[3]);
       if (trackLabel) {
         g.shadowColor = "rgba(0,0,0,0.65)";
         g.shadowBlur = 12;
-        drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.935, U * 0.028 * Math.min(1.15, sc), "Dancing Script", "center", inkColor, Math.min(600, W * 0.56), 700);
+        drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.935, U * 0.028 * tsc, "Dancing Script", "center", inkColor, Math.min(600, W * 0.56), 700);
       }
       break;
     }

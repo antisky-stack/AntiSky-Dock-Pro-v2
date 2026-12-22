@@ -86,8 +86,6 @@ export interface DockSettings {
   widthMode: DockWidthMode;
   verticalWidth: number;
   rowHeight: number;
-  mcWidth: number;
-  npWidth: number;
   size: number;
   dockPad?: number;
   iconPad?: number;
@@ -123,7 +121,6 @@ export interface DockSettings {
   autoHideFullscreen: boolean;
   autoHideOnSwitch: boolean;
   autoCheckUpdate: boolean;
-  compactControls: boolean;
   pro2Bar?: boolean;
   pro2UnifiedBar?: boolean;
   rightActions?: RightActionId[];
@@ -133,8 +130,15 @@ export interface DockSettings {
   desktopWidgetTheme?: DesktopWidgetTheme;
   desktopWidgetThemeBg?: boolean;
   desktopWidgetClockColor?: "auto" | "light" | "dark";
+  desktopWidgetClockCustomColor?: string;
   desktopWidgetAccent?: string;
   desktopWidgetAvoidDock?: boolean;
+  desktopWidgetDepthEffect?: boolean;
+  desktopWidgetTextScale?: number;
+  desktopWidgetBassScale?: number;
+  desktopWidgetBarWidth?: number;
+  desktopWidgetPosX?: number;
+  desktopWidgetPosY?: number;
   desktopWidgetDepthTol?: number;
   desktopWidgetDepthX?: number;
   desktopWidgetDepthY?: number;
@@ -142,7 +146,6 @@ export interface DockSettings {
   desktopWidgetScale?: number;
   desktopWidgetOpacity?: number;
   desktopWidgetShowMusic?: boolean;
-  desktopWidgetShowLunar?: boolean;
   desktopWidgetShowSys?: boolean;
   activeProfile?: "work" | "game";
   preGameDesktopWidget?: boolean;
@@ -152,7 +155,6 @@ export interface DockSettings {
   geminiModel?: string;
   geminiModelsList?: string[];
   geminiSystemPrompt?: string;
-  centerApps: boolean;
   miniWidgets: WidgetId[];
   dynamicIsland: boolean;
   dynamicIslandAutoHide: boolean;
@@ -166,13 +168,6 @@ export interface DockSettings {
   mcSide: "left" | "right";
   widgetLayout: WidgetLayoutItem[];
   verticalLayout: VerticalWidgetItem[];
-  // Kept for backward compatibility with v1 backups
-  panelSizes?: Record<string, number>;
-  panelOrder?: {
-    r1: string[];
-    r2: string[];
-    r3: string[];
-  };
 }
 
 export interface MonitorInfo {
@@ -518,8 +513,6 @@ export const DEFAULT_SETTINGS: DockSettings = {
   widthMode: "compact",
   verticalWidth: 310,
   rowHeight: 92,
-  mcWidth: 220,
-  npWidth: 280,
   size: 46,
   dockPad: 10,
   iconPad: 4,
@@ -554,9 +547,7 @@ export const DEFAULT_SETTINGS: DockSettings = {
   autoHideFullscreen: true,
   autoHideOnSwitch: false,
   autoCheckUpdate: true,
-  compactControls: false,
   rightActions: [...DEFAULT_RIGHT_ACTIONS],
-  centerApps: false,
   miniWidgets: ["clk", "apps", "np"],
   dynamicIsland: false,
   dynamicIslandAutoHide: false,

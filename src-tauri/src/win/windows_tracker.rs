@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
@@ -820,15 +820,18 @@ pub fn activate_or_launch_app(
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
     use windows::core::{w, PCWSTR};
-    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
     use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::{
-        AllowSetForegroundWindow, BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId,
-        IsIconic, IsWindow, SetForegroundWindow, SetWindowPos, ShowWindow, SwitchToThisWindow,
-        ASFW_ANY, HWND_TOP, SWP_NOMOVE, SWP_NOSIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOW,
-        SW_SHOWNORMAL,
+        AllowSetForegroundWindow, BringWindowToTop, GetForegroundWindow, GetWindowPlacement,
+        GetWindowThreadProcessId, IsIconic, IsWindow, IsZoomed, PostMessageW, SetForegroundWindow,
+        SetWindowPos, ShowWindow, SwitchToThisWindow, ASFW_ANY, HWND_TOP, SC_MINIMIZE,
+        SWP_NOMOVE, SWP_NOSIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOW, SW_SHOWMAXIMIZED,
+        SW_SHOWNORMAL, WINDOWPLACEMENT, WM_SYSCOMMAND, WPF_RESTORETOMAXIMIZED,
     };
+
+    static MAXIMIZED_BEFORE_MIN: OnceLock<Mutex<HashSet<isize>>> = OnceLock::new();
 
     if let Some(raw) = hwnd_raw {
         let hwnd = HWND(raw as *mut core::ffi::c_void);
@@ -846,7 +849,18 @@ pub fn activate_or_launch_app(
                     || (fg_pid == std::process::id()
                         && crate::core::state::get_last_external_fg_hwnd() == raw);
                 if !force_focus && was_active && !IsIconic(hwnd).as_bool() && !behind_desktop {
-                    let _ = ShowWindow(hwnd, SW_MINIMIZE);
+                    let was_zoomed = IsZoomed(hwnd).as_bool();
+                    if let Ok(mut set) = MAXIMIZED_BEFORE_MIN.get_or_init(|| Mutex::new(HashSet::new())).lock() {
+                        if was_zoomed {
+                            set.insert(raw);
+                        } else {
+                            set.remove(&raw);
+                        }
+                    }
+                    // Send WM_SYSCOMMAND(SC_MINIMIZE) like Windows Taskbar so apps preserve WPF_RESTORETOMAXIMIZED
+                    if PostMessageW(hwnd, WM_SYSCOMMAND, WPARAM(SC_MINIMIZE as usize), LPARAM(0)).is_err() {
+                        let _ = ShowWindow(hwnd, SW_MINIMIZE);
+                    }
                     crate::core::state::set_last_external_fg_hwnd(0);
                     return Ok(());
                 }
@@ -863,12 +877,32 @@ pub fn activate_or_launch_app(
                     let _ = AttachThreadInput(cur_tid, target_tid, true);
                 }
 
-                if behind_desktop || IsIconic(hwnd).as_bool() {
-                    SwitchToThisWindow(hwnd, true);
-                }
-                if IsIconic(hwnd).as_bool() {
-                    let _ = ShowWindow(hwnd, SW_RESTORE);
+                let is_iconic = IsIconic(hwnd).as_bool();
+                let mut restore_maximized = MAXIMIZED_BEFORE_MIN
+                    .get_or_init(|| Mutex::new(HashSet::new()))
+                    .lock()
+                    .map(|mut s| s.remove(&raw))
+                    .unwrap_or(false);
+
+                if is_iconic {
+                    let mut wp = WINDOWPLACEMENT {
+                        length: std::mem::size_of::<WINDOWPLACEMENT>() as u32,
+                        ..Default::default()
+                    };
+                    if GetWindowPlacement(hwnd, &mut wp).is_ok()
+                        && (wp.flags.0 & WPF_RESTORETOMAXIMIZED.0) != 0
+                    {
+                        restore_maximized = true;
+                    }
+                    if restore_maximized {
+                        let _ = ShowWindow(hwnd, SW_SHOWMAXIMIZED);
+                    } else {
+                        let _ = ShowWindow(hwnd, SW_RESTORE);
+                    }
                 } else {
+                    if behind_desktop {
+                        SwitchToThisWindow(hwnd, true);
+                    }
                     let _ = ShowWindow(hwnd, SW_SHOW);
                 }
                 let _ = SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);

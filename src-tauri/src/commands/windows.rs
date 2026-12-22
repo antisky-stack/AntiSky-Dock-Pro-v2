@@ -167,9 +167,79 @@ pub fn focus_window_input(app: AppHandle, label: String) -> Result<(), String> {
     Ok(())
 }
 
+fn spawn_launcher_window_lazy(app: &AppHandle, show_after: bool) {
+    static LAUNCHER_CREATING: AtomicBool = AtomicBool::new(false);
+    if app.get_webview_window("launcher").is_some() || LAUNCHER_CREATING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app_c = app.clone();
+    std::thread::spawn(move || {
+        let built = WebviewWindowBuilder::new(&app_c, "launcher", WebviewUrl::App("launcher.html".into()))
+            .title("antiSky Quick Launcher")
+            .inner_size(600.0, 420.0)
+            .center()
+            .decorations(false)
+            .transparent(true)
+            .shadow(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .resizable(false)
+            .visible(false)
+            .build();
+        if let Ok(w) = built {
+            let app_ui = app_c.clone();
+            let _ = app_c.run_on_main_thread(move || {
+                win::vibrancy::strip_native_caption_buttons(&w, false);
+                win::vibrancy::apply_dwm_theme(&w, false);
+                win::vibrancy::apply_acrylic_backdrop(&w, true, false);
+                if show_after {
+                    let _ = toggle_launcher_window(app_ui, Some(true));
+                }
+            });
+        }
+        LAUNCHER_CREATING.store(false, Ordering::SeqCst);
+    });
+}
+
+fn spawn_preview_window_lazy(app: &AppHandle) {
+    static PREVIEW_CREATING: AtomicBool = AtomicBool::new(false);
+    if app.get_webview_window("preview").is_some() || PREVIEW_CREATING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app_c = app.clone();
+    std::thread::spawn(move || {
+        let built = WebviewWindowBuilder::new(&app_c, "preview", WebviewUrl::App("preview.html".into()))
+            .title("antiSky Tab Preview")
+            .inner_size(290.0, 190.0)
+            .decorations(false)
+            .transparent(true)
+            .shadow(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .resizable(false)
+            .focused(false)
+            .visible(false)
+            .build();
+        if let Ok(w) = built {
+            let _ = app_c.run_on_main_thread(move || {
+                win::vibrancy::strip_native_caption_buttons(&w, false);
+                win::vibrancy::configure_overlay_window(&w, true);
+                win::vibrancy::apply_dwm_theme(&w, false);
+                win::vibrancy::apply_acrylic_backdrop(&w, true, false);
+            });
+        }
+        PREVIEW_CREATING.store(false, Ordering::SeqCst);
+    });
+}
+
 #[tauri::command]
 pub fn toggle_launcher_window(app: AppHandle, open: Option<bool>) -> Result<(), String> {
     let Some(win) = app.get_webview_window("launcher") else {
+        if matches!(open, Some(false)) {
+            let _ = app.emit("popup:visibility", serde_json::json!({ "label": "launcher", "open": false }));
+        } else {
+            spawn_launcher_window_lazy(&app, true);
+        }
         return Ok(());
     };
     let should_open = match open {
@@ -329,6 +399,7 @@ pub fn show_tab_preview(
     pos: String,
 ) -> Result<(), String> {
     let Some(pv) = app.get_webview_window("preview") else {
+        spawn_preview_window_lazy(&app);
         return Ok(());
     };
 
@@ -411,6 +482,7 @@ pub fn show_window_preview(
     pos: String,
 ) -> Result<(), String> {
     let Some(pv) = app.get_webview_window("preview") else {
+        spawn_preview_window_lazy(&app);
         return Ok(());
     };
     let already_visible = pv.is_visible().unwrap_or(false);
@@ -469,6 +541,7 @@ pub fn show_multi_window_preview(
     pos: String,
 ) -> Result<(), String> {
     let Some(pv) = app.get_webview_window("preview") else {
+        spawn_preview_window_lazy(&app);
         return Ok(());
     };
     let items: Vec<MultiWindowPreviewItem> = windows.into_iter().take(4).collect();
@@ -1449,15 +1522,16 @@ pub fn sync_desktop_widget(
 }
 
 /// Keeps `desktopwidget` visible when the user presses Win+D (Show Desktop),
-/// placing it directly above `WorkerW` / `Progman` without ever covering normal app windows.
+/// placing it directly above `WorkerW` / `Progman` ONLY when the Desktop is active,
+/// so it NEVER flashes or pops above normal app windows (like Chrome/Edge).
 #[cfg(target_os = "windows")]
 pub fn keep_desktop_widget_visible_on_desktop(app: &AppHandle) {
     use windows::core::w;
     use windows::Win32::Foundation::{BOOL, HWND, LPARAM};
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, FindWindowExW, FindWindowW, GetWindow, IsIconic, IsWindowVisible,
-        SetWindowPos, ShowWindow, GW_HWNDPREV, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SW_SHOWNOACTIVATE,
+        EnumWindows, FindWindowExW, FindWindowW, GetClassNameW, GetForegroundWindow, GetWindow,
+        IsIconic, IsWindowVisible, SetWindowPos, ShowWindow, GW_HWNDPREV, HWND_BOTTOM, HWND_TOP,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOWNOACTIVATE,
     };
 
     if !crate::core::state::DESKTOP_WIDGET_ON.load(Ordering::SeqCst)
@@ -1475,6 +1549,40 @@ pub fn keep_desktop_widget_visible_on_desktop(app: &AppHandle) {
     let dw_hwnd = HWND(raw.0);
 
     unsafe {
+        // Check whether the user is actually on the Desktop (Progman / WorkerW foreground).
+        // When working inside a normal app (browser, IDE, etc.), NEVER raise desktopwidget
+        // in Z-order — doing so causes 1-frame flashes over the active app!
+        let fg = GetForegroundWindow();
+        let mut on_desktop = false;
+        if !fg.0.is_null() {
+            let mut cls_buf = [0u16; 64];
+            let len = GetClassNameW(fg, &mut cls_buf);
+            if len > 0 {
+                let cls = String::from_utf16_lossy(&cls_buf[..len as usize]);
+                if cls == "Progman" || cls == "WorkerW" {
+                    on_desktop = true;
+                }
+            }
+        }
+
+        if !on_desktop {
+            // While inside a browser or normal app: only restore if somehow hidden/minimized,
+            // and ALWAYS pin strictly to HWND_BOTTOM so it never flashes on top of any app.
+            if IsIconic(dw_hwnd).as_bool() || !IsWindowVisible(dw_hwnd).as_bool() {
+                let _ = ShowWindow(dw_hwnd, SW_SHOWNOACTIVATE);
+                let _ = SetWindowPos(
+                    dw_hwnd,
+                    HWND_BOTTOM,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
+            }
+            return;
+        }
+
         if IsIconic(dw_hwnd).as_bool() || !IsWindowVisible(dw_hwnd).as_bool() {
             let _ = ShowWindow(dw_hwnd, SW_SHOWNOACTIVATE);
         }
@@ -1524,6 +1632,7 @@ pub fn keep_desktop_widget_visible_on_desktop(app: &AppHandle) {
                 }
             }
             _ => {
+                // Only safe to place at HWND_TOP because we verified `on_desktop == true`
                 let _ = SetWindowPos(
                     dw_hwnd,
                     HWND_TOP,

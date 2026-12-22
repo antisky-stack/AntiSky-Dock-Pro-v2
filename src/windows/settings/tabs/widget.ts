@@ -1,0 +1,113 @@
+import type { DockSettings } from "../../../core/state";
+import { spRow, spTg } from "../ui-helpers";
+
+export function renderWidgetTab(S: DockSettings): string {
+  const curDw = S.desktopWidgetTheme || "aurora";
+  const isDepthLayout = curDw === "depth" || curDw === "frame";
+  const depthOn = S.desktopWidgetDepthEffect !== undefined ? Boolean(S.desktopWidgetDepthEffect) : isDepthLayout;
+  const usesWallpaper = depthOn || isDepthLayout || curDw === "polaroid";
+
+  return (
+    `<div class="sp-ph"><span class="sp-ic" style="--c:#b794ff">🕒</span><div><h1>Widget Desktop</h1><p>Đồng hồ & sóng nhạc tương thích màu nền ngay trên màn hình chính</p></div></div>` +
+    `<section class="sp-card"><h3>Wallpaper đồng hồ & sóng nhạc</h3>` +
+    spTg(S, "desktopWidget", "🕒", "#b794ff", "Bật lớp Đồng hồ & Sóng nhạc toàn màn hình", "Nằm dưới mọi cửa sổ, xuyên chuột 100%") +
+    `</section>` +
+    (S.desktopWidget
+      ? `<h3 class="sp-sec">Chọn bố cục — Sóng mượt tối giản (6 mẫu)</h3><div class="sp-lps">` +
+        `<button type="button" class="sp-lp${curDw === "aurora" ? " on" : ""}" data-dw-th="aurora"><div class="sp-pv aurora"><b>10:24</b></div>Aurora</button>` +
+        `<button type="button" class="sp-lp${curDw === "ring" ? " on" : ""}" data-dw-th="ring"><div class="sp-pv ring"><b>10:24</b></div>Vòng sáng</button>` +
+        `<button type="button" class="sp-lp${curDw === "corner" ? " on" : ""}" data-dw-th="corner"><div class="sp-pv corner"><b>10:24</b></div>Góc sáng</button>` +
+        `<button type="button" class="sp-lp${curDw === "stack" ? " on" : ""}" data-dw-th="stack"><div class="sp-pv stack"><b>10\n24</b></div>Xếp dọc</button>` +
+        `<button type="button" class="sp-lp${curDw === "ribbon" ? " on" : ""}" data-dw-th="ribbon"><div class="sp-pv ribbon"><b>10:24</b></div>Dải lụa</button>` +
+        `<button type="button" class="sp-lp${curDw === "edge" ? " on" : ""}" data-dw-th="edge"><div class="sp-pv edge"><b>10:24</b></div>Cạnh dọc</button>` +
+        `</div>` +
+        `<h3 class="sp-sec">Bố cục đồng hồ nhạc nâng cao (7 mẫu mới)</h3><div class="sp-lps">` +
+        `<button type="button" class="sp-lp${curDw === "depth" ? " on" : ""}" data-dw-th="depth"><div class="sp-pv depth"><b>10:24</b></div>Chiều sâu</button>` +
+        `<button type="button" class="sp-lp${curDw === "frame" ? " on" : ""}" data-dw-th="frame"><div class="sp-pv frame"><b>10:24</b></div>Khung nổi</button>` +
+        `<button type="button" class="sp-lp${curDw === "flip" ? " on" : ""}" data-dw-th="flip"><div class="sp-pv flip"><b>10:24</b></div>Lật số</button>` +
+        `<button type="button" class="sp-lp${curDw === "vertical" ? " on" : ""}" data-dw-th="vertical"><div class="sp-pv vertical"><b>10\n24</b></div>Cột dọc</button>` +
+        `<button type="button" class="sp-lp${curDw === "dial" ? " on" : ""}" data-dw-th="dial"><div class="sp-pv dial"><b>10:24</b></div>Vòng số</button>` +
+        `<button type="button" class="sp-lp${curDw === "hud" ? " on" : ""}" data-dw-th="hud"><div class="sp-pv hud"><b>10:24</b></div>HUD Sci-Fi</button>` +
+        `<button type="button" class="sp-lp${curDw === "polaroid" ? " on" : ""}" data-dw-th="polaroid"><div class="sp-pv polaroid"><b>10:24</b></div>Polaroid</button>` +
+        `</div>` +
+        `<h3 class="sp-sec">Hiệu ứng Chiều sâu (Depth Effect — áp dụng cho cả 13 mẫu)</h3><section class="sp-card"><h3>Tách chủ thể đè lên đồng hồ</h3>` +
+        spRow(
+          "✨",
+          "#a78bfa",
+          "Bật Depth Effect (AI tách người / núi đè lên đồng hồ)",
+          "Bật để chủ thể hình nền nổi lên trên đồng hồ cho bất kỳ mẫu nào (tắt để xuyên nền 0 MB RAM)",
+          `<button type="button" class="tgl${depthOn ? " on" : ""}" data-dw-depth-tg="1"><i></i></button>`
+        ) +
+        (depthOn
+          ? spRow(
+              "✂️",
+              "#a78bfa",
+              "Độ tách nền trời (khi ảnh không có người)",
+              "Giá trị nhỏ tách sắc nét hơn, giá trị lớn mở rộng vùng tách",
+              `<div class="sp-rg"><b class="val-pill" id="l16">${S.desktopWidgetDepthTol ?? 8}</b><input type="range" min="3" max="60" step="1" value="${S.desktopWidgetDepthTol ?? 8}" data-r="desktopWidgetDepthTol"></div>`
+            )
+          : "") +
+        (usesWallpaper
+          ? spRow(
+              "🖼️",
+              "#ff7ab6",
+              "Đồng bộ lại ảnh nền Windows",
+              curDw === "polaroid"
+                ? "Polaroid ưu tiên thumbnail YouTube HD, hoặc ảnh nền Windows"
+                : "Cập nhật khi bạn vừa đổi hình nền Windows mới",
+              `<button type="button" class="sb on" data-dw-refresh-wp="1">🔄 Làm mới ảnh nền</button>`
+            )
+          : "") +
+        `</section>` +
+        `<h3 class="sp-sec">Tùy chỉnh chi tiết (Kích thước, Vị trí, Cột Bass & Màu sắc)</h3><section class="sp-card"><h3>Màu sắc & Hiển thị</h3>` +
+        spRow(
+          "🔤",
+          "#ffb454",
+          "Màu chữ Đồng hồ & Tên bài",
+          "Tự động Material You theo nền, hoặc chọn màu tùy ý",
+          `<div class="sp-sws">` +
+            `<div class="sp-seg">` +
+            `<button class="sb${!S.desktopWidgetClockCustomColor && (S.desktopWidgetClockColor || "auto") === "auto" ? " on" : ""}" data-dw-col="auto">✨ Tự động</button>` +
+            `<button class="sb${!S.desktopWidgetClockCustomColor && S.desktopWidgetClockColor === "light" ? " on" : ""}" data-dw-col="light">☀️ Sáng</button>` +
+            `<button class="sb${!S.desktopWidgetClockCustomColor && S.desktopWidgetClockColor === "dark" ? " on" : ""}" data-dw-col="dark">🌙 Tối</button>` +
+            `</div>` +
+            `<input type="color" value="${S.desktopWidgetClockCustomColor || "#eafcff"}" data-dw-ink-pick="1" title="Chọn màu chữ tùy ý" style="width:26px;height:26px;border:0;background:none;cursor:pointer;padding:0">` +
+            `</div>`
+        ) +
+        spRow(
+          "🎨",
+          "#a78bfa",
+          "Màu nhấn riêng (sóng nhạc, viền, cột bass, vòng HUD)",
+          "Chọn Mặc định, Theo màu chữ hoặc màu bất kỳ",
+          `<div class="sp-sws">` +
+            `<button type="button" class="sb${!S.desktopWidgetAccent ? " on" : ""}" data-dw-acc="">Mặc định</button>` +
+            `<button type="button" class="sb${S.desktopWidgetAccent === "ink" ? " on" : ""}" data-dw-acc="ink">✨ Theo màu chữ</button>` +
+            ["#5eead4", "#4cc2ff", "#a78bfa", "#ff5d8f", "#ff9a3c", "#ffd23f", "#4ade80"]
+              .map(
+                (hex) =>
+                  `<button type="button" class="sp-sw${S.desktopWidgetAccent === hex ? " on" : ""}" data-dw-acc="${hex}" style="background:${hex}" title="${hex}"></button>`
+              )
+              .join("") +
+            `<input type="color" value="${S.desktopWidgetAccent && S.desktopWidgetAccent.startsWith("#") ? S.desktopWidgetAccent : "#5eead4"}" data-dw-acc-pick="1" title="Chọn màu tùy ý" style="width:26px;height:26px;border:0;background:none;cursor:pointer;padding:0">` +
+            `</div>`
+        ) +
+        `</section>` +
+        `<section class="sp-card sp-two"><h3>Tinh chỉnh kích thước, vị trí & cột Bass</h3>` +
+        spRow("🕒", "#4cc2ff", "Cỡ đồng hồ / Khung", "50% – 150%", `<div class="sp-rg"><b class="val-pill" id="l14">${S.desktopWidgetScale ?? 100}%</b><input type="range" min="50" max="150" step="5" value="${S.desktopWidgetScale ?? 100}" data-r="desktopWidgetScale"></div>`) +
+        spRow("🔠", "#2dd4bf", "Cỡ chữ Ngày & Tên bài", "70% – 140%", `<div class="sp-rg"><b class="val-pill" id="l19">${S.desktopWidgetTextScale ?? 100}%</b><input type="range" min="70" max="140" step="5" value="${S.desktopWidgetTextScale ?? 100}" data-r="desktopWidgetTextScale"></div>`) +
+        spRow("↔️", "#a78bfa", "Dịch ngang đồng hồ (X)", "-40% đến +40%", `<div class="sp-rg"><b class="val-pill" id="l20">${S.desktopWidgetPosX ?? 0}%</b><input type="range" min="-40" max="40" step="1" value="${S.desktopWidgetPosX ?? 0}" data-r="desktopWidgetPosX"></div>`) +
+        spRow("↕️", "#ff7ab6", "Dịch dọc đồng hồ (Y)", "-35% đến +35%", `<div class="sp-rg"><b class="val-pill" id="l21">${S.desktopWidgetPosY ?? 0}%</b><input type="range" min="-35" max="35" step="1" value="${S.desktopWidgetPosY ?? 0}" data-r="desktopWidgetPosY"></div>`) +
+        spRow("📊", "#ffb454", "Chiều cao cột Bass / Sóng", "40% – 200%", `<div class="sp-rg"><b class="val-pill" id="l22">${S.desktopWidgetBassScale ?? 100}%</b><input type="range" min="40" max="200" step="5" value="${S.desktopWidgetBassScale ?? 100}" data-r="desktopWidgetBassScale"></div>`) +
+        spRow("📏", "#4ade80", "Độ dày cột / Nét sóng", "50% – 200%", `<div class="sp-rg"><b class="val-pill" id="l23">${S.desktopWidgetBarWidth ?? 100}%</b><input type="range" min="50" max="200" step="5" value="${S.desktopWidgetBarWidth ?? 100}" data-r="desktopWidgetBarWidth"></div>`) +
+        spRow("☀️", "#2dd4bf", "Độ rõ (Opacity)", "40% – 100%", `<div class="sp-rg"><b class="val-pill" id="l13">${S.desktopWidgetOpacity ?? 100}%</b><input type="range" min="40" max="100" step="5" value="${S.desktopWidgetOpacity ?? 100}" data-r="desktopWidgetOpacity"></div>`) +
+        spRow("↺", "#98a2b3", "Đặt lại vị trí & kích thước", "Đưa mọi thanh chỉnh chi tiết về mặc định", `<button type="button" class="sb" data-dw-fine-rst="1">↺ Mặc định</button>`) +
+        `</section>` +
+        `<section class="sp-card"><h3>Tùy chọn khác</h3>` +
+        spTg(S, "desktopWidgetAvoidDock", "🛡️", "#38bdf8", "Tránh thanh Dock (chữ luôn nằm trên Dock)", "Tự chừa khoảng trống để tên bài hát & đồng hồ không bao giờ bị Dock che") +
+        spTg(S, "desktopWidgetThemeBg", "🖼️", "#ff7ab6", "Nền tối mờ của theme", "Tắt để trong suốt, xuyên hình nền Windows") +
+        spTg(S, "desktopWidgetShowMusic", "🎵", "#4ade80", "Hiện tên bài hát & thanh tiến độ") +
+        spTg(S, "desktopWidgetShowSys", "📊", "#ff7070", "Hiện CPU · RAM · GPU góc trên") +
+        `</section>`
+      : `<section class="sp-card"><div class="sp-row"><span class="th">Bật công tắc phía trên để cấu hình 13 bố cục đồng hồ & sóng nhạc.</span></div></section>`)
+  );
+}
