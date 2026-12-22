@@ -1,7 +1,7 @@
 {
   "name": "antisky-dock-pro-2",
   "private": true,
-  "version": "2.1.0",
+  "version": "2.1.1",
   "type": "module",
   "scripts": {
     "dev": "vite",

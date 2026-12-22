@@ -2,7 +2,7 @@ import { esc, type DockSettings, type RightActionId } from "../../core/state";
 
 export type SettingsTab = "pro2" | "widget" | "horiz" | "system" | "shortcuts" | "apps";
 
-export const APP_VERSION = "2.1.0";
+export const APP_VERSION = "2.1.1";
 
 export const NAV_TABS: Array<[SettingsTab, string, string]> = [
   [
