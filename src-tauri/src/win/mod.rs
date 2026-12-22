@@ -11,6 +11,7 @@ pub mod macros;
 pub mod media;
 pub mod notifications;
 pub mod screenshot;
+pub mod shell_guardian;
 pub mod status;
 pub mod sysinfo;
 pub mod systray;

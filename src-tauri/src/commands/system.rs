@@ -569,11 +569,107 @@ pub struct DiagnosticsReport {
     pub workarea_reserved: bool,
     pub taskbar_hidden: bool,
     pub audio_viz_on: bool,
+    pub audio_viz_device: String,
     pub dynamic_island_on: bool,
     pub desktop_widget_on: bool,
+    pub self_heal_count: u64,
+    pub process_ram_mb: u64,
+    pub power_summary: String,
     pub monitor_summary: String,
     pub workarea_summary: String,
     pub active_windows: Vec<String>,
+}
+
+#[cfg(target_os = "windows")]
+fn current_process_ram_mb() -> u64 {
+    #[repr(C)]
+    struct ProcessMemoryCounters {
+        cb: u32,
+        page_fault_count: u32,
+        peak_working_set_size: usize,
+        working_set_size: usize,
+        quota_peak_paged_pool_usage: usize,
+        quota_paged_pool_usage: usize,
+        quota_peak_non_paged_pool_usage: usize,
+        quota_non_paged_pool_usage: usize,
+        pagefile_usage: usize,
+        peak_pagefile_usage: usize,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcess() -> *mut core::ffi::c_void;
+        fn K32GetProcessMemoryInfo(
+            process: *mut core::ffi::c_void,
+            ppsmem_counters: *mut ProcessMemoryCounters,
+            cb: u32,
+        ) -> i32;
+    }
+    unsafe {
+        let mut pmc: ProcessMemoryCounters = std::mem::zeroed();
+        pmc.cb = std::mem::size_of::<ProcessMemoryCounters>() as u32;
+        if K32GetProcessMemoryInfo(GetCurrentProcess(), &mut pmc, pmc.cb) != 0 {
+            return (pmc.working_set_size as u64) / (1024 * 1024);
+        }
+    }
+    0
+}
+
+#[cfg(not(target_os = "windows"))]
+fn current_process_ram_mb() -> u64 {
+    0
+}
+
+#[cfg(target_os = "windows")]
+fn system_power_summary() -> String {
+    #[repr(C)]
+    struct SystemPowerStatus {
+        ac_line_status: u8,
+        battery_flag: u8,
+        battery_life_percent: u8,
+        system_status_flag: u8,
+        battery_life_time: u32,
+        battery_full_life_time: u32,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetSystemPowerStatus(lp: *mut SystemPowerStatus) -> i32;
+    }
+    unsafe {
+        let mut st: SystemPowerStatus = std::mem::zeroed();
+        if GetSystemPowerStatus(&mut st) != 0 {
+            let ac = st.ac_line_status == 1;
+            let pct = st.battery_life_percent;
+            if (st.battery_flag & 128) != 0 || pct == 255 {
+                return "Nguồn điện trực tiếp (Desktop AC)".into();
+            }
+            return if ac {
+                format!("Đang cắm sạc ({pct}%)")
+            } else {
+                format!("Đang dùng pin ({pct}%)")
+            };
+        }
+    }
+    "Không xác định".into()
+}
+
+#[cfg(not(target_os = "windows"))]
+fn system_power_summary() -> String {
+    "N/A".into()
+}
+
+#[tauri::command]
+pub fn reclaim_idle_memory(app: AppHandle) -> u32 {
+    use tauri::Manager;
+    let mut reclaimed = 0u32;
+    for lbl in ["launcher", "preview", "snip", "videoplayer"] {
+        if let Some(w) = app.get_webview_window(lbl) {
+            if !w.is_visible().unwrap_or(false) {
+                crate::core::window_manager::destroy_window_deferred(&app, lbl);
+                reclaimed += 1;
+            }
+        }
+    }
+    reclaimed
 }
 
 #[tauri::command]
@@ -616,8 +712,12 @@ pub fn get_diagnostics_report(app: AppHandle) -> DiagnosticsReport {
         workarea_reserved: win::appbar::is_workarea_reserved(edge, m.x, m.y, m.w, m.h, phys_thick),
         taskbar_hidden: win::taskbar::is_os_taskbar_actually_hidden(),
         audio_viz_on: crate::core::state::AUDIO_VIZ_ON.load(Ordering::Relaxed),
+        audio_viz_device: crate::core::state::get_audio_viz_device_name(),
         dynamic_island_on: crate::core::state::DYNAMIC_ISLAND_ON.load(Ordering::Relaxed),
         desktop_widget_on: crate::core::state::DESKTOP_WIDGET_ON.load(Ordering::Relaxed),
+        self_heal_count: crate::core::state::get_self_heal_count(),
+        process_ram_mb: current_process_ram_mb(),
+        power_summary: system_power_summary(),
         monitor_summary: format!("{}x{} @ {:.0}% (Màn #{})", m.w, m.h, m.scale * 100.0, mon_idx + 1),
         workarea_summary: format!("x={wx}, y={wy}, w={ww}, h={wh} (bottom gap={}px)", (m.y + m.h) - (wy + wh)),
         active_windows,

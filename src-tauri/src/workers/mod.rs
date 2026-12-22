@@ -321,6 +321,7 @@ pub fn spawn_all_workers(app: AppHandle) {
                                         edge_enum, m.x, m.y, m.w, m.h, phys_thick,
                                     )
                                 {
+                                    crate::core::state::increment_self_heal_count();
                                     win::appbar::set_appbar(
                                         raw.0 as isize,
                                         edge_enum,
@@ -579,7 +580,7 @@ pub fn spawn_all_workers(app: AppHandle) {
                 let _ = dock.hide();
                 trim_hidden_window_memory(&app, &dock);
                 // Hide ALL overlay windows (including Desktop Widget & Pinned Video) so ZERO overlay sits over fullscreen/borderless games
-                for lbl in ["calendar", "contextmenu", "preview", "island", "notifications", "snip", "desktopwidget", "videoplayer", "tiktok"] {
+                for lbl in ["contextmenu", "preview", "island", "snip", "desktopwidget", "videoplayer"] {
                     if let Some(w) = app.get_webview_window(lbl) {
                         let _ = w.hide();
                         trim_hidden_window_memory(&app, &w);
@@ -606,20 +607,35 @@ pub fn spawn_all_workers(app: AppHandle) {
         });
     }
 
-    // 7. Periodic RAM & Garbage Cleanup (every 5 minutes: trim idle hidden WebView2 memory + prune dead tray icons)
+    // 7. Idle Auto-Reclaim RAM & Garbage Cleanup (every 60s: destroy secondary WebView2 windows hidden >= 3 min)
     {
         let app = app.clone();
+        let mut hidden_since: HashMap<&'static str, std::time::Instant> = HashMap::new();
+        let mut tray_prune_tick = 0u32;
         spawn_safe_loop("ram-gc", move || {
-            for lbl in ["calendar", "contextmenu", "preview", "notifications", "settings", "restore", "island", "snip", "desktopwidget", "videoplayer"] {
+            let now = std::time::Instant::now();
+            for lbl in ["settings", "launcher", "preview", "snip", "videoplayer"] {
                 if let Some(w) = app.get_webview_window(lbl) {
-                    if !w.is_visible().unwrap_or(false) {
-                        trim_hidden_window_memory(&app, &w);
+                    if w.is_visible().unwrap_or(false) {
+                        hidden_since.remove(lbl);
+                    } else {
+                        let since = *hidden_since.entry(lbl).or_insert(now);
+                        if now.duration_since(since) >= Duration::from_secs(180) {
+                            hidden_since.remove(lbl);
+                            crate::core::window_manager::destroy_window_deferred(&app, lbl);
+                            log_info("ram-gc", &format!("Auto-reclaimed idle WebView2 window: {lbl}"));
+                        }
                     }
+                } else {
+                    hidden_since.remove(lbl);
                 }
             }
-            // Also prune tray icons belonging to exited processes
-            let _ = win::systray::list_tray_icons();
-            Duration::from_secs(300)
+            // Prune dead tray icons every 5 minutes
+            tray_prune_tick = tray_prune_tick.wrapping_add(1);
+            if tray_prune_tick % 5 == 0 {
+                let _ = win::systray::list_tray_icons();
+            }
+            Duration::from_secs(60)
         });
     }
 

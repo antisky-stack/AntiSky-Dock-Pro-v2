@@ -6,7 +6,8 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
 use crate::core::state::{
-    is_dock_off, is_eco_mode, AUDIO_VIZ_ON, DYNAMIC_ISLAND_ON, WIDGET_MEDIA_ON,
+    is_dock_off, is_eco_mode, set_audio_viz_device_name, AUDIO_VIZ_FORCE_RECONNECT, AUDIO_VIZ_ON,
+    DYNAMIC_ISLAND_ON, WIDGET_MEDIA_ON,
 };
 
 const BAND_FREQS_HZ: [f32; 10] = [
@@ -95,6 +96,7 @@ pub fn run_audio_visualizer_loop(app: AppHandle) {
             if was_active {
                 was_active = false;
                 smoothed = [0.0; 10];
+                set_audio_viz_device_name("Đang tắt / Eco Mode");
                 let _ = app.emit("audio:spectrum", [0u8; 10]);
             }
             std::thread::sleep(Duration::from_millis(600));
@@ -109,9 +111,26 @@ pub fn run_audio_visualizer_loop(app: AppHandle) {
                 return;
             };
             let Ok(device) = enumerator.GetDefaultAudioEndpoint(eRender, eConsole) else {
+                set_audio_viz_device_name("Không tìm thấy thiết bị phát");
                 std::thread::sleep(Duration::from_millis(1500));
                 continue;
             };
+            let current_dev_id = device
+                .GetId()
+                .ok()
+                .map(|pw| {
+                    let s = pw.to_string().unwrap_or_default();
+                    CoTaskMemFree(Some(pw.0 as *const _));
+                    s
+                })
+                .unwrap_or_default();
+            let friendly = crate::win::audio::list_audio_output_devices()
+                .into_iter()
+                .find(|d| d.is_default)
+                .map(|d| d.name)
+                .unwrap_or_else(|| "Default Output".into());
+            set_audio_viz_device_name(&friendly);
+
             let Ok(audio_client) = device.Activate::<IAudioClient>(CLSCTX_ALL, None) else {
                 std::thread::sleep(Duration::from_millis(1500));
                 continue;
@@ -156,6 +175,8 @@ pub fn run_audio_visualizer_loop(app: AppHandle) {
             let mut mono_buf: Vec<f32> = Vec::with_capacity(1024);
             let mut silent_ticks = 0u32;
             let mut agc_peak = 0.25f32;
+            let mut dev_check_ticks = 0u32;
+            AUDIO_VIZ_FORCE_RECONNECT.store(false, Ordering::SeqCst);
 
             loop {
                 let island_on = DYNAMIC_ISLAND_ON.load(Ordering::Relaxed);
@@ -163,16 +184,39 @@ pub fn run_audio_visualizer_loop(app: AppHandle) {
                     && (WIDGET_MEDIA_ON.load(Ordering::Relaxed) || island_on)
                     && (!is_dock_off() || island_on)
                     && !is_eco_mode();
-                if !still_enabled {
+                if !still_enabled || AUDIO_VIZ_FORCE_RECONNECT.swap(false, Ordering::SeqCst) {
                     break;
+                }
+
+                // Hot-swap detection: every ~1.7s check if default audio output changed (headphones/Bluetooth/HDMI)
+                dev_check_ticks = dev_check_ticks.wrapping_add(1);
+                if dev_check_ticks % 40 == 0 && !current_dev_id.is_empty() {
+                    if let Ok(latest_dev) = enumerator.GetDefaultAudioEndpoint(eRender, eConsole) {
+                        if let Ok(pw) = latest_dev.GetId() {
+                            let latest_id = pw.to_string().unwrap_or_default();
+                            CoTaskMemFree(Some(pw.0 as *const _));
+                            if !latest_id.is_empty() && latest_id != current_dev_id {
+                                crate::core::logger::log_info(
+                                    "audio_viz",
+                                    "Default audio output changed -> hot-swapping WASAPI loopback",
+                                );
+                                break;
+                            }
+                        }
+                    }
                 }
 
                 std::thread::sleep(Duration::from_millis(42));
                 mono_buf.clear();
 
+                let mut device_invalidated = false;
                 loop {
-                    let Ok(pkt_len) = capture.GetNextPacketSize() else {
-                        break;
+                    let pkt_len = match capture.GetNextPacketSize() {
+                        Ok(len) => len,
+                        Err(_) => {
+                            device_invalidated = true;
+                            break;
+                        }
                     };
                     if pkt_len == 0 {
                         break;
@@ -184,6 +228,7 @@ pub fn run_audio_visualizer_loop(app: AppHandle) {
                         .GetBuffer(&mut data_ptr, &mut frames, &mut flags, None, None)
                         .is_err()
                     {
+                        device_invalidated = true;
                         break;
                     }
 
@@ -217,6 +262,13 @@ pub fn run_audio_visualizer_loop(app: AppHandle) {
                     }
 
                     let _ = capture.ReleaseBuffer(frames);
+                }
+                if device_invalidated {
+                    crate::core::logger::log_info(
+                        "audio_viz",
+                        "WASAPI loopback device invalidated -> reconnecting",
+                    );
+                    break;
                 }
 
                 let raw = if mono_buf.len() >= 64 {

@@ -36,6 +36,7 @@ import {
   pinApp,
   pushNotification,
   quitDockApp,
+  reclaimIdleMemory,
   restartAsAdmin,
   restoreSystemTaskbar,
   safeEmit,
@@ -388,7 +389,7 @@ cd.addEventListener("click", (e) => {
   }
 
   const t = target?.closest<HTMLElement>(
-    "[data-l],[data-th],[data-pos],[data-wm],[data-mon],[data-ah],[data-t],[data-nt],[data-sc],[data-sv],[data-rtb],[data-pin],[data-add-custom-path],[data-apps-rescan],[data-sc-vis],[data-sc-del],[data-add-macro],[data-as],[data-admin],[data-doom],[data-prof],[data-lowend],[data-desk-ico],[data-pick],[data-gem-eye],[data-gem-fetch],[data-gem-mdl],[data-gem-test],[data-gem-save],[data-dw-th],[data-dw-pos],[data-dw-col],[data-dw-acc],[data-dw-depth-tg],[data-dw-fine-rst],[data-dw-refresh-wp],[data-dock-col],[data-ln],[data-snip],[data-exp],[data-imp],[data-ed-go],[data-ed-rst],[data-logs],[data-sreset],[data-upd-chk],[data-upd-go],[data-upd-open],[data-css-save],[data-th-exp],[data-th-imp],[data-fld-add],[data-fld-sel],[data-fld-del],[data-mini-w],[data-mini-mv],[data-isl-test],[data-ra-tg],[data-ra-mv],[data-ra-rst],[data-diag-chk],[data-diag-copy]"
+    "[data-l],[data-th],[data-pos],[data-wm],[data-mon],[data-ah],[data-t],[data-nt],[data-sc],[data-sv],[data-rtb],[data-pin],[data-add-custom-path],[data-apps-rescan],[data-sc-vis],[data-sc-del],[data-add-macro],[data-as],[data-admin],[data-doom],[data-prof],[data-lowend],[data-desk-ico],[data-pick],[data-gem-eye],[data-gem-fetch],[data-gem-mdl],[data-gem-test],[data-gem-save],[data-dw-th],[data-dw-pos],[data-dw-col],[data-dw-acc],[data-dw-depth-tg],[data-dw-fine-rst],[data-dw-refresh-wp],[data-dock-col],[data-ln],[data-snip],[data-exp],[data-imp],[data-ed-go],[data-ed-rst],[data-logs],[data-sreset],[data-upd-chk],[data-upd-go],[data-upd-open],[data-css-save],[data-th-exp],[data-th-imp],[data-fld-add],[data-fld-sel],[data-fld-del],[data-mini-w],[data-mini-mv],[data-isl-test],[data-ra-tg],[data-ra-mv],[data-ra-rst],[data-diag-chk],[data-diag-copy],[data-ram-gc]"
   );
   if (!t) return;
 
@@ -439,6 +440,24 @@ cd.addEventListener("click", (e) => {
     S.rightActions = [...DEFAULT_RIGHT_ACTIONS];
     drawS();
     void safeEmit("settings:update", { rightActions: S.rightActions });
+    return;
+  }
+
+  if (t.dataset.ramGc) {
+    void reclaimIdleMemory().then((n) => {
+      showSettingsToast(
+        "🧹 Đã dọn RAM cửa sổ ẩn",
+        n && n > 0 ? `Đã giải phóng ${n} cửa sổ WebView2 đang ngủ đông` : "Không có cửa sổ ẩn thừa cần giải phóng"
+      );
+      window.setTimeout(() => {
+        void getDiagnosticsReport().then((rep) => {
+          if (rep) {
+            diagReport = rep;
+            if (activeTab === "system") drawS();
+          }
+        });
+      }, 250);
+    });
     return;
   }
 

@@ -1,5 +1,5 @@
 use crate::win::windows_tracker::InstalledAppEntry;
-use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 pub fn lock_safe<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -28,6 +28,30 @@ pub static FULLSCREEN_AUTO_HIDE: AtomicBool = AtomicBool::new(true);
 pub static INTELLIHIDE_ON: AtomicBool = AtomicBool::new(false);
 pub static ADAPTIVE_GLASS_ON: AtomicBool = AtomicBool::new(false);
 pub static AUDIO_VIZ_ON: AtomicBool = AtomicBool::new(true);
+pub static AUDIO_VIZ_FORCE_RECONNECT: AtomicBool = AtomicBool::new(false);
+pub static SELF_HEAL_COUNT: AtomicU64 = AtomicU64::new(0);
+pub static AUDIO_VIZ_DEVICE: Mutex<String> = Mutex::new(String::new());
+
+pub fn increment_self_heal_count() -> u64 {
+    SELF_HEAL_COUNT.fetch_add(1, Ordering::Relaxed) + 1
+}
+
+pub fn get_self_heal_count() -> u64 {
+    SELF_HEAL_COUNT.load(Ordering::Relaxed)
+}
+
+pub fn set_audio_viz_device_name(name: &str) {
+    *lock_safe(&AUDIO_VIZ_DEVICE) = name.to_string();
+}
+
+pub fn get_audio_viz_device_name() -> String {
+    let g = lock_safe(&AUDIO_VIZ_DEVICE);
+    if g.is_empty() {
+        "Chưa kết nối".into()
+    } else {
+        g.clone()
+    }
+}
 pub static WIDGET_SYSINFO_ON: AtomicBool = AtomicBool::new(true);
 pub static WIDGET_MEDIA_ON: AtomicBool = AtomicBool::new(true);
 pub static WIDGET_VOLUME_ON: AtomicBool = AtomicBool::new(true);

@@ -134,19 +134,22 @@ export function renderSystemTab(ctx: SystemTabContext): string {
     `<div class="sp-acd"><span class="sp-ic" style="--c:#ffb454">📂</span><div><b>Nhật ký & đặt lại</b><small>Xem log lỗi hoặc đặt lại an toàn</small></div><div class="sp-ab"><button class="sb" data-logs="1">📂 Log</button><button class="sb" data-sreset="1">🛡️ Reset</button></div></div>` +
     `<div class="sp-acd"><span class="sp-ic" style="--c:#ff7ab6">🔔</span><div><b>Kiểm tra thông báo</b><small>Gửi thử một thông báo lên Dynamic Island</small></div><div class="sp-ab"><button class="sb" data-nt="1">🔔 Gửi thử</button></div></div>` +
     `</div>` +
-    `<section class="sp-card" style="margin-top:14px"><h3>🩺 Chẩn đoán nhanh hệ thống (Win 10 / Win 11 Health Check)</h3>` +
+    `<section class="sp-card" style="margin-top:14px"><h3>🩺 Giám sát vận hành & Chẩn đoán nhanh (Win 10 / Win 11)</h3>` +
     (diagReport
       ? `<div style="padding:4px 18px 10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;font-size:12px;color:#cbd5e1">` +
         `<div>HĐH: <b style="color:#8fd8ff">${esc(diagReport.osLabel)}</b> · v${esc(diagReport.appVersion)}${diagReport.runningAsAdmin ? " (Admin)" : ""}</div>` +
         `<div>Màn hình: <b>${esc(diagReport.monitorSummary)}</b></div>` +
-        `<div>AppBar / WorkArea: <b style="color:${!diagReport.replaceTaskbarEnabled || diagReport.workareaReserved ? "#86efac" : "#fca5a5"}">${diagReport.replaceTaskbarEnabled ? (diagReport.workareaReserved ? "✅ Đã giữ chỗ chuẩn" : "⚠️ Chưa giữ chỗ (cần reset)") : "Đang tắt"}</b></div>` +
+        `<div>AppBar / WorkArea: <b style="color:${!diagReport.replaceTaskbarEnabled || diagReport.workareaReserved ? "#86efac" : "#fca5a5"}">${diagReport.replaceTaskbarEnabled ? (diagReport.workareaReserved ? "✅ Đã giữ chỗ chuẩn" : "⚠️ Chưa giữ chỗ") : "Đang tắt"}</b> · Self-heal: <b>${diagReport.selfHealCount}</b></div>` +
         `<div>Taskbar Windows: <b>${diagReport.taskbarHidden ? "Đã ẩn" : "Đang hiện"}</b> · AppBar=${diagReport.appbarRegistered ? "ON" : "OFF"}</div>` +
+        `<div>RAM tiến trình lõi: <b style="color:#86efac">${diagReport.processRamMb} MB</b> · Nguồn: <b>${esc(diagReport.powerSummary)}</b></div>` +
+        `<div>Thiết bị WASAPI: <b style="color:#c4b5fd">${esc(diagReport.audioVizDevice)}</b></div>` +
         `<div>Mô-đun: <b>WASAPI=${diagReport.audioVizOn ? "ON" : "OFF"} · Island=${diagReport.dynamicIslandOn ? "ON" : "OFF"} · Widget=${diagReport.desktopWidgetOn ? "ON" : "OFF"}</b></div>` +
         `<div>WorkArea: <code style="font-size:11px;color:#94a3b8">${esc(diagReport.workareaSummary)}</code></div>` +
         `<div style="grid-column:1/-1;color:#94a3b8">Cửa sổ WebView2: <code style="font-size:11px">${esc(diagReport.activeWindows.join(", "))}</code></div>` +
         `</div>`
-      : `<div style="padding:4px 18px 10px;font-size:12px;color:#8b95a7">Bấm "🩺 Chẩn đoán ngay" để kiểm tra trạng thái thực tế của AppBar, Taskbar, WASAPI và các cửa sổ trên máy.</div>`) +
+      : `<div style="padding:4px 18px 10px;font-size:12px;color:#8b95a7">Bấm "🩺 Chẩn đoán ngay" để xem RAM thực tế, thiết bị WASAPI, số lần tự hồi phục AppBar, nguồn điện và danh sách cửa sổ WebView2.</div>`) +
     `<div class="sp-acts" style="justify-content:flex-end">` +
+    `<button class="sb" data-ram-gc="1">🧹 Dọn RAM ngay</button>` +
     `<button class="sb on" data-diag-chk="1">🩺 Chẩn đoán ngay</button>` +
     (diagReport ? `<button class="sb" data-diag-copy="1">${diagCopied ? "✅ Đã copy!" : "📋 Copy báo cáo"}</button>` : "") +
     `</div></section>`

@@ -739,8 +739,12 @@ export interface DiagnosticsReport {
   workareaReserved: boolean;
   taskbarHidden: boolean;
   audioVizOn: boolean;
+  audioVizDevice: string;
   dynamicIslandOn: boolean;
   desktopWidgetOn: boolean;
+  selfHealCount: number;
+  processRamMb: number;
+  powerSummary: string;
   monitorSummary: string;
   workareaSummary: string;
   activeWindows: string[];
@@ -748,6 +752,10 @@ export interface DiagnosticsReport {
 
 export function getDiagnosticsReport(): Promise<DiagnosticsReport | undefined> {
   return safeInvoke<DiagnosticsReport>("get_diagnostics_report");
+}
+
+export function reclaimIdleMemory(): Promise<number | undefined> {
+  return safeInvoke<number>("reclaim_idle_memory");
 }
 
 export function getDesktopRegionColor(

@@ -209,6 +209,7 @@ pub fn run() {
             });
 
             win::hotkey::spawn_emergency_hotkey(app.handle().clone());
+            win::shell_guardian::spawn_shell_guardian(app.handle().clone());
             win::systray::start_systray_host_once(app.handle().clone());
             workers::spawn_all_workers(app.handle().clone());
             bridge::browser_ws::spawn_browser_ws_server(app.handle().clone());
@@ -365,6 +366,7 @@ pub fn run() {
             commands::system::open_logs_folder,
             commands::system::get_recent_logs,
             commands::system::get_diagnostics_report,
+            commands::system::reclaim_idle_memory,
             commands::system::check_github_update,
             commands::system::install_github_update,
             commands::windows::toggle_settings_window,
