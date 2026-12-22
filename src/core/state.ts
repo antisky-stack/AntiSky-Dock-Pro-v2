@@ -799,7 +799,11 @@ export function applyThemeTokens(s: DockSettings): void {
   }
 
   // Dynamic Wallpaper Accent override
-  if (s.dynamicWallpaperAccent && s.wallpaperAccentHex && /^#[0-9a-f]{6}$/i.test(s.wallpaperAccentHex)) {
+  const hasDynAccent = Boolean(
+    s.dynamicWallpaperAccent && s.wallpaperAccentHex && /^#[0-9a-f]{6}$/i.test(s.wallpaperAccentHex)
+  );
+  root.classList.toggle("dyn-accent", hasDynAccent);
+  if (hasDynAccent && s.wallpaperAccentHex) {
     root.style.setProperty("--acc", s.wallpaperAccentHex);
   } else {
     root.style.removeProperty("--acc");

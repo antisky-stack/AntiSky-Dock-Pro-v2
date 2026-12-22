@@ -24,6 +24,7 @@ import {
   exportBackup,
   focusWindowInput,
   getAutostart,
+  getDiagnosticsReport,
   getDockApps,
   importBackup,
   installGithubUpdate,
@@ -41,12 +42,14 @@ import {
   safeInvoke,
   safeListen,
   setAutostart,
+  setClipboardText,
   startColorPicker,
   startScreenshotSnip,
   toggleDesktopIcons,
   toggleLauncherWindow,
   toggleSettingsWindow,
   unpinApp,
+  type DiagnosticsReport,
   type UpdateCheckResult,
 } from "../../core/tauri-bridge";
 import { APP_VERSION, NAV_TABS, TAB_COLORS, type SettingsTab } from "./ui-helpers";
@@ -153,6 +156,35 @@ let updateInstalling = false;
 let updateProgressText = "⏳ Đang cài…";
 let updateResult: UpdateCheckResult | null = null;
 let updateError = "";
+let diagReport: DiagnosticsReport | null = null;
+let diagCopied = false;
+let toastTimer = 0;
+
+function showSettingsToast(title: string, body = ""): void {
+  let el = document.getElementById("sp-toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "sp-toast";
+    el.style.cssText =
+      "position:fixed;left:50%;bottom:18px;transform:translateX(-50%) translateY(8px);z-index:99999;" +
+      "max-width:440px;padding:9px 16px;border-radius:14px;background:rgba(15,20,30,0.94);" +
+      "border:1px solid rgba(143,216,255,0.35);color:#f4f7ff;font:500 12.5px/1.35 'Segoe UI',system-ui,sans-serif;" +
+      "box-shadow:0 12px 32px rgba(0,0,0,0.55);opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease;";
+    document.body.appendChild(el);
+  }
+  el.innerHTML = `<b style="display:block;color:#8fd8ff">${esc(title)}</b>${body ? `<span style="opacity:.85;font-size:11.5px">${esc(body)}</span>` : ""}`;
+  requestAnimationFrame(() => {
+    if (!el) return;
+    el.style.opacity = "1";
+    el.style.transform = "translateX(-50%) translateY(0)";
+  });
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
+    if (!el) return;
+    el.style.opacity = "0";
+    el.style.transform = "translateX(-50%) translateY(8px)";
+  }, 3400);
+}
 let activeFolderId = "";
 let folderDraftName = "";
 
@@ -269,6 +301,8 @@ function renderTabBody(): string {
         updateProgressText,
         updateResult,
         updateError,
+        diagReport,
+        diagCopied,
       });
     case "shortcuts":
       return renderShortcutsTab(SC_LIST, macroTypeSelected);
@@ -379,7 +413,7 @@ cd.addEventListener("click", (e) => {
   }
 
   const t = target?.closest<HTMLElement>(
-    "[data-l],[data-th],[data-pos],[data-wm],[data-mon],[data-ah],[data-t],[data-nt],[data-sc],[data-sv],[data-rtb],[data-pin],[data-add-custom-path],[data-apps-rescan],[data-sc-vis],[data-sc-del],[data-add-macro],[data-as],[data-admin],[data-doom],[data-prof],[data-lowend],[data-desk-ico],[data-pick],[data-gem-eye],[data-gem-fetch],[data-gem-mdl],[data-gem-test],[data-gem-save],[data-dw-th],[data-dw-pos],[data-dw-col],[data-dw-acc],[data-dw-depth-tg],[data-dw-fine-rst],[data-dw-refresh-wp],[data-dock-col],[data-ln],[data-snip],[data-exp],[data-imp],[data-ed-go],[data-ed-rst],[data-logs],[data-sreset],[data-upd-chk],[data-upd-go],[data-upd-open],[data-css-save],[data-th-exp],[data-th-imp],[data-fld-add],[data-fld-sel],[data-fld-del],[data-mini-w],[data-mini-mv],[data-isl-test],[data-ra-tg],[data-ra-mv],[data-ra-rst]"
+    "[data-l],[data-th],[data-pos],[data-wm],[data-mon],[data-ah],[data-t],[data-nt],[data-sc],[data-sv],[data-rtb],[data-pin],[data-add-custom-path],[data-apps-rescan],[data-sc-vis],[data-sc-del],[data-add-macro],[data-as],[data-admin],[data-doom],[data-prof],[data-lowend],[data-desk-ico],[data-pick],[data-gem-eye],[data-gem-fetch],[data-gem-mdl],[data-gem-test],[data-gem-save],[data-dw-th],[data-dw-pos],[data-dw-col],[data-dw-acc],[data-dw-depth-tg],[data-dw-fine-rst],[data-dw-refresh-wp],[data-dock-col],[data-ln],[data-snip],[data-exp],[data-imp],[data-ed-go],[data-ed-rst],[data-logs],[data-sreset],[data-upd-chk],[data-upd-go],[data-upd-open],[data-css-save],[data-th-exp],[data-th-imp],[data-fld-add],[data-fld-sel],[data-fld-del],[data-mini-w],[data-mini-mv],[data-isl-test],[data-ra-tg],[data-ra-mv],[data-ra-rst],[data-diag-chk],[data-diag-copy]"
   );
   if (!t) return;
 
@@ -430,6 +464,31 @@ cd.addEventListener("click", (e) => {
     S.rightActions = [...DEFAULT_RIGHT_ACTIONS];
     drawS();
     void safeEmit("settings:update", { rightActions: S.rightActions });
+    return;
+  }
+
+  if (t.dataset.diagChk) {
+    diagCopied = false;
+    void getDiagnosticsReport().then((rep) => {
+      if (rep) {
+        diagReport = rep;
+        drawS();
+        showSettingsToast("🩺 Đã hoàn tất chẩn đoán", `${rep.osLabel} · WorkArea ${rep.workareaReserved ? "OK" : "chưa giữ chỗ"}`);
+      }
+    });
+    return;
+  }
+
+  if (t.dataset.diagCopy && diagReport) {
+    const text = JSON.stringify(diagReport, null, 2);
+    void setClipboardText(text);
+    diagCopied = true;
+    drawS();
+    showSettingsToast("📋 Đã copy báo cáo chẩn đoán", "Dán trực tiếp vào khung chat khi cần hỗ trợ");
+    window.setTimeout(() => {
+      diagCopied = false;
+      if (activeTab === "system") drawS();
+    }, 2200);
     return;
   }
 
@@ -1395,6 +1454,13 @@ void safeListen<string>("update:progress", (stage) => {
   if (stage) {
     updateProgressText = stage;
     if (activeTab === "system") drawS();
+  }
+});
+
+void safeListen<{ title: string; body: string }>("notifications:push", (payload) => {
+  if (!payload?.title) return;
+  if (!S.dynamicIsland || S.dynamicIslandReportsOnly) {
+    showSettingsToast(payload.title, payload.body || "");
   }
 });
 

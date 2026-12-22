@@ -1,0 +1,143 @@
+import fs from "node:fs";
+import path from "node:path";
+
+const root = process.cwd();
+let failures = 0;
+
+function pass(msg) {
+  console.log(`  [PASS] ${msg}`);
+}
+
+function fail(msg) {
+  console.error(`  [FAIL] ${msg}`);
+  failures++;
+}
+
+function read(rel) {
+  return fs.readFileSync(path.join(root, rel), "utf8");
+}
+
+function walk(dir, extList) {
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === "node_modules" || entry.name === "target" || entry.name === "dist") continue;
+      out.push(...walk(full, extList));
+    } else if (extList.some((ext) => entry.name.endsWith(ext))) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+console.log("Running antiSky Dock Pro 2 contract verification...\n");
+
+// 1. Version consistency across all 4 sources of truth
+{
+  const pkgVer = JSON.parse(read("package.json")).version;
+  const tauriVer = JSON.parse(read("src-tauri/tauri.conf.json")).version;
+  const cargoMatch = read("src-tauri/Cargo.toml").match(/^version\s*=\s*"([^"]+)"/m);
+  const cargoVer = cargoMatch ? cargoMatch[1] : null;
+  const uiMatch = read("src/windows/settings/ui-helpers.ts").match(/APP_VERSION\s*=\s*"([^"]+)"/);
+  const uiVer = uiMatch ? uiMatch[1] : null;
+
+  if (pkgVer && pkgVer === tauriVer && pkgVer === cargoVer && pkgVer === uiVer) {
+    pass(`Version synchronized across all 4 files: v${pkgVer}`);
+  } else {
+    fail(`Version mismatch: package.json=${pkgVer}, tauri.conf.json=${tauriVer}, Cargo.toml=${cargoVer}, ui-helpers.ts=${uiVer}`);
+  }
+}
+
+// 2. Window label lifecycle integrity (every get_webview_window label must be pre-created or lazy-created)
+{
+  const tauriConf = JSON.parse(read("src-tauri/tauri.conf.json"));
+  const declared = new Set((tauriConf.app?.windows || []).map((w) => w.label));
+  const rustFiles = walk(path.join(root, "src-tauri/src"), [".rs"]);
+
+  for (const f of rustFiles) {
+    const txt = fs.readFileSync(f, "utf8");
+    const builderRe = /WebviewWindowBuilder::new\s*\([\s\S]*?,\s*"([^"]+)"\s*,/g;
+    for (const m of txt.matchAll(builderRe)) {
+      declared.add(m[1]);
+    }
+  }
+
+  const orphans = [];
+  for (const f of rustFiles) {
+    const txt = fs.readFileSync(f, "utf8");
+    const getRe = /get_webview_window\(\s*"([^"]+)"\s*\)/g;
+    for (const m of txt.matchAll(getRe)) {
+      if (!declared.has(m[1])) {
+        orphans.push(`${path.relative(root, f)} -> "${m[1]}"`);
+      }
+    }
+  }
+
+  if (orphans.length === 0) {
+    pass(`All Rust get_webview_window() labels match a valid window creator (${[...declared].sort().join(", ")})`);
+  } else {
+    fail(`Orphan get_webview_window() labels found (never created): ${orphans.join("; ")}`);
+  }
+}
+
+// 3. Unified audio:spectrum IPC contract (must use listenAudioSpectrum)
+{
+  const tsFiles = walk(path.join(root, "src"), [".ts"]);
+  const violations = [];
+  for (const f of tsFiles) {
+    const rel = path.relative(root, f).replace(/\\/g, "/");
+    if (rel === "src/core/tauri-bridge.ts") continue;
+    const txt = fs.readFileSync(f, "utf8");
+    if (/safeListen[\s\S]{0,40}["']audio:spectrum["']/.test(txt)) {
+      violations.push(rel);
+    }
+  }
+  if (violations.length === 0) {
+    pass("All audio:spectrum consumers use unified listenAudioSpectrum() (normalized 0.0..1.0)");
+  } else {
+    fail(`Raw safeListen("audio:spectrum") found outside tauri-bridge.ts: ${violations.join(", ")}`);
+  }
+}
+
+// 4. Every data-r slider in settings/tabs/*.ts must be handled in settings/main.ts
+{
+  const tabFiles = walk(path.join(root, "src/windows/settings/tabs"), [".ts"]);
+  const settingsMain = read("src/windows/settings/main.ts");
+  const missing = [];
+  for (const f of tabFiles) {
+    const txt = fs.readFileSync(f, "utf8");
+    for (const m of txt.matchAll(/data-r="([^"]+)"/g)) {
+      const key = m[1];
+      if (!settingsMain.includes(`"${key}"`)) {
+        missing.push(`${path.basename(f)} -> data-r="${key}"`);
+      }
+    }
+  }
+  if (missing.length === 0) {
+    pass("All Settings range sliders (data-r) are wired in settings/main.ts");
+  } else {
+    fail(`Unwired Settings sliders: ${missing.join(", ")}`);
+  }
+}
+
+// 5. Every Appearance theme in ui-helpers.ts must have a palette in pro2.css
+{
+  const uiHelpers = read("src/windows/settings/ui-helpers.ts");
+  const pro2Css = read("src/styles/pro2.css");
+  const thBlock = uiHelpers.match(/export const TH[\s\S]*?=\s*\[([\s\S]*?)\];/);
+  const themes = thBlock ? [...thBlock[1].matchAll(/\[\s*"([^"]+)"/g)].map((m) => m[1]) : [];
+  const missingThemes = themes.filter((th) => !pro2Css.includes(`[data-th="${th}"]`));
+  if (themes.length >= 7 && missingThemes.length === 0) {
+    pass(`All ${themes.length} Appearance themes have Pro 2 palettes in pro2.css (${themes.join(", ")})`);
+  } else {
+    fail(`Themes missing from pro2.css: ${missingThemes.join(", ")}`);
+  }
+}
+
+console.log("");
+if (failures > 0) {
+  console.error(`Contract verification failed with ${failures} error(s).`);
+  process.exit(1);
+}
+console.log("All contract checks passed!");

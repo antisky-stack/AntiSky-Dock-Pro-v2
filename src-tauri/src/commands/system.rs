@@ -506,3 +506,70 @@ pub async fn get_current_wallpaper_data_url() -> Option<win::wallpaper::Wallpape
         .ok()
         .flatten()
 }
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagnosticsReport {
+    pub app_version: String,
+    pub os_label: String,
+    pub is_win11: bool,
+    pub running_as_admin: bool,
+    pub replace_taskbar_enabled: bool,
+    pub appbar_registered: bool,
+    pub workarea_reserved: bool,
+    pub taskbar_hidden: bool,
+    pub audio_viz_on: bool,
+    pub dynamic_island_on: bool,
+    pub desktop_widget_on: bool,
+    pub monitor_summary: String,
+    pub workarea_summary: String,
+    pub active_windows: Vec<String>,
+}
+
+#[tauri::command]
+pub fn get_diagnostics_report(app: AppHandle) -> DiagnosticsReport {
+    use std::sync::atomic::Ordering;
+    use tauri::Manager;
+    let mon_idx = crate::core::state::ACTIVE_MONITOR_IDX.load(Ordering::SeqCst);
+    let m = crate::core::window_manager::get_monitor_metrics_by_index(&app, mon_idx);
+    let (wx, wy, ww, wh) = crate::core::window_manager::get_monitor_work_area(m);
+    let cfg = crate::core::state::get_replace_cfg();
+    let edge = win::appbar::AppBarEdge::from_str(&cfg.edge);
+    let phys_thick = (48.0 * m.scale).round() as i32;
+    let is_win11 = {
+        #[cfg(target_os = "windows")]
+        {
+            win::vibrancy::is_windows_11()
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            false
+        }
+    };
+    let mut active_windows: Vec<String> = app
+        .webview_windows()
+        .into_iter()
+        .map(|(lbl, w)| {
+            let vis = if w.is_visible().unwrap_or(false) { "vis" } else { "hid" };
+            format!("{lbl}({vis})")
+        })
+        .collect();
+    active_windows.sort();
+
+    DiagnosticsReport {
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
+        os_label: if is_win11 { "Windows 11".into() } else { "Windows 10".into() },
+        is_win11,
+        running_as_admin: is_running_as_admin(),
+        replace_taskbar_enabled: cfg.enabled,
+        appbar_registered: win::appbar::is_registered(),
+        workarea_reserved: win::appbar::is_workarea_reserved(edge, m.x, m.y, m.w, m.h, phys_thick),
+        taskbar_hidden: win::taskbar::is_os_taskbar_actually_hidden(),
+        audio_viz_on: crate::core::state::AUDIO_VIZ_ON.load(Ordering::Relaxed),
+        dynamic_island_on: crate::core::state::DYNAMIC_ISLAND_ON.load(Ordering::Relaxed),
+        desktop_widget_on: crate::core::state::DESKTOP_WIDGET_ON.load(Ordering::Relaxed),
+        monitor_summary: format!("{}x{} @ {:.0}% (Màn #{})", m.w, m.h, m.scale * 100.0, mon_idx + 1),
+        workarea_summary: format!("x={wx}, y={wy}, w={ww}, h={wh} (bottom gap={}px)", (m.y + m.h) - (wy + wh)),
+        active_windows,
+    }
+}

@@ -1,0 +1,43 @@
+name: CI Verify (Windows)
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Verify IPC, Window, Theme & Version contracts
+        run: npm run verify
+
+      - name: TypeScript & Vite production build
+        run: npm run build
+
+      - name: Rust check & unit tests
+        working-directory: src-tauri
+        run: |
+          cargo check
+          cargo test

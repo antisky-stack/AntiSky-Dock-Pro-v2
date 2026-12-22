@@ -185,55 +185,28 @@ pub fn run() {
                 .unwrap_or_else(|_| build_empty_response(500))
         })
         .setup(|app| {
-            // NOTE: Never apply WS_EX_TOOLWINDOW to interactive dialogs ("settings", "launcher", "calendar", "contextmenu");
+            // NOTE: Never apply WS_EX_TOOLWINDOW to interactive dialogs ("settings", "launcher", "contextmenu");
             // `skipTaskbar: true` in tauri.conf.json already hides them from Taskbar without breaking WebView2 focus!
-            for lbl in [
-                "dock",
-                "preview",
-                "notifications",
-                "restore",
-                "island",
-                "settings",
-                "launcher",
-                "calendar",
-                "contextmenu",
-                "desktopwidget",
-            ] {
+            for lbl in ["dock", "contextmenu"] {
                 if let Some(w) = app.get_webview_window(lbl) {
                     win::vibrancy::strip_native_caption_buttons(&w, false);
                 }
             }
-            for (lbl, no_activate) in [
-                ("dock", false),
-                ("preview", true),
-                ("notifications", true),
-                ("restore", false),
-                ("island", true),
-            ] {
-                if let Some(w) = app.get_webview_window(lbl) {
-                    win::vibrancy::configure_overlay_window(&w, no_activate);
-                    win::vibrancy::apply_dwm_theme(&w, false);
-                }
+            if let Some(w) = app.get_webview_window("dock") {
+                win::vibrancy::configure_overlay_window(&w, false);
+                win::vibrancy::apply_dwm_theme(&w, false);
             }
-            for lbl in ["settings", "launcher", "calendar", "contextmenu"] {
-                if let Some(w) = app.get_webview_window(lbl) {
-                    win::vibrancy::apply_dwm_theme(&w, false);
-                    win::vibrancy::apply_acrylic_backdrop(&w, true, false);
-                }
+            if let Some(w) = app.get_webview_window("contextmenu") {
+                win::vibrancy::apply_dwm_theme(&w, false);
+                win::vibrancy::apply_acrylic_backdrop(&w, true, false);
             }
-            for lbl in ["preview", "notifications"] {
-                if let Some(w) = app.get_webview_window(lbl) {
-                    win::vibrancy::apply_acrylic_backdrop(&w, true, false);
-                }
-            }
-            // Trim idle RAM of secondary WebView2 windows after boot (keep launcher warm for instant Alt+Space)
-            for lbl in ["settings", "calendar", "contextmenu", "preview", "notifications", "restore", "island"] {
-                if let Some(w) = app.get_webview_window(lbl) {
-                    if !w.is_visible().unwrap_or(false) {
-                        window_manager::trim_hidden_window_memory(app.handle(), &w);
-                    }
-                }
-            }
+
+            // Pre-warm `preview` window lazily 2.5s after boot so the VERY FIRST hover works immediately
+            let app_prewarm = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(2500));
+                commands::windows::prewarm_preview_window_lazy(&app_prewarm);
+            });
 
             win::hotkey::spawn_emergency_hotkey(app.handle().clone());
             win::systray::start_systray_host_once(app.handle().clone());
@@ -394,6 +367,7 @@ pub fn run() {
             commands::system::import_backup,
             commands::system::open_logs_folder,
             commands::system::get_recent_logs,
+            commands::system::get_diagnostics_report,
             commands::system::check_github_update,
             commands::system::install_github_update,
             commands::windows::toggle_settings_window,

@@ -452,14 +452,14 @@ void safeListen<IslandAlert>("island:alert", (alert) => {
 });
 
 void safeListen<{ title: string; body: string }>("notifications:push", (payload) => {
-  if (!settings.dynamicIsland || !settings.dynamicIslandAutoHide || settings.dynamicIslandReportsOnly) return;
+  if (!settings.dynamicIsland || settings.dynamicIslandReportsOnly) return;
   if (!payload?.title) return;
   showTransientAlert({
     id: `notif_${Date.now()}`,
     title: payload.title,
     body: payload.body || "",
     urgency: "info",
-    durationSec: 5,
+    durationSec: 4,
   });
 });
 

@@ -278,3 +278,29 @@ pub fn run_audio_visualizer_loop(app: AppHandle) {
 
 #[cfg(not(target_os = "windows"))]
 pub fn run_audio_visualizer_loop(_app: AppHandle) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compute_bands_silence_is_zero() {
+        let samples = vec![0.0f32; 512];
+        let mut agc = 0.25f32;
+        assert_eq!(compute_bands(&samples, 48000.0, &mut agc), [0u8; 10]);
+    }
+
+    #[test]
+    fn compute_bands_loud_sine_stays_within_0_to_100_and_peaks_at_target_freq() {
+        let sr = 48000.0f32;
+        // 1400 Hz matches BAND_FREQS_HZ[5]
+        let samples: Vec<f32> = (0..1024)
+            .map(|i| (2.0 * std::f32::consts::PI * 1400.0 * i as f32 / sr).sin())
+            .collect();
+        let mut agc = 0.25f32;
+        let bands = compute_bands(&samples, sr, &mut agc);
+        assert!(bands.iter().all(|&v| v <= 100));
+        assert!(bands[5] > bands[0], "1400Hz band ({}) should exceed 65Hz band ({})", bands[5], bands[0]);
+        assert!(bands[5] > bands[9], "1400Hz band ({}) should exceed 10kHz band ({})", bands[5], bands[9]);
+    }
+}

@@ -201,6 +201,10 @@ fn spawn_launcher_window_lazy(app: &AppHandle, show_after: bool) {
     });
 }
 
+pub fn prewarm_preview_window_lazy(app: &AppHandle) {
+    spawn_preview_window_lazy(app);
+}
+
 fn spawn_preview_window_lazy(app: &AppHandle) {
     static PREVIEW_CREATING: AtomicBool = AtomicBool::new(false);
     if app.get_webview_window("preview").is_some() || PREVIEW_CREATING.swap(true, Ordering::SeqCst) {
@@ -686,30 +690,8 @@ pub fn push_notification(
     app: AppHandle,
     title: String,
     body: String,
-    pos: String,
+    _pos: String,
 ) -> Result<(), String> {
-    if let Some(nt) = app.get_webview_window("notifications") {
-        let mon_idx = ACTIVE_MONITOR_IDX.load(Ordering::SeqCst);
-        let m = get_monitor_metrics_by_index(&app, mon_idx);
-        let nt_size = nt.outer_size().unwrap_or(PhysicalSize::new(300, 360));
-        let pad = (14.0 * m.scale).round() as i32;
-
-        // Place notifications on the opposite side of the Dock so they never overlap
-        let x = if pos == "right" {
-            m.x + pad
-        } else {
-            m.x + m.w - nt_size.width as i32 - pad
-        };
-        let y = if pos == "top" {
-            m.y + m.h - nt_size.height as i32 - pad
-        } else {
-            m.y + pad
-        };
-        let _ = nt.set_position(PhysicalPosition::new(x, y));
-        wake_webview_visibility(&app, &nt);
-        let _ = nt.show();
-        bring_popup_above_dock(&app, &nt, false);
-    }
     let _ = app.emit("notifications:push", NotificationPayload { title, body });
     Ok(())
 }
@@ -1435,15 +1417,33 @@ fn configure_and_show_desktop_widget(app: &AppHandle, win: &tauri::WebviewWindow
         use windows::Win32::Foundation::HWND;
         use windows::Win32::UI::WindowsAndMessaging::{
             GetWindowLongW, IsWindowVisible, SetWindowLongW, SetWindowPos, ShowWindow, GWL_EXSTYLE,
-            HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOWNOACTIVATE,
-            WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+            HWND_BOTTOM, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+            SW_HIDE, SW_SHOWNOACTIVATE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+            WS_EX_TRANSPARENT,
         };
         let hwnd = HWND(raw.0);
         unsafe {
             let ex = GetWindowLongW(hwnd, GWL_EXSTYLE);
-            let want = ex | (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TRANSPARENT.0) as i32;
+            // CRITICAL: MUST clear WS_EX_APPWINDOW when setting WS_EX_TOOLWINDOW, otherwise
+            // Windows 10/11 still lists "antiSky Desktop Widget" in Alt+Tab!
+            let want = (ex | (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TRANSPARENT.0) as i32)
+                & !(WS_EX_APPWINDOW.0 as i32);
             if want != ex {
+                let was_vis = IsWindowVisible(hwnd).as_bool();
+                if was_vis {
+                    // Hide briefly so Explorer/DWM immediately removes it from Alt+Tab cache
+                    let _ = ShowWindow(hwnd, SW_HIDE);
+                }
                 let _ = SetWindowLongW(hwnd, GWL_EXSTYLE, want);
+                let _ = SetWindowPos(
+                    hwnd,
+                    None,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                );
             }
             if !IsWindowVisible(hwnd).as_bool() {
                 let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
@@ -1566,20 +1566,20 @@ pub fn keep_desktop_widget_visible_on_desktop(app: &AppHandle) {
         }
 
         if !on_desktop {
-            // While inside a browser or normal app: only restore if somehow hidden/minimized,
-            // and ALWAYS pin strictly to HWND_BOTTOM so it never flashes on top of any app.
+            // While inside a browser or normal app: restore if hidden/minimized,
+            // and ALWAYS enforce HWND_BOTTOM so it never sits above any app window.
             if IsIconic(dw_hwnd).as_bool() || !IsWindowVisible(dw_hwnd).as_bool() {
                 let _ = ShowWindow(dw_hwnd, SW_SHOWNOACTIVATE);
-                let _ = SetWindowPos(
-                    dw_hwnd,
-                    HWND_BOTTOM,
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                );
             }
+            let _ = SetWindowPos(
+                dw_hwnd,
+                HWND_BOTTOM,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
             return;
         }
 
@@ -1672,18 +1672,16 @@ pub fn apply_blur_effect(app: AppHandle, enabled: bool, theme: String) -> Result
     let is_light = theme == "light" || theme == "frost";
     for lbl in [
         "dock",
-        "calendar",
-        "preview",
         "contextmenu",
+        "preview",
         "settings",
-        "notifications",
-        "restore",
         "launcher",
+        "island",
     ] {
         if let Some(w) = app.get_webview_window(lbl) {
             win::vibrancy::apply_dwm_theme(&w, is_light);
             // Apply real Win10/11 Acrylic backdrop to popup windows (never to full-width dock or solid-dark settings)
-            if matches!(lbl, "calendar" | "contextmenu" | "preview" | "launcher") {
+            if matches!(lbl, "contextmenu" | "preview" | "launcher") {
                 win::vibrancy::apply_acrylic_backdrop(&w, enabled, is_light);
             } else if lbl == "dock" {
                 // Never apply full-HWND Acrylic to dock because Win11 DWM ignores SetWindowRgn for Acrylic

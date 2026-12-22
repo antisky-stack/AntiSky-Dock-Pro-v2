@@ -150,7 +150,7 @@ pub fn enforce_z_order(app: &AppHandle) {
     let dock_hwnd = HWND(dock_raw.0);
 
     // Find the lowest visible popup/modal window so Dock stays strictly BELOW it while still TOPMOST over normal apps
-    let higher_tiers = ["calendar", "preview", "contextmenu", "notifications", "settings", "launcher"];
+    let higher_tiers = ["preview", "contextmenu", "settings", "launcher"];
     let mut visible_higher: Vec<WebviewWindow> = Vec::new();
     for lbl in higher_tiers {
         if let Some(w) = app.get_webview_window(lbl) {
@@ -936,26 +936,17 @@ pub fn position_and_show_settings(app: &AppHandle, open: Option<bool>) -> Result
     Ok(())
 }
 
-/// Positions and toggles the Restore strip on any of the 4 screen edges.
+/// Toggles Dock visibility safely (Pro 2 restores via System Tray icon, no separate restore strip window).
 pub fn set_dock_off(
     app: &AppHandle,
     off: bool,
     edge: &str,
     monitor_index: Option<usize>,
 ) -> Result<(), String> {
-    if off && app.get_webview_window("restore").is_none() {
-        crate::core::logger::log_info(
-            "dock",
-            "Ignoring set_dock_off(true) because restore window does not exist",
-        );
-        return Ok(());
-    }
     DOCK_IS_OFF.store(off, Ordering::SeqCst);
     let mon_idx = monitor_index.unwrap_or_else(|| ACTIVE_MONITOR_IDX.load(Ordering::SeqCst));
     ACTIVE_MONITOR_IDX.store(mon_idx, Ordering::SeqCst);
     set_current_edge(edge);
-
-    let m = get_monitor_metrics_by_index(app, mon_idx);
 
     if let Some(dock) = app.get_webview_window("dock") {
         if off {
@@ -968,52 +959,8 @@ pub fn set_dock_off(
         }
     }
 
-    if let Some(restore) = app.get_webview_window("restore") {
-        if off {
-            let taskbar_hidden = win::taskbar::is_os_taskbar_actually_hidden();
-            let (wx, wy, ww, wh) = get_monitor_work_area(m);
-            let is_vertical = edge == "left" || edge == "right";
-
-            let (rw, rh, x, y) = if is_vertical {
-                let rw = (22.0 * m.scale).round() as i32;
-                let rh = (180.0 * m.scale).round() as i32;
-                let avail_y = if taskbar_hidden { m.y } else { wy };
-                let avail_h = if taskbar_hidden { m.h } else { wh };
-                let x = if edge == "left" {
-                    if taskbar_hidden { m.x } else { wx }
-                } else if taskbar_hidden {
-                    m.x + m.w - rw
-                } else {
-                    wx + ww - rw
-                };
-                let y = avail_y + (avail_h - rh) / 2;
-                (rw, rh, x, y)
-            } else {
-                let rw = (220.0 * m.scale).round() as i32;
-                let rh = (22.0 * m.scale).round() as i32;
-                let avail_x = if taskbar_hidden { m.x } else { wx };
-                let avail_w = if taskbar_hidden { m.w } else { ww };
-                let x = avail_x + (avail_w - rw) / 2;
-                let y = if edge == "top" {
-                    if taskbar_hidden { m.y } else { wy }
-                } else if taskbar_hidden {
-                    m.y + m.h - rh
-                } else {
-                    wy + wh - rh
-                };
-                (rw, rh, x, y)
-            };
-
-            let _ = restore.set_size(PhysicalSize::new(rw as u32, rh as u32));
-            let _ = restore.set_position(PhysicalPosition::new(x, y));
-            let _ = restore.show();
-        } else {
-            let _ = restore.hide();
-        }
-    }
-
     if off {
-        for lbl in ["calendar", "preview"] {
+        for lbl in ["preview", "contextmenu"] {
             if let Some(w) = app.get_webview_window(lbl) {
                 let _ = w.hide();
             }

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "verify": "node scripts/verify-contracts.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri"

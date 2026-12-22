@@ -72,6 +72,12 @@
   --p2-th-dot-glow: rgba(0, 122, 255, 0.72);
 }
 
+:root.dyn-accent {
+  --p2-th-dot: var(--acc);
+  --p2-th-dot-glow: color-mix(in srgb, var(--acc) 85%, transparent);
+  --p2-th-bd: color-mix(in srgb, var(--acc) 45%, rgba(255, 255, 255, 0.24));
+}
+
 .dock-shell.pro2-active {
   padding: 0 14px var(--p2-offset, 10px);
   justify-content: flex-end;

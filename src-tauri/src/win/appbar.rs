@@ -364,3 +364,17 @@ pub fn remove_appbar() {
 
 #[cfg(not(target_os = "windows"))]
 pub fn remove_appbar() {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn appbar_edge_parses_all_edges_and_defaults_to_bottom() {
+        assert_eq!(AppBarEdge::from_str("top"), AppBarEdge::Top);
+        assert_eq!(AppBarEdge::from_str("bottom"), AppBarEdge::Bottom);
+        assert_eq!(AppBarEdge::from_str("left"), AppBarEdge::Left);
+        assert_eq!(AppBarEdge::from_str("right"), AppBarEdge::Right);
+        assert_eq!(AppBarEdge::from_str("unknown"), AppBarEdge::Bottom);
+    }
+}

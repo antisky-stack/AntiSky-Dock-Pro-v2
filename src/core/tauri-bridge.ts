@@ -738,6 +738,27 @@ export function getCurrentWallpaperDataUrl(): Promise<WallpaperImagePayload | un
   return safeInvoke<WallpaperImagePayload>("get_current_wallpaper_data_url");
 }
 
+export interface DiagnosticsReport {
+  appVersion: string;
+  osLabel: string;
+  isWin11: boolean;
+  runningAsAdmin: boolean;
+  replaceTaskbarEnabled: boolean;
+  appbarRegistered: boolean;
+  workareaReserved: boolean;
+  taskbarHidden: boolean;
+  audioVizOn: boolean;
+  dynamicIslandOn: boolean;
+  desktopWidgetOn: boolean;
+  monitorSummary: string;
+  workareaSummary: string;
+  activeWindows: string[];
+}
+
+export function getDiagnosticsReport(): Promise<DiagnosticsReport | undefined> {
+  return safeInvoke<DiagnosticsReport>("get_diagnostics_report");
+}
+
 export function getDesktopRegionColor(
   rx?: number,
   ry?: number,

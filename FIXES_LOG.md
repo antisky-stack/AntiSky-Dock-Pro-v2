@@ -379,6 +379,19 @@
     3. Mở nhạc ở mức volume 20% và 90% → kiểm tra sóng nhạc nhảy đều các thanh.
     4. Bấm lần lượt cả 7 Theme ở tab Giao diện → xác nhận Dock đổi màu/viền/chấm active rõ ràng.
 
+---
+
+## 33. Chặn Desktop Widget hiện trong Alt+Tab, sửa toast/wallpaper accent/preview, thêm Chẩn đoán nhanh & CI + Contract Tests
+- **Files:** `src-tauri/src/commands/windows.rs`, `src-tauri/src/commands/system.rs`, `src-tauri/src/core/window_manager.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/win/appbar.rs`, `src-tauri/src/win/audio_viz.rs`, `src/core/state.ts`, `src/core/tauri-bridge.ts`, `src/styles/pro2.css`, `src/windows/island/main.ts`, `src/windows/settings/main.ts`, `src/windows/settings/tabs/system.ts`, `scripts/verify-contracts.mjs`, `.github/workflows/ci.yml`, `package.json`.
+- **Đã sửa & nâng cấp:**
+  1. **Desktop Widget hiện trong `Alt+Tab` và nổi đè lên IDE/trình duyệt:** `configure_and_show_desktop_widget` trước đây thêm `WS_EX_TOOLWINDOW` nhưng **không xóa `WS_EX_APPWINDOW`** (trên Win 10/11 `WS_EX_APPWINDOW` thắng và ép cửa sổ vào danh sách `Alt+Tab`). Đã xóa `WS_EX_APPWINDOW`, ẩn-hiện lại kèm `SWP_FRAMECHANGED` để DWM loại khỏi cache `Alt+Tab`, và luôn ép `HWND_BOTTOM` khi `!on_desktop`.
+  2. **Toast `notifications:push` không còn tàng hình:** `island/main.ts` hiển thị toast bất cứ khi nào `dynamicIsland` bật (không bắt buộc `dynamicIslandAutoHide`), và `settings/main.ts` có toast nội bộ khi Island đang tắt.
+  3. **Màu nhấn theo hình nền Windows (`dynamicWallpaperAccent`):** gắn lớp `:root.dyn-accent` trong `state.ts` & `pro2.css` để Pro 2 Dock đổi viền và chấm active theo màu nhấn hình nền.
+  4. **Pre-warm `preview` sau 2.5s** (`lib.rs`) để lần rê chuột đầu tiên hiện preview ngay; dọn sạch nhánh cửa sổ chết `notifications`/`restore`.
+  5. **Bảng Chẩn đoán nhanh (Health Check)** trong `Cài đặt → Game & Hệ thống` (`get_diagnostics_report`) + nút Copy báo cáo JSON.
+  6. **Lưới an toàn tự động:** thêm `npm run verify` (`scripts/verify-contracts.mjs`), unit test Rust cho `audio_viz` & `appbar`, và `.github/workflows/ci.yml` chạy tự động trên mọi push/PR.
+- **Bất biến cần giữ:** Mọi cửa sổ nền/overlay muốn ẩn khỏi `Alt+Tab` bắt buộc set `WS_EX_TOOLWINDOW` **và** xóa `WS_EX_APPWINDOW` (`& !(WS_EX_APPWINDOW.0 as i32)`) kèm `SWP_FRAMECHANGED`. Luôn chạy `npm run verify && npm run build && cargo test` trước khi release.
+
 
 
 
