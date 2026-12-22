@@ -580,16 +580,21 @@ pub fn spawn_all_workers(app: AppHandle) {
                 hidden_for_fs = true;
                 GAME_FULLSCREEN_ACTIVE.store(true, Ordering::SeqCst);
                 win::appbar::remove_appbar();
-                let _ = dock.hide();
+                win::vibrancy::hide_overlay_now(&dock);
                 trim_hidden_window_memory(&app, &dock);
-                // Hide ALL overlay windows (including Desktop Widget & Pinned Video) so ZERO overlay sits over fullscreen/borderless games
+                // Hide ALL overlay windows via direct Win32 SW_HIDE so ZERO overlay sits over fullscreen/borderless games
                 for lbl in ["contextmenu", "preview", "island", "snip", "desktopwidget", "videoplayer"] {
                     if let Some(w) = app.get_webview_window(lbl) {
-                        let _ = w.hide();
+                        win::vibrancy::hide_overlay_now(&w);
                         trim_hidden_window_memory(&app, &w);
                     }
                 }
                 let _ = app.emit("dock:fullscreen-state", true);
+            } else if fs && hidden_for_fs {
+                // Guard: if any event tried to re-show Island while still inside fullscreen game, re-hide immediately
+                if let Some(isl) = app.get_webview_window("island") {
+                    win::vibrancy::hide_overlay_now(&isl);
+                }
             } else if !fs && hidden_for_fs {
                 hidden_for_fs = false;
                 GAME_FULLSCREEN_ACTIVE.store(false, Ordering::SeqCst);
@@ -608,6 +613,9 @@ pub fn spawn_all_workers(app: AppHandle) {
                 }
                 enforce_z_order(&app);
                 let _ = app.emit("dock:fullscreen-state", false);
+                // Immediately refresh media state on game exit so Dock & Island show the latest track without delay
+                let fresh_media = win::media::get_media_state();
+                let _ = app.emit("media:sync", &fresh_media);
                 reset_last_dock_geo();
                 let _ = app.emit("dock:reposition", ());
             }

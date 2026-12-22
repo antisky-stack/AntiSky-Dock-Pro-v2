@@ -1071,6 +1071,15 @@ pub fn position_dynamic_island(
         return Ok(());
     }
 
+    // NEVER show Dynamic Island over a fullscreen / borderless game!
+    if crate::core::state::GAME_FULLSCREEN_ACTIVE.load(Ordering::SeqCst) {
+        if let Some(island) = app.get_webview_window("island") {
+            win::vibrancy::hide_overlay_now(&island);
+            trim_hidden_window_memory(app, &island);
+        }
+        return Ok(());
+    }
+
     let mon_idx = ACTIVE_MONITOR_IDX.load(Ordering::SeqCst);
     let m = get_monitor_metrics_by_index(app, mon_idx);
     let lw = 380.0;
@@ -1089,10 +1098,13 @@ pub fn position_dynamic_island(
 
     if let Some(island) = app.get_webview_window("island") {
         if !visible {
-            let _ = island.hide();
+            win::vibrancy::hide_overlay_now(&island);
             trim_hidden_window_memory(app, &island);
             return Ok(());
         }
+        let _ = island.with_webview(|wv| unsafe {
+            let _ = wv.controller().SetIsVisible(true);
+        });
         wake_webview_visibility(app, &island);
         let _ = island.set_min_size(Some(PhysicalSize::new(32, 24)));
         let _ = island.set_size(PhysicalSize::new(pw, ph));

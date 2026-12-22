@@ -686,8 +686,8 @@ void safeListen<{ title: string; body: string }>("notifications:push", (payload)
 void safeListen<MediaState>("media:sync", (next) => {
   const prevTrack = media ? `${media.hasSession}|${media.title}|${media.artist}` : "";
   const nextTrack = `${next.hasSession}|${next.title}|${next.artist}`;
-  const prevKey = media ? `${prevTrack}|${media.playing}|${Boolean(media.coverDataUrl)}` : "";
-  const nextKey = `${nextTrack}|${next.playing}|${Boolean(next.coverDataUrl)}`;
+  const prevKey = media ? `${prevTrack}|${media.playing}|${media.coverDataUrl?.length || 0}` : "";
+  const nextKey = `${nextTrack}|${next.playing}|${next.coverDataUrl?.length || 0}`;
   media = next;
   if (prevKey !== nextKey) {
     render();
@@ -703,6 +703,17 @@ void safeListen<MediaState>("media:sync", (next) => {
     }
   } else {
     updateProgressDom();
+  }
+});
+
+void safeListen<boolean>("dock:fullscreen-state", (fs) => {
+  if (!fs) {
+    void getMediaState().then((m) => {
+      if (m) {
+        media = m;
+        render();
+      }
+    });
   }
 });
 

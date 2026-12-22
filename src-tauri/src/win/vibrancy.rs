@@ -282,6 +282,26 @@ pub fn show_overlay_no_alttab(window: &WebviewWindow, _no_activate: bool) {
     let _ = window.show();
 }
 
+/// Immediately hides an overlay window via direct Win32 `ShowWindow(SW_HIDE)` + Tauri `hide()`,
+/// ensuring it ALWAYS disappears even when it was shown via `SW_SHOWNOACTIVATE`.
+#[cfg(target_os = "windows")]
+pub fn hide_overlay_now(window: &WebviewWindow) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
+
+    if let Ok(raw_hwnd) = window.hwnd() {
+        unsafe {
+            let _ = ShowWindow(HWND(raw_hwnd.0), SW_HIDE);
+        }
+    }
+    let _ = window.hide();
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn hide_overlay_now(window: &WebviewWindow) {
+    let _ = window.hide();
+}
+
 #[cfg(target_os = "windows")]
 pub fn apply_dwm_theme(window: &WebviewWindow, is_light: bool) {
     use windows::Win32::Foundation::HWND;
