@@ -147,6 +147,16 @@ export interface DockSettings {
   desktopWidgetOpacity?: number;
   desktopWidgetShowMusic?: boolean;
   desktopWidgetShowSys?: boolean;
+  desktopWidgetMediaMode?: "wallpaper" | "folder";
+  desktopWidgetMediaFolder?: string;
+  desktopWidgetMediaFolders?: Record<number, string>;
+  desktopWidgetAllMonitors?: boolean;
+  desktopWidgetVideoLoops?: number;
+  desktopWidgetSlideSec?: number;
+  desktopWidgetShuffle?: boolean;
+  desktopWidgetVideoMuted?: boolean;
+  desktopWidgetSmartPause?: boolean;
+  desktopWidgetFpsCap?: 30 | 60;
   activeProfile?: "work" | "game";
   preGameDesktopWidget?: boolean;
   preGameDynamicIsland?: boolean;

@@ -424,6 +424,43 @@
   transform: translate(-50%, 0);
 }
 
+/* B1: macOS Launch Bounce & Windows HSHELL_FLASH Attention Bounce (Zalo / Discord / Messenger) */
+@keyframes pro2LaunchBounce {
+  0%, 100% { transform: translateY(0) scale(1); }
+  18% { transform: translateY(-13px) scale(1.06, 0.96); }
+  36% { transform: translateY(0) scale(0.95, 1.05); }
+  56% { transform: translateY(-8px) scale(1.03, 0.98); }
+  74% { transform: translateY(0) scale(0.98, 1.02); }
+}
+
+@keyframes pro2AttnBounce {
+  0%, 72%, 100% { transform: translateY(0); }
+  78% { transform: translateY(-8px); }
+  85% { transform: translateY(0); }
+  91% { transform: translateY(-4px); }
+  96% { transform: translateY(0); }
+}
+
+.pro2-app-item.pro2-launching > img,
+.pro2-app-item.pro2-launching > .pro2-app-fallback {
+  animation: pro2LaunchBounce 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform;
+}
+
+.pro2-app-item.pro2-attn > img,
+.pro2-app-item.pro2-attn > .pro2-app-fallback,
+.pro2-app-item.pro2-attn > .pro2-folder-grid {
+  animation: pro2AttnBounce 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform;
+}
+
+.pro2-app-item.pro2-attn .pro2-app-dot {
+  width: 7px !important;
+  height: 7px !important;
+  background: #ff9f1c !important;
+  box-shadow: 0 0 8px rgba(255, 159, 28, 0.95) !important;
+}
+
 /* Smooth Adaptive Full-Width Taskbar Morph when any App / Browser is Maximized */
 .dock-shell.pro2-active.pro2-maximized {
   padding: 0 !important;

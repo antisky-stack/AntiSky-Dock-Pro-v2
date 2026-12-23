@@ -128,23 +128,37 @@ pub fn run() {
 
     let app = tauri::Builder::default()
         .register_uri_scheme_protocol("antiskymedia", |_ctx, req| {
+            use std::io::{Read, Seek, SeekFrom};
             let raw_path = req.uri().path().trim_start_matches('/');
-            let decoded = percent_decode_utf8(raw_path);
-            if decoded.is_empty()
-                || decoded.contains("..")
-                || decoded.starts_with('/')
-                || decoded.contains('\\')
-            {
-                return build_empty_response(400);
-            }
-            let Some(full) = resolve_media_path(&storage::config::media_dir(), &decoded) else {
+            let full = if let Some(wp_enc) = raw_path.strip_prefix("wp/") {
+                let decoded_full = percent_decode_utf8(wp_enc);
+                let Some(p) = commands::windows::resolve_allowed_wallpaper_file(&decoded_full) else {
+                    return build_empty_response(403);
+                };
+                p
+            } else {
+                let decoded = percent_decode_utf8(raw_path);
+                if decoded.is_empty()
+                    || decoded.contains("..")
+                    || decoded.starts_with('/')
+                    || decoded.contains('\\')
+                {
+                    return build_empty_response(400);
+                }
+                let Some(p) = resolve_media_path(&storage::config::media_dir(), &decoded) else {
+                    return build_empty_response(404);
+                };
+                p
+            };
+
+            let mime = mime_from_ext(&full.to_string_lossy());
+            let Ok(mut file) = std::fs::File::open(&full) else {
                 return build_empty_response(404);
             };
-            let Ok(data) = std::fs::read(&full) else {
+            let Ok(meta) = file.metadata() else {
                 return build_empty_response(404);
             };
-            let mime = mime_from_ext(&decoded);
-            let total = data.len();
+            let total = meta.len() as usize;
 
             if let Some(range_val) = req.headers().get("range").and_then(|v| v.to_str().ok()) {
                 if let Some(spec) = range_val.strip_prefix("bytes=") {
@@ -153,28 +167,40 @@ pub fn run() {
                         .next()
                         .and_then(|s| s.parse::<usize>().ok())
                         .unwrap_or(0);
-                    let end = parts
+                    let max_chunk = 2 * 1024 * 1024; // 2MB chunked streaming -> low RAM even for 4K MP4!
+                    let requested_end = parts
                         .next()
                         .and_then(|s| s.parse::<usize>().ok())
-                        .unwrap_or(total.saturating_sub(1))
+                        .unwrap_or_else(|| start.saturating_add(max_chunk).saturating_sub(1));
+                    let end = requested_end
+                        .min(start.saturating_add(max_chunk).saturating_sub(1))
                         .min(total.saturating_sub(1));
                     if start <= end && start < total {
-                        let chunk = data[start..=end].to_vec();
-                        if let Ok(resp) = tauri::http::Response::builder()
-                            .status(206)
-                            .header("Content-Type", mime)
-                            .header("Access-Control-Allow-Origin", "*")
-                            .header("Accept-Ranges", "bytes")
-                            .header("Content-Range", format!("bytes {start}-{end}/{total}"))
-                            .header("Content-Length", chunk.len().to_string())
-                            .body(chunk)
+                        let len = end - start + 1;
+                        let mut chunk = vec![0u8; len];
+                        if file.seek(SeekFrom::Start(start as u64)).is_ok()
+                            && file.read_exact(&mut chunk).is_ok()
                         {
-                            return resp;
+                            if let Ok(resp) = tauri::http::Response::builder()
+                                .status(206)
+                                .header("Content-Type", mime)
+                                .header("Access-Control-Allow-Origin", "*")
+                                .header("Accept-Ranges", "bytes")
+                                .header("Content-Range", format!("bytes {start}-{end}/{total}"))
+                                .header("Content-Length", chunk.len().to_string())
+                                .body(chunk)
+                            {
+                                return resp;
+                            }
                         }
                     }
                 }
             }
 
+            let mut data = Vec::with_capacity(total.min(16 * 1024 * 1024));
+            if file.read_to_end(&mut data).is_err() {
+                return build_empty_response(500);
+            }
             tauri::http::Response::builder()
                 .status(200)
                 .header("Content-Type", mime)
@@ -404,6 +430,8 @@ pub fn run() {
             commands::system::load_depth_mask_cache,
             commands::system::save_depth_mask_cache,
             commands::windows::sync_desktop_widget,
+            commands::windows::pick_wallpaper_folder,
+            commands::windows::list_wallpaper_folder_media,
             commands::windows::copy_screenshot_rgba,
             commands::windows::save_screenshot_png,
             commands::windows::push_notification,

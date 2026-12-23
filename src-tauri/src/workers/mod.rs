@@ -2,8 +2,8 @@ use crate::core::logger::{log_error, log_info};
 use crate::core::state::{
     get_last_full_dock_geo, is_dock_off, is_eco_mode, reset_last_dock_geo, ACTIVE_MONITOR_IDX,
     DOCK_IS_LOCKED, DYNAMIC_ISLAND_ON, FULLSCREEN_AUTO_HIDE, GAME_FULLSCREEN_ACTIVE,
-    INTELLIHIDE_ON, WIDGET_CLIPBOARD_ON, WIDGET_CLOCK_ON, WIDGET_MEDIA_ON, WIDGET_SYSINFO_ON,
-    WIDGET_VOLUME_ON,
+    INTELLIHIDE_ON, ISLAND_WANT_VISIBLE, WIDGET_CLIPBOARD_ON, WIDGET_CLOCK_ON, WIDGET_MEDIA_ON,
+    WIDGET_SYSINFO_ON, WIDGET_VOLUME_ON,
 };
 use crate::core::window_manager::{
     enforce_z_order, get_monitor_metrics_by_index, trim_hidden_window_memory,
@@ -420,13 +420,13 @@ pub fn spawn_all_workers(app: AppHandle) {
         let app = app.clone();
         let mut mon = win::sysinfo::SysMonitor::new();
         spawn_safe_loop("sysinfo", move || {
-            let island_on = DYNAMIC_ISLAND_ON.load(Ordering::Relaxed);
-            let want_sys = (WIDGET_SYSINFO_ON.load(Ordering::Relaxed) && !is_eco_mode()) || island_on;
+            let want_sys = WIDGET_SYSINFO_ON.load(Ordering::Relaxed) && !is_eco_mode() && !is_dock_off();
             let want_clk = WIDGET_CLOCK_ON.load(Ordering::Relaxed) && !is_dock_off();
 
             if DOCK_IS_LOCKED.load(Ordering::Relaxed)
                 || GAME_FULLSCREEN_ACTIVE.load(Ordering::Relaxed)
-                || ((is_dock_off() && !island_on) || (!want_sys && !want_clk))
+                || is_dock_off()
+                || (!want_sys && !want_clk)
             {
                 return Duration::from_millis(6000);
             }
@@ -440,7 +440,7 @@ pub fn spawn_all_workers(app: AppHandle) {
                 let _ = app.emit("status:sync", &st);
             }
 
-            if is_eco_mode() && !island_on {
+            if is_eco_mode() {
                 Duration::from_millis(8000)
             } else {
                 Duration::from_millis(2500)
@@ -533,7 +533,12 @@ pub fn spawn_all_workers(app: AppHandle) {
                 let _ = app.emit("dock:overlap-state", false);
             }
 
-            if !is_dock_off() && !win::fullscreen::is_alt_tab_switcher_active() {
+            if is_dock_off() {
+                if LAST_MAXIMIZED_STATE.swap(false, Ordering::SeqCst) || last_maximized {
+                    last_maximized = false;
+                    let _ = app.emit("dock:maximized-state", false);
+                }
+            } else if !win::fullscreen::is_alt_tab_switcher_active() {
                 if let Some(dock) = app.get_webview_window("dock") {
                     let dock_hwnd = dock.hwnd().map(|h| h.0 as isize).unwrap_or(0);
                     let maximized = win::fullscreen::is_any_window_maximized_on_monitor(
@@ -550,18 +555,19 @@ pub fn spawn_all_workers(app: AppHandle) {
                         }
                     }
                 }
-            } else if LAST_MAXIMIZED_STATE.swap(false, Ordering::SeqCst) || last_maximized {
-                last_maximized = false;
-                let _ = app.emit("dock:maximized-state", false);
             }
 
             if !FULLSCREEN_AUTO_HIDE.load(Ordering::SeqCst) || is_dock_off() {
                 if hidden_for_fs {
                     hidden_for_fs = false;
-                    if let Some(dock) = app.get_webview_window("dock") {
-                        let _ = dock.show();
-                        enforce_z_order(&app);
-                    }
+                    GAME_FULLSCREEN_ACTIVE.store(false, Ordering::SeqCst);
+                    let app_ui = app.clone();
+                    let _ = app.run_on_main_thread(move || {
+                        if let Some(dock) = app_ui.get_webview_window("dock") {
+                            let _ = dock.show();
+                            enforce_z_order(&app_ui);
+                        }
+                    });
                     let _ = app.emit("dock:fullscreen-state", false);
                 }
                 return Duration::from_millis(500);
@@ -583,12 +589,13 @@ pub fn spawn_all_workers(app: AppHandle) {
                 win::vibrancy::hide_overlay_now(&dock);
                 trim_hidden_window_memory(&app, &dock);
                 // Hide ALL overlay windows via direct Win32 SW_HIDE so ZERO overlay sits over fullscreen/borderless games
-                for lbl in ["contextmenu", "preview", "island", "snip", "desktopwidget", "videoplayer"] {
+                for lbl in ["contextmenu", "preview", "island", "snip", "videoplayer"] {
                     if let Some(w) = app.get_webview_window(lbl) {
                         win::vibrancy::hide_overlay_now(&w);
                         trim_hidden_window_memory(&app, &w);
                     }
                 }
+                crate::commands::windows::hide_all_desktop_widgets(&app);
                 let _ = app.emit("dock:fullscreen-state", true);
             } else if fs && hidden_for_fs {
                 // Guard: if any event tried to re-show Island while still inside fullscreen game, re-hide immediately
@@ -599,19 +606,26 @@ pub fn spawn_all_workers(app: AppHandle) {
                 hidden_for_fs = false;
                 GAME_FULLSCREEN_ACTIVE.store(false, Ordering::SeqCst);
                 let last_geo = crate::core::state::get_last_dock_geo();
-                if last_geo.2 > 20 && last_geo.3 > 20 {
-                    let _ = dock.set_position(tauri::PhysicalPosition::new(last_geo.0, last_geo.1));
-                    let _ = dock.set_size(tauri::PhysicalSize::new(last_geo.2, last_geo.3));
-                }
-                wake_webview_visibility(&app, &dock);
-                let _ = dock.show();
-                if DYNAMIC_ISLAND_ON.load(Ordering::SeqCst) {
-                    if let Some(isl) = app.get_webview_window("island") {
-                        wake_webview_visibility(&app, &isl);
-                        win::vibrancy::show_overlay_no_alttab(&isl, true);
+                let show_island = DYNAMIC_ISLAND_ON.load(Ordering::SeqCst)
+                    && ISLAND_WANT_VISIBLE.load(Ordering::SeqCst);
+                let app_ui = app.clone();
+                let _ = app.run_on_main_thread(move || {
+                    if let Some(dock_w) = app_ui.get_webview_window("dock") {
+                        if last_geo.2 > 20 && last_geo.3 > 20 {
+                            let _ = dock_w.set_position(tauri::PhysicalPosition::new(last_geo.0, last_geo.1));
+                            let _ = dock_w.set_size(tauri::PhysicalSize::new(last_geo.2, last_geo.3));
+                        }
+                        wake_webview_visibility(&app_ui, &dock_w);
+                        let _ = dock_w.show();
                     }
-                }
-                enforce_z_order(&app);
+                    if show_island {
+                        if let Some(isl) = app_ui.get_webview_window("island") {
+                            wake_webview_visibility(&app_ui, &isl);
+                            win::vibrancy::show_overlay_no_alttab(&isl, true);
+                        }
+                    }
+                    enforce_z_order(&app_ui);
+                });
                 let _ = app.emit("dock:fullscreen-state", false);
                 // Immediately refresh media state on game exit so Dock & Island show the latest track without delay
                 let fresh_media = win::media::get_media_state();

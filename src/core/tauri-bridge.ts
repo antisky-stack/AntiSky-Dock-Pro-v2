@@ -591,8 +591,31 @@ export function toggleDesktopIcons(show?: boolean): Promise<boolean> {
   return safeInvoke<boolean>("toggle_desktop_icons", { show: show ?? null }).then((v) => Boolean(v));
 }
 
-export function syncDesktopWidget(enabled: boolean, pos: string, interactive = false): Promise<void> {
-  return safeInvoke("sync_desktop_widget", { enabled, pos, interactive });
+export function syncDesktopWidget(
+  enabled: boolean,
+  pos: string,
+  interactive = false,
+  allMonitors = false
+): Promise<void> {
+  return safeInvoke("sync_desktop_widget", { enabled, pos, interactive, allMonitors });
+}
+
+export interface WallpaperMediaItem {
+  path: string;
+  name: string;
+  kind: "image" | "video";
+  url: string;
+  cacheKey: string;
+}
+
+export function pickWallpaperFolder(): Promise<string | null> {
+  return safeInvoke<string | null>("pick_wallpaper_folder").then((v) => v ?? null);
+}
+
+export function listWallpaperFolderMedia(folderPath: string): Promise<WallpaperMediaItem[]> {
+  return safeInvoke<WallpaperMediaItem[]>("list_wallpaper_folder_media", { folderPath }).then(
+    (v) => v ?? []
+  );
 }
 
 export function getDesktopLuminance(rx?: number, ry?: number, rw?: number, rh?: number): Promise<number> {

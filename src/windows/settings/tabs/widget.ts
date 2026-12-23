@@ -1,11 +1,91 @@
-import type { DockSettings } from "../../../core/state";
+import { esc, type DockSettings, type MonitorInfo } from "../../../core/state";
 import { spRow, spTg } from "../ui-helpers";
 
-export function renderWidgetTab(S: DockSettings): string {
+export function renderWidgetTab(S: DockSettings, monitors: MonitorInfo[] = []): string {
   const curDw = S.desktopWidgetTheme || "aurora";
   const isDepthLayout = curDw === "depth" || curDw === "frame";
   const depthOn = S.desktopWidgetDepthEffect !== undefined ? Boolean(S.desktopWidgetDepthEffect) : isDepthLayout;
-  const usesWallpaper = depthOn || isDepthLayout || curDw === "polaroid";
+  const mediaMode = S.desktopWidgetMediaMode === "folder" ? "folder" : "wallpaper";
+  const usesWallpaper = depthOn || isDepthLayout || curDw === "polaroid" || mediaMode === "folder";
+  const vLoops = S.desktopWidgetVideoLoops ?? 1;
+  const fpsCap = S.desktopWidgetFpsCap === 60 ? 60 : 30;
+  const monList: MonitorInfo[] =
+    monitors.length > 0
+      ? monitors
+      : [{ index: 0, name: "Màn hình chính", width: 1920, height: 1080, scale: 1, isPrimary: true }];
+
+  const folderRowsHtml =
+    mediaMode === "folder"
+      ? (monitors.length > 1
+          ? spTg(
+              S,
+              "desktopWidgetAllMonitors",
+              "🖥️",
+              "#38bdf8",
+              `Chạy trên cả ${monitors.length} màn hình`,
+              "Mỗi màn hình có thể chọn 1 thư mục ảnh + video riêng bên dưới"
+            )
+          : "") +
+        monList
+          .map((m) => {
+            const p =
+              (S.desktopWidgetMediaFolders && S.desktopWidgetMediaFolders[m.index]) ||
+              (m.index === 0 ? S.desktopWidgetMediaFolder : "") ||
+              "";
+            const label =
+              monList.length > 1
+                ? `Thư mục Màn ${m.index + 1}${m.isPrimary ? " (Chính)" : ""}`
+                : "Thư mục Ảnh + Video";
+            const shortPath = p ? (p.length > 36 ? `…${p.slice(-34)}` : p) : "Chưa chọn thư mục";
+            return spRow(
+              "📂",
+              "#4ade80",
+              label,
+              esc(shortPath),
+              `<div class="rw-acts">` +
+                `<button type="button" class="sb on" data-dw-pick-dir="${m.index}">📂 Chọn</button>` +
+                (p
+                  ? `<button type="button" class="sb" data-dw-clr-dir="${m.index}" title="Xóa thư mục">✕</button>`
+                  : "") +
+                `</div>`
+            );
+          })
+          .join("") +
+        spRow(
+          "🔁",
+          "#b794ff",
+          "Lặp Video rồi chuyển ảnh Slider",
+          "Sau khi chạy hết số vòng video sẽ tự động đổi sang ảnh/video tiếp theo",
+          `<div class="sp-seg">` +
+            `<button type="button" class="sb${vLoops === 1 ? " on" : ""}" data-dw-vloop="1">1 lần</button>` +
+            `<button type="button" class="sb${vLoops === 2 ? " on" : ""}" data-dw-vloop="2">2 lần</button>` +
+            `<button type="button" class="sb${vLoops === 3 ? " on" : ""}" data-dw-vloop="3">3 lần</button>` +
+            `<button type="button" class="sb${vLoops === 0 ? " on" : ""}" data-dw-vloop="0">∞ Lặp mãi</button>` +
+            `</div>`
+        ) +
+        spRow(
+          "⏱️",
+          "#4cc2ff",
+          "Thời gian giữ mỗi ảnh (Slider)",
+          "5s – 180s · Ảnh tự dùng lại cache Depth Effect 2.0 trên đĩa (<15ms)",
+          `<div class="sp-rg"><b class="val-pill" id="l24">${S.desktopWidgetSlideSec ?? 30}s</b><input type="range" min="5" max="180" step="5" value="${S.desktopWidgetSlideSec ?? 30}" data-r="desktopWidgetSlideSec"></div>`
+        ) +
+        spTg(S, "desktopWidgetShuffle", "🔀", "#ff7ab6", "Phát ngẫu nhiên (Shuffle)", "Đảo thứ tự ảnh & video trong thư mục") +
+        spRow(
+          "🔇",
+          "#ffb454",
+          "Tắt tiếng Video nền",
+          "Giữ yên lặng để không đè nhạc YouTube/Spotify",
+          `<button type="button" class="tgl${S.desktopWidgetVideoMuted !== false ? " on" : ""}" data-dw-vmute="1"><i></i></button>`
+        ) +
+        spRow(
+          "⏭️",
+          "#2dd4bf",
+          "Điều khiển Slider",
+          "Chuyển nhanh ảnh/video tiếp theo hoặc quét lại thư mục",
+          `<div class="rw-acts"><button type="button" class="sb on" data-dw-next-slide="1">⏭️ Chuyển tiếp</button><button type="button" class="sb" data-dw-refresh-wp="1">🔄 Quét lại</button></div>`
+        )
+      : "";
 
   return (
     `<div class="sp-ph"><span class="sp-ic" style="--c:#b794ff">🕒</span><div><h1>Widget Desktop</h1><p>Đồng hồ & sóng nhạc tương thích màu nền ngay trên màn hình chính</p></div></div>` +
@@ -30,6 +110,36 @@ export function renderWidgetTab(S: DockSettings): string {
         `<button type="button" class="sp-lp${curDw === "hud" ? " on" : ""}" data-dw-th="hud"><div class="sp-pv hud"><b>10:24</b></div>HUD Sci-Fi</button>` +
         `<button type="button" class="sp-lp${curDw === "polaroid" ? " on" : ""}" data-dw-th="polaroid"><div class="sp-pv polaroid"><b>10:24</b></div>Polaroid</button>` +
         `</div>` +
+        `<h3 class="sp-sec">Nền động Thư mục (Ảnh + Video Slider) & Tối ưu GPU</h3><section class="sp-card"><h3>Nguồn hình nền & Đa màn hình</h3>` +
+        spRow(
+          "🎬",
+          "#38bdf8",
+          "Nguồn hình nền Widget",
+          "Dùng ảnh nền Windows hoặc chạy Slider Ảnh + Video từ thư mục riêng",
+          `<div class="sp-seg">` +
+            `<button type="button" class="sb${mediaMode === "wallpaper" ? " on" : ""}" data-dw-mm="wallpaper">🖼️ Nền Windows</button>` +
+            `<button type="button" class="sb${mediaMode === "folder" ? " on" : ""}" data-dw-mm="folder">📂 Thư mục Ảnh+Video</button>` +
+            `</div>`
+        ) +
+        folderRowsHtml +
+        spRow(
+          "🧊",
+          "#4ade80",
+          "Tự dừng 0% GPU khi có cửa sổ phóng to (Smart Pause)",
+          "Đóng băng hẳn rAF & video nền khi đang làm việc trong trình duyệt/game",
+          `<button type="button" class="tgl${S.desktopWidgetSmartPause !== false ? " on" : ""}" data-dw-spause="1"><i></i></button>`
+        ) +
+        spRow(
+          "⚡",
+          "#ffb454",
+          "Giới hạn FPS nền (Smart FPS Cap)",
+          "30 FPS tiết kiệm ~60% GPU/DWM; 60 FPS siêu mượt cho sóng nhạc",
+          `<div class="sp-seg">` +
+            `<button type="button" class="sb${fpsCap === 30 ? " on" : ""}" data-dw-fps="30">⚡ 30 FPS</button>` +
+            `<button type="button" class="sb${fpsCap === 60 ? " on" : ""}" data-dw-fps="60">🔥 60 FPS</button>` +
+            `</div>`
+        ) +
+        `</section>` +
         `<h3 class="sp-sec">Hiệu ứng Chiều sâu (Depth Effect — áp dụng cho cả 13 mẫu)</h3><section class="sp-card"><h3>Tách chủ thể đè lên đồng hồ</h3>` +
         spRow(
           "✨",

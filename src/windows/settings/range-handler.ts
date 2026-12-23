@@ -21,7 +21,8 @@ export type RangeSettingKey =
   | "desktopWidgetOpacity"
   | "desktopWidgetDepthTol"
   | "desktopWidgetDepthX"
-  | "desktopWidgetDepthY";
+  | "desktopWidgetDepthY"
+  | "desktopWidgetSlideSec";
 
 const RANGE_LABELS: Record<RangeSettingKey, { ids: string[]; fmt: (v: number) => string }> = {
   size: { ids: ["#l1"], fmt: (v) => `${v}px` },
@@ -45,6 +46,7 @@ const RANGE_LABELS: Record<RangeSettingKey, { ids: string[]; fmt: (v: number) =>
   desktopWidgetPosY: { ids: ["#l21"], fmt: (v) => `${v}%` },
   desktopWidgetBassScale: { ids: ["#l22"], fmt: (v) => `${v}%` },
   desktopWidgetBarWidth: { ids: ["#l23"], fmt: (v) => `${v}%` },
+  desktopWidgetSlideSec: { ids: ["#l24"], fmt: (v) => `${v}s` },
 };
 
 /** Applies a live range slider value onto `S` and updates its matching pill label(s). */

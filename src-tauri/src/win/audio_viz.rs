@@ -7,7 +7,7 @@ use tauri::{AppHandle, Emitter};
 
 use crate::core::state::{
     is_dock_off, is_eco_mode, set_audio_viz_device_name, AUDIO_VIZ_FORCE_RECONNECT, AUDIO_VIZ_ON,
-    DYNAMIC_ISLAND_ON, WIDGET_MEDIA_ON,
+    DOCK_IS_LOCKED, DYNAMIC_ISLAND_ON, GAME_FULLSCREEN_ACTIVE, WIDGET_MEDIA_ON,
 };
 
 const BAND_FREQS_HZ: [f32; 10] = [
@@ -91,7 +91,9 @@ pub fn run_audio_visualizer_loop(app: AppHandle) {
         let enabled = AUDIO_VIZ_ON.load(Ordering::Relaxed)
             && (WIDGET_MEDIA_ON.load(Ordering::Relaxed) || island_on)
             && (!is_dock_off() || island_on)
-            && !is_eco_mode();
+            && !is_eco_mode()
+            && !GAME_FULLSCREEN_ACTIVE.load(Ordering::Relaxed)
+            && !DOCK_IS_LOCKED.load(Ordering::Relaxed);
         if !enabled {
             if was_active {
                 was_active = false;
@@ -183,7 +185,9 @@ pub fn run_audio_visualizer_loop(app: AppHandle) {
                 let still_enabled = AUDIO_VIZ_ON.load(Ordering::Relaxed)
                     && (WIDGET_MEDIA_ON.load(Ordering::Relaxed) || island_on)
                     && (!is_dock_off() || island_on)
-                    && !is_eco_mode();
+                    && !is_eco_mode()
+                    && !GAME_FULLSCREEN_ACTIVE.load(Ordering::Relaxed)
+                    && !DOCK_IS_LOCKED.load(Ordering::Relaxed);
                 if !still_enabled || AUDIO_VIZ_FORCE_RECONNECT.swap(false, Ordering::SeqCst) {
                     break;
                 }

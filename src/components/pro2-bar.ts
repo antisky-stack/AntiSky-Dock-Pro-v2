@@ -149,6 +149,8 @@ export class Pro2Bar {
     active: boolean;
   } | null = null;
   private suppressAppClick = false;
+  private flashingHwnds = new Set<number>();
+  private launchingAppIds = new Set<string>();
 
   constructor(
     private readonly root: HTMLElement,
@@ -160,7 +162,9 @@ export class Pro2Bar {
     void this.fetchWeather();
     void this.refreshInlineTray();
     window.setInterval(() => this.updateClock(), 1000);
-    window.setInterval(() => void this.refreshInlineTray(), 5000);
+    window.setInterval(() => {
+      if (!this.store.settings.off) void this.refreshInlineTray();
+    }, 30_000);
     void safeListen<string[]>("systray:pins-changed", () => void this.refreshInlineTray());
     void safeListen("systray:changed", () => void this.refreshInlineTray());
     void safeListen<TabItem[]>("tabs:sync", (list) => {
@@ -196,6 +200,17 @@ export class Pro2Bar {
     });
     void safeListen("window:switched", () => {
       this.resetCenterHover();
+    });
+    void safeListen<number>("app:flash", (hwnd) => {
+      if (typeof hwnd === "number" && hwnd !== 0 && !this.flashingHwnds.has(hwnd)) {
+        this.flashingHwnds.add(hwnd);
+        this.renderCenterPill();
+      }
+    });
+    void safeListen<number>("app:flash-clear", (hwnd) => {
+      if (typeof hwnd === "number" && this.flashingHwnds.delete(hwnd)) {
+        this.renderCenterPill();
+      }
     });
     window.addEventListener("blur", () => {
       this.resetCenterHover();
@@ -594,7 +609,30 @@ export class Pro2Bar {
     this.scheduleHitRegionsSync();
   }
 
+  private isAppFlashing(app: DockAppEntry): boolean {
+    if (!app.running || app.active || this.flashingHwnds.size === 0) return false;
+    if (app.hwnd && this.flashingHwnds.has(app.hwnd)) return true;
+    return Boolean(app.windows?.some((w) => this.flashingHwnds.has(w.hwnd)));
+  }
+
   private renderCenterPill(): void {
+    // Prune stale flashing HWNDs for apps that are now active or closed
+    if (this.flashingHwnds.size > 0) {
+      const liveInactive = new Set<number>();
+      for (const a of this.apps) {
+        if (!a.running || a.active) continue;
+        if (a.hwnd) liveInactive.add(a.hwnd);
+        for (const w of a.windows || []) liveInactive.add(w.hwnd);
+      }
+      for (const h of [...this.flashingHwnds]) {
+        if (!liveInactive.has(h)) this.flashingHwnds.delete(h);
+      }
+    }
+    for (const id of [...this.launchingAppIds]) {
+      const a = this.apps.find((x) => x.id === id);
+      if (a?.running) this.launchingAppIds.delete(id);
+    }
+
     const folders = this.store.settings.appFolders || [];
     const groupedPaths = new Set<string>();
     for (const f of folders) {
@@ -615,8 +653,10 @@ export class Pro2Bar {
           app.windowCount > 1
             ? `<span class="pro2-win-cnt" title="${app.windowCount} cửa sổ đang mở">${app.windowCount}</span>`
             : "";
+        const isAttn = this.isAppFlashing(app);
+        const isLaunching = this.launchingAppIds.has(app.id);
         return (
-          `<button type="button" class="pro2-app-item${app.active ? " active" : ""}" data-app-idx="${origIdx}" data-tip="${esc(app.name)}">` +
+          `<button type="button" class="pro2-app-item${app.active ? " active" : ""}${isAttn ? " pro2-attn" : ""}${isLaunching ? " pro2-launching" : ""}" data-app-idx="${origIdx}" data-tip="${esc(app.name)}">` +
           ico +
           winBadge +
           dot +
@@ -639,8 +679,11 @@ export class Pro2Bar {
         const anyRunning = f.apps.some((fa) =>
           this.apps.some((a) => a.path.toLowerCase() === fa.path.toLowerCase() && a.running)
         );
+        const anyAttn = f.apps.some((fa) =>
+          this.apps.some((a) => a.path.toLowerCase() === fa.path.toLowerCase() && this.isAppFlashing(a))
+        );
         return (
-          `<button type="button" class="pro2-app-item" data-folder-id="${esc(f.id)}" data-tip="${esc(f.name)}">` +
+          `<button type="button" class="pro2-app-item${anyAttn ? " pro2-attn" : ""}" data-folder-id="${esc(f.id)}" data-tip="${esc(f.name)}">` +
           `<div class="pro2-folder-grid" style="${f.color ? `border-color:${esc(f.color)}66` : ""}">${miniIcons}</div>` +
           (anyRunning ? `<i class="pro2-app-dot"></i>` : "") +
           `</button>`
@@ -950,6 +993,16 @@ export class Pro2Bar {
         entry.lastAt = now;
         this.multiCycle.set(app.id, entry);
       } else {
+        if (!app.running) {
+          this.launchingAppIds.add(app.id);
+          target.classList.add("pro2-launching");
+          window.setTimeout(() => {
+            this.launchingAppIds.delete(app.id);
+            target.classList.remove("pro2-launching");
+          }, 1450);
+        } else if (app.hwnd && this.flashingHwnds.delete(app.hwnd)) {
+          target.classList.remove("pro2-attn");
+        }
         void activateApp(app.hwnd, app.path, false);
       }
       this.resetCenterHover();

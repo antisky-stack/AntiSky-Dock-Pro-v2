@@ -22,15 +22,20 @@ pub fn spawn_shell_guardian(app: AppHandle) {
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, RegisterClassW,
-        RegisterWindowMessageW, TranslateMessage, MSG, WINDOW_EX_STYLE, WM_DISPLAYCHANGE,
-        WM_POWERBROADCAST, WNDCLASSW, WS_OVERLAPPED,
+        RegisterShellHookWindow, RegisterWindowMessageW, TranslateMessage, MSG, WINDOW_EX_STYLE,
+        WM_DISPLAYCHANGE, WM_POWERBROADCAST, WNDCLASSW, WS_OVERLAPPED,
     };
 
     const PBT_APMRESUMESUSPEND: usize = 0x0007;
     const PBT_APMRESUMEAUTOMATIC: usize = 0x0012;
+    const HSHELL_WINDOWDESTROYED: usize = 2;
+    const HSHELL_WINDOWACTIVATED: usize = 4;
+    const HSHELL_RUDEAPPACTIVATED: usize = 0x8004;
+    const HSHELL_FLASH: usize = 0x8006;
 
     static GUARDIAN_APP: OnceLock<AppHandle> = OnceLock::new();
     static MSG_TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
+    static MSG_SHELL_HOOK: AtomicU32 = AtomicU32::new(0);
 
     if GUARDIAN_APP.set(app).is_err() {
         return;
@@ -98,6 +103,23 @@ pub fn spawn_shell_guardian(app: AppHandle) {
             trigger_recovery("Explorer TaskbarCreated", true, false);
             return LRESULT(0);
         }
+        let sh_msg = MSG_SHELL_HOOK.load(Ordering::Relaxed);
+        if sh_msg != 0 && msg == sh_msg {
+            let target_hwnd = lparam.0;
+            if target_hwnd != 0 {
+                if let Some(app) = GUARDIAN_APP.get() {
+                    if wparam.0 == HSHELL_FLASH {
+                        let _ = app.emit("app:flash", target_hwnd);
+                    } else if matches!(
+                        wparam.0,
+                        HSHELL_WINDOWACTIVATED | HSHELL_RUDEAPPACTIVATED | HSHELL_WINDOWDESTROYED
+                    ) {
+                        let _ = app.emit("app:flash-clear", target_hwnd);
+                    }
+                }
+            }
+            return LRESULT(0);
+        }
         match msg {
             WM_DISPLAYCHANGE => {
                 trigger_recovery("WM_DISPLAYCHANGE", false, false);
@@ -118,6 +140,8 @@ pub fn spawn_shell_guardian(app: AppHandle) {
         .spawn(move || unsafe {
             let tb_msg = RegisterWindowMessageW(w!("TaskbarCreated"));
             MSG_TASKBAR_CREATED.store(tb_msg, Ordering::SeqCst);
+            let sh_msg = RegisterWindowMessageW(w!("SHELLHOOK"));
+            MSG_SHELL_HOOK.store(sh_msg, Ordering::SeqCst);
 
             let hinst: HINSTANCE = GetModuleHandleW(None).map(Into::into).unwrap_or_default();
             let class_name = w!("antiSkyShellGuardianWnd");
@@ -149,6 +173,7 @@ pub fn spawn_shell_guardian(app: AppHandle) {
             if hwnd.0.is_null() {
                 return;
             }
+            let _ = RegisterShellHookWindow(hwnd);
 
             let mut msg = MSG::default();
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {

@@ -53,11 +53,18 @@ export function renderClassicDepthLayers(
   fgCanvas: HTMLCanvasElement,
   W: number,
   H: number,
-  tol: number
+  tol: number,
+  drawFg = true
 ): void {
-  ensureWallpaperLoaded();
-  const bg: DrawableBg = wpImg || getFallbackScene();
-  const front = getForegroundLayer(bg, tol);
+  if (videoBgActive) {
+    const bx = bgCanvas.getContext("2d");
+    if (bx) bx.clearRect(0, 0, W, H);
+    const fx = fgCanvas.getContext("2d");
+    if (fx) fx.clearRect(0, 0, W, H);
+    return;
+  }
+  const bg: DrawableBg = getActiveWallpaperBg();
+  const front = drawFg ? getForegroundLayer(bg, tol) : null;
   const [x, y, w, hhImg] = fitCover(bg, W, H, 1.0);
 
   const bx = bgCanvas.getContext("2d");
@@ -176,6 +183,28 @@ let wpKey = "";
 let wpImg: HTMLImageElement | null = null;
 let wpFetching = false;
 let wpLastPoll = 0;
+
+let customBgImg: HTMLImageElement | null = null;
+let customBgKey = "";
+let videoBgActive = false;
+
+export function setCustomBackgroundImage(img: HTMLImageElement | null, key: string): void {
+  customBgImg = img;
+  customBgKey = key;
+  fgImgRef = null;
+}
+
+export function setVideoBackgroundActive(active: boolean): void {
+  videoBgActive = active;
+}
+
+function getActiveWallpaperBg(): DrawableBg {
+  if (customBgImg && customBgImg.complete && customBgImg.naturalWidth > 0) {
+    return customBgImg;
+  }
+  ensureWallpaperLoaded();
+  return wpImg || getFallbackScene();
+}
 
 let hdCoverKey = "";
 let hdCoverImg: HTMLImageElement | null = null;
@@ -459,7 +488,12 @@ async function loadCachedMaskCanvas(cacheKey: string): Promise<HTMLCanvasElement
 function getForegroundLayer(bg: DrawableBg, tol: number): HTMLCanvasElement | null {
   if (!peopleCache.has(bg)) {
     peopleCache.set(bg, "wait");
-    const cacheKey = bg === wpImg && wpKey ? `v2:${wpKey}` : "";
+    const cacheKey =
+      bg === customBgImg && customBgKey
+        ? `v2:${customBgKey}`
+        : bg === wpImg && wpKey
+          ? `v2:${wpKey}`
+          : "";
     mpQueue = mpQueue
       .then(async () => {
         if (cacheKey) {
@@ -717,24 +751,25 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
   g.imageSmoothingEnabled = true;
   g.imageSmoothingQuality = "high";
 
-  // Global Depth Effect background layer for the 5 transparent canvas themes (flip, vertical, dial, hud, polaroid)
+  // Global Depth Effect / Folder Image background layer for the 5 transparent canvas themes
   let overlayFront: HTMLCanvasElement | null = null;
   let overlayFit: [number, number, number, number] = [0, 0, W, Hfull];
-  if (depthEffect && theme !== "depth" && theme !== "frame") {
-    ensureWallpaperLoaded();
-    const bg: DrawableBg = wpImg || getFallbackScene();
-    overlayFront = getForegroundLayer(bg, depthTol);
-    overlayFit = fitCover(bg, W, Hfull, 1.0);
-    g.drawImage(bg, overlayFit[0], overlayFit[1], overlayFit[2], overlayFit[3]);
+  if (!videoBgActive && theme !== "depth" && theme !== "frame") {
+    const hasCustomImg = Boolean(customBgImg && customBgImg.complete && customBgImg.naturalWidth > 0);
+    if (depthEffect || hasCustomImg) {
+      const bg: DrawableBg = getActiveWallpaperBg();
+      overlayFront = depthEffect ? getForegroundLayer(bg, depthTol) : null;
+      overlayFit = fitCover(bg, W, Hfull, 1.0);
+      g.drawImage(bg, overlayFit[0], overlayFit[1], overlayFit[2], overlayFit[3]);
+    }
   }
 
   switch (theme) {
     case "depth": {
-      ensureWallpaperLoaded();
-      const bg: DrawableBg = wpImg || getFallbackScene();
-      const front = depthEffect ? getForegroundLayer(bg, depthTol) : null;
+      const bg: DrawableBg = getActiveWallpaperBg();
+      const front = !videoBgActive && depthEffect ? getForegroundLayer(bg, depthTol) : null;
       const [x, y, w, hhImg] = fitCover(bg, W, Hfull, 1.0);
-      g.drawImage(bg, x, y, w, hhImg);
+      if (!videoBgActive) g.drawImage(bg, x, y, w, hhImg);
 
       const barCol = accentHex ? hexToRgba(accentHex, 0.28) : "rgba(255,255,255,0.18)";
       const size = Math.min(effH * 0.42, W * 0.33) * sc;
@@ -765,12 +800,15 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
     }
 
     case "frame": {
-      ensureWallpaperLoaded();
-      const bg: DrawableBg = wpImg || getFallbackScene();
-      const front = depthEffect ? getForegroundLayer(bg, depthTol) : null;
+      const bg: DrawableBg = getActiveWallpaperBg();
+      const front = !videoBgActive && depthEffect ? getForegroundLayer(bg, depthTol) : null;
       const [x, y, w, hhImg] = fitCover(bg, W, Hfull, 1.0);
-      g.drawImage(bg, x, y, w, hhImg);
-      roundBox(g, 0, 0, W, Hfull, 0, "rgba(0,0,0,0.68)");
+      if (!videoBgActive) {
+        g.drawImage(bg, x, y, w, hhImg);
+        roundBox(g, 0, 0, W, Hfull, 0, "rgba(0,0,0,0.68)");
+      } else {
+        roundBox(g, 0, 0, W, Hfull, 0, "rgba(0,0,0,0.42)");
+      }
 
       const frameCol = accentHex || "#ffffff";
       const L = W * 0.12;

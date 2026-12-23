@@ -252,10 +252,11 @@ function applyAll(fromRemote = false): void {
   }
 
   const dwEnabled = Boolean(S.desktopWidget) && !S.off;
-  const dwSig = `${Number(dwEnabled)}:${S.desktopWidgetPos || "center"}`;
+  const dwAllMon = Boolean(S.desktopWidgetAllMonitors);
+  const dwSig = `${Number(dwEnabled)}:${S.desktopWidgetPos || "center"}:${Number(dwAllMon)}`;
   if (dwSig !== lastDesktopWidgetSig) {
     lastDesktopWidgetSig = dwSig;
-    void syncDesktopWidget(dwEnabled, S.desktopWidgetPos || "center", false);
+    void syncDesktopWidget(dwEnabled, S.desktopWidgetPos || "center", false, dwAllMon);
   }
 
   if (!replaceChanged) {
@@ -495,7 +496,12 @@ void safeListen<boolean>("dock:fullscreen-state", (fs) => {
   const S = store.settings;
   if (!fs && S.desktopWidget && !S.off) {
     window.setTimeout(() => {
-      void syncDesktopWidget(true, S.desktopWidgetPos || "center", false);
+      void syncDesktopWidget(
+        true,
+        S.desktopWidgetPos || "center",
+        false,
+        Boolean(S.desktopWidgetAllMonitors)
+      );
     }, 220);
   }
 });

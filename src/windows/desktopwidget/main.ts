@@ -1,11 +1,21 @@
 import { type DesktopWidgetTheme, type DockSettings, type MediaState, type TabItem } from "../../core/state";
-import { getDesktopRegionColor, listenAudioSpectrum, safeEmit, safeListen, syncDesktopWidget } from "../../core/tauri-bridge";
+import {
+  getDesktopRegionColor,
+  listWallpaperFolderMedia,
+  listenAudioSpectrum,
+  safeEmit,
+  safeListen,
+  syncDesktopWidget,
+  type WallpaperMediaItem,
+} from "../../core/tauri-bridge";
 import {
   ensureWallpaperLoaded,
   isCanvasTheme,
   pushLiveSpectrum,
   renderCanvasTheme,
   renderClassicDepthLayers,
+  setCustomBackgroundImage,
+  setVideoBackgroundActive,
 } from "./canvas-themes";
 
 interface SysStatsPayload {
@@ -31,6 +41,7 @@ const THEME_MODE: Record<ClassicWallTheme, WaveMode> = {
 const DAYS_VI = ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"];
 
 const root = document.documentElement;
+const bgVideoEl = document.getElementById("bg-video") as HTMLVideoElement;
 const bgDepthCv = document.getElementById("bg-depth") as HTMLCanvasElement;
 const fgDepthCv = document.getElementById("fg-depth") as HTMLCanvasElement;
 const cv = document.getElementById("viz") as HTMLCanvasElement;
@@ -72,8 +83,211 @@ let showMusic = true;
 let showSys = false;
 let gameFullscreen = false;
 let hasMaximizedWindow = false;
+let workstationLocked = false;
+let smartPauseEnabled = true;
+let fpsCap: 30 | 60 = 30;
+let rafId = 0;
 let syncedVisibleOnce = false;
 let lowEndMode = false;
+
+// Per-monitor index (?mon=<idx>) for independent multi-monitor folder wallpapers
+const urlMonParam = new URLSearchParams(window.location.search).get("mon");
+const myMonitorIdx = urlMonParam !== null && !Number.isNaN(Number(urlMonParam)) ? Number(urlMonParam) : -1;
+let resolvedMonIdx = myMonitorIdx >= 0 ? myMonitorIdx : 0;
+
+// Folder Slideshow (Images + Videos) state
+let mediaMode: "wallpaper" | "folder" = "wallpaper";
+let activeFolderPath = "";
+let playlist: WallpaperMediaItem[] = [];
+let playlistIdx = -1;
+let videoLoopsTarget = 1; // 0 = infinite loop; >= 1 = switch to next slide after N loops
+let videoLoopCount = 0;
+let slideIntervalSec = 30;
+let shuffleMode = false;
+let videoMuted = true;
+let slideRemainingMs = 0;
+let slideStartedAt = 0;
+let slideTimer = 0;
+let currentSlideKind: "none" | "image" | "video" = "none";
+
+function isOccludedPaused(): boolean {
+  if (document.hidden || gameFullscreen || workstationLocked) return true;
+  if (smartPauseEnabled && hasMaximizedWindow) return true;
+  return false;
+}
+
+function updatePauseState(): void {
+  const paused = isOccludedPaused();
+  if (paused) {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    if (currentSlideKind === "video" && bgVideoEl && !bgVideoEl.paused) {
+      bgVideoEl.pause();
+    }
+    if (slideTimer) {
+      window.clearTimeout(slideTimer);
+      slideTimer = 0;
+      const elapsed = Math.max(0, Date.now() - slideStartedAt);
+      slideRemainingMs = Math.max(1000, slideRemainingMs - elapsed);
+    }
+  } else {
+    if (!rafId) {
+      lastFrameAt = 0;
+      rafId = requestAnimationFrame(loop);
+    }
+    if (currentSlideKind === "video" && bgVideoEl && bgVideoEl.paused && bgVideoEl.src) {
+      void bgVideoEl.play().catch(() => {});
+    }
+    if (currentSlideKind === "image" && playlist.length > 1 && !slideTimer) {
+      scheduleNextSlide(slideRemainingMs > 0 ? slideRemainingMs : slideIntervalSec * 1000);
+    }
+  }
+}
+
+function stopFolderPlayback(): void {
+  window.clearTimeout(slideTimer);
+  slideTimer = 0;
+  slideRemainingMs = 0;
+  currentSlideKind = "none";
+  setVideoBackgroundActive(false);
+  setCustomBackgroundImage(null, "");
+  root.dataset.mediaImg = "0";
+  if (bgVideoEl) {
+    bgVideoEl.pause();
+    bgVideoEl.classList.remove("on");
+    bgVideoEl.removeAttribute("src");
+    bgVideoEl.load();
+  }
+}
+
+function scheduleNextSlide(delayMs: number): void {
+  window.clearTimeout(slideTimer);
+  if (playlist.length <= 1) return;
+  slideRemainingMs = delayMs;
+  slideStartedAt = Date.now();
+  if (isOccludedPaused()) return;
+  slideTimer = window.setTimeout(() => {
+    slideTimer = 0;
+    slideRemainingMs = 0;
+    advanceSlide();
+  }, delayMs);
+}
+
+function pickNextSlideIndex(): number {
+  if (!playlist.length) return -1;
+  if (playlist.length === 1) return 0;
+  if (shuffleMode) {
+    let next = Math.floor(Math.random() * playlist.length);
+    if (next === playlistIdx) next = (playlistIdx + 1) % playlist.length;
+    return next;
+  }
+  return (playlistIdx + 1) % playlist.length;
+}
+
+function showSlideAt(idx: number): void {
+  if (idx < 0 || idx >= playlist.length) {
+    stopFolderPlayback();
+    return;
+  }
+  playlistIdx = idx;
+  const item = playlist[idx];
+  window.clearTimeout(slideTimer);
+  slideTimer = 0;
+  slideRemainingMs = 0;
+
+  if (item.kind === "video") {
+    currentSlideKind = "video";
+    videoLoopCount = 0;
+    setCustomBackgroundImage(null, "");
+    setVideoBackgroundActive(true);
+    root.dataset.mediaImg = "0";
+    if (bgDepthCv) bgDepthCv.getContext("2d")?.clearRect(0, 0, W, H);
+    if (fgDepthCv) fgDepthCv.getContext("2d")?.clearRect(0, 0, W, H);
+    if (bgVideoEl) {
+      bgVideoEl.muted = videoMuted;
+      bgVideoEl.loop = videoLoopsTarget === 0 || playlist.length === 1;
+      bgVideoEl.src = item.url;
+      bgVideoEl.classList.add("on");
+      if (!isOccludedPaused()) {
+        void bgVideoEl.play().catch(() => {});
+      }
+    }
+    return;
+  }
+
+  // Image slide — reuses Depth Effect 2.0 disk mask cache automatically via `item.cacheKey`!
+  currentSlideKind = "image";
+  setVideoBackgroundActive(false);
+  if (bgVideoEl) {
+    bgVideoEl.pause();
+    bgVideoEl.classList.remove("on");
+    bgVideoEl.removeAttribute("src");
+  }
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = () => {
+    if (mediaMode !== "folder" || playlist[playlistIdx]?.path !== item.path) return;
+    setCustomBackgroundImage(img, item.cacheKey);
+    root.dataset.mediaImg = isCanvasTheme(theme) ? "0" : "1";
+    if (!isCanvasTheme(theme) && bgDepthCv && fgDepthCv) {
+      renderClassicDepthLayers(bgDepthCv, fgDepthCv, W, H, depthTol, widgetDepthEffect);
+    }
+    if (playlist.length > 1) {
+      scheduleNextSlide(slideIntervalSec * 1000);
+    }
+  };
+  img.onerror = () => {
+    if (playlist.length > 1) scheduleNextSlide(1500);
+  };
+  img.src = item.url;
+}
+
+function advanceSlide(): void {
+  if (mediaMode !== "folder" || !playlist.length) return;
+  showSlideAt(pickNextSlideIndex());
+}
+
+if (bgVideoEl) {
+  bgVideoEl.addEventListener("ended", () => {
+    if (mediaMode !== "folder" || currentSlideKind !== "video") return;
+    videoLoopCount += 1;
+    if (videoLoopsTarget > 0 && playlist.length > 1 && videoLoopCount >= videoLoopsTarget) {
+      advanceSlide();
+    } else {
+      bgVideoEl.currentTime = 0;
+      if (!isOccludedPaused()) void bgVideoEl.play().catch(() => {});
+    }
+  });
+  bgVideoEl.addEventListener("error", () => {
+    if (mediaMode === "folder" && playlist.length > 1) {
+      scheduleNextSlide(1000);
+    }
+  });
+}
+
+async function syncFolderPlaylist(folder: string, forceReload = false): Promise<void> {
+  const clean = folder.trim();
+  if (mediaMode !== "folder" || !clean) {
+    activeFolderPath = "";
+    playlist = [];
+    playlistIdx = -1;
+    stopFolderPlayback();
+    return;
+  }
+  if (!forceReload && clean === activeFolderPath && playlist.length > 0) return;
+  activeFolderPath = clean;
+  const items = await listWallpaperFolderMedia(clean);
+  if (mediaMode !== "folder" || activeFolderPath !== clean) return;
+  playlist = items;
+  playlistIdx = -1;
+  if (!playlist.length) {
+    stopFolderPlayback();
+    return;
+  }
+  showSlideAt(shuffleMode ? Math.floor(Math.random() * playlist.length) : 0);
+}
 let lastFrameAt = 0;
 let clockColorMode: "auto" | "light" | "dark" = "auto";
 let solidBgMode = false;
@@ -392,86 +606,102 @@ const DRAW_MODES: Record<WaveMode, () => void> = {
 };
 
 function loop(ts: number): void {
-  // Pause canvas rendering whenever hidden, in fullscreen game, OR behind a maximized app -> 0% GPU/CPU!
-  if (!document.hidden && !gameFullscreen && !hasMaximizedWindow) {
-    const isCanvas = isCanvasTheme(theme);
-    const minFrameMs = lowEndMode ? 48 : isCanvas ? 28 : !playing && energy <= 0.12 ? 80 : 0;
-    if (minFrameMs > 0 && ts - lastFrameAt < minFrameMs) {
-      requestAnimationFrame(loop);
-      return;
-    }
-    const dt = Math.min(0.05, Math.max(0.008, lastFrameAt > 0 ? (ts - lastFrameAt) / 1000 : 0.016));
-    lastFrameAt = ts;
-    t = ts / 1000;
-
-    if (isCanvasTheme(theme)) {
-      g.clearRect(0, 0, W, H);
-      renderCanvasTheme(theme, {
-        g,
-        W,
-        H,
-        t,
-        dt,
-        now: ts,
-        playing,
-        showMusic,
-        solidBg: solidBgMode,
-        title: currentTrackTitle,
-        coverDataUrl: currentCoverDataUrl,
-        hdCoverUrl: currentHdCoverUrl,
-        scale: widgetScale,
-        textScale: widgetTextScale,
-        bassScale: widgetBassScale,
-        barWidthScale: widgetBarWidthScale,
-        posOffX: widgetPosOffX,
-        posOffY: widgetPosOffY,
-        depthEffect: theme === "depth" || theme === "frame" ? widgetDepthEffect !== false : widgetDepthEffect,
-        accentHex: resolveEffectiveAccent(),
-        inkColor: resolvedInkColor,
-        muteColor: resolvedMuteColor,
-        safeTop: safeTopPx,
-        safeBottom: safeBottomPx,
-        depthTol,
-        depthX,
-        depthY,
-      });
-      requestAnimationFrame(loop);
-      return;
-    }
-
-    if (widgetDepthEffect && bgDepthCv && fgDepthCv && Math.floor(t * 2) !== Math.floor((t - dt) * 2)) {
-      renderClassicDepthLayers(bgDepthCv, fgDepthCv, W, H, depthTol);
-    }
-
-    const hasFreshAudio = Date.now() - lastSpectrumAt < 1000;
-    const rawTarget = hasFreshAudio ? rawAudioLevel : 0;
-    smoothAudioLevel += (rawTarget - smoothAudioLevel) * 0.08;
-    const targetEnergy = (playing ? Math.min(1.35, 0.85 + smoothAudioLevel * 0.55) : 0.08) * widgetBassScale;
-    energy += (targetEnergy - energy) * 0.05;
-
-    // Smooth 60fps RGB color morphing toward YouTube thumbnail dominant colors (or theme default)
-    for (let i = 0; i < 3; i++) {
-      curColA[i] += (targetColA[i] - curColA[i]) * 0.045;
-      curColB[i] += (targetColB[i] - curColB[i]) * 0.045;
-    }
-    colA = `rgb(${Math.round(curColA[0])},${Math.round(curColA[1])},${Math.round(curColA[2])})`;
-    colB = `rgb(${Math.round(curColB[0])},${Math.round(curColB[1])},${Math.round(curColB[2])})`;
-    // Keep the music progress bar line synced to the live waveform gradient (~10fps CSS update)
-    if (ts - lastCssColorAt > 100) {
-      lastCssColorAt = ts;
-      root.style.setProperty("--wave-a", colA);
-      root.style.setProperty("--wave-b", colB);
-    }
-
-    g.clearRect(0, 0, W, H);
-    g.lineWidth = 1.45 * widgetBarWidthScale;
-    g.lineCap = "round";
-    g.lineJoin = "round";
-    g.shadowBlur = lowEndMode || (theme === "corner" && root.dataset.bg === "solid") ? 0 : 10;
-    g.shadowColor = colA;
-    DRAW_MODES[mode]();
+  // True 0% GPU/CPU Smart Pause: completely stop scheduling rAF when hidden, fullscreen, locked, or occluded!
+  if (isOccludedPaused()) {
+    rafId = 0;
+    return;
   }
-  requestAnimationFrame(loop);
+  const isCanvas = isCanvasTheme(theme);
+  const targetMinMs = lowEndMode
+    ? 48
+    : fpsCap === 30
+      ? 33
+      : isCanvas
+        ? playing
+          ? 16
+          : 33
+        : !playing && energy <= 0.12
+          ? 80
+          : 16;
+  if (targetMinMs > 0 && ts - lastFrameAt < targetMinMs) {
+    rafId = requestAnimationFrame(loop);
+    return;
+  }
+  const dt = Math.min(0.05, Math.max(0.008, lastFrameAt > 0 ? (ts - lastFrameAt) / 1000 : 0.016));
+  lastFrameAt = ts;
+  t = ts / 1000;
+
+  if (isCanvasTheme(theme)) {
+    g.clearRect(0, 0, W, H);
+    renderCanvasTheme(theme, {
+      g,
+      W,
+      H,
+      t,
+      dt,
+      now: ts,
+      playing,
+      showMusic,
+      solidBg: solidBgMode,
+      title: currentTrackTitle,
+      coverDataUrl: currentCoverDataUrl,
+      hdCoverUrl: currentHdCoverUrl,
+      scale: widgetScale,
+      textScale: widgetTextScale,
+      bassScale: widgetBassScale,
+      barWidthScale: widgetBarWidthScale,
+      posOffX: widgetPosOffX,
+      posOffY: widgetPosOffY,
+      depthEffect: theme === "depth" || theme === "frame" ? widgetDepthEffect !== false : widgetDepthEffect,
+      accentHex: resolveEffectiveAccent(),
+      inkColor: resolvedInkColor,
+      muteColor: resolvedMuteColor,
+      safeTop: safeTopPx,
+      safeBottom: safeBottomPx,
+      depthTol,
+      depthX,
+      depthY,
+    });
+    rafId = requestAnimationFrame(loop);
+    return;
+  }
+
+  if (
+    (widgetDepthEffect || (mediaMode === "folder" && currentSlideKind === "image")) &&
+    bgDepthCv &&
+    fgDepthCv &&
+    Math.floor(t * 2) !== Math.floor((t - dt) * 2)
+  ) {
+    renderClassicDepthLayers(bgDepthCv, fgDepthCv, W, H, depthTol, widgetDepthEffect);
+  }
+
+  const hasFreshAudio = Date.now() - lastSpectrumAt < 1000;
+  const rawTarget = hasFreshAudio ? rawAudioLevel : 0;
+  smoothAudioLevel += (rawTarget - smoothAudioLevel) * 0.08;
+  const targetEnergy = (playing ? Math.min(1.35, 0.85 + smoothAudioLevel * 0.55) : 0.08) * widgetBassScale;
+  energy += (targetEnergy - energy) * 0.05;
+
+  // Smooth RGB color morphing toward YouTube thumbnail dominant colors (or theme default)
+  for (let i = 0; i < 3; i++) {
+    curColA[i] += (targetColA[i] - curColA[i]) * 0.045;
+    curColB[i] += (targetColB[i] - curColB[i]) * 0.045;
+  }
+  colA = `rgb(${Math.round(curColA[0])},${Math.round(curColA[1])},${Math.round(curColA[2])})`;
+  colB = `rgb(${Math.round(curColB[0])},${Math.round(curColB[1])},${Math.round(curColB[2])})`;
+  if (ts - lastCssColorAt > 100) {
+    lastCssColorAt = ts;
+    root.style.setProperty("--wave-a", colA);
+    root.style.setProperty("--wave-b", colB);
+  }
+
+  g.clearRect(0, 0, W, H);
+  g.lineWidth = 1.45 * widgetBarWidthScale;
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  g.shadowBlur = lowEndMode || (theme === "corner" && root.dataset.bg === "solid") ? 0 : 10;
+  g.shadowColor = colA;
+  DRAW_MODES[mode]();
+  rafId = requestAnimationFrame(loop);
 }
 
 void safeListen<DockSettings>("settings:sync", (s) => {
@@ -495,6 +725,24 @@ void safeListen<DockSettings>("settings:sync", (s) => {
   showMusic = s.desktopWidgetShowMusic !== false;
   showSys = Boolean(s.desktopWidgetShowSys);
   lowEndMode = Boolean(s.lowEndMode);
+  smartPauseEnabled = s.desktopWidgetSmartPause !== false;
+  fpsCap = s.desktopWidgetFpsCap === 60 ? 60 : 30;
+  resolvedMonIdx = myMonitorIdx >= 0 ? myMonitorIdx : s.monitorIndex || 0;
+  mediaMode = s.desktopWidgetMediaMode === "folder" ? "folder" : "wallpaper";
+  videoLoopsTarget = Math.max(0, Math.min(10, Math.round(s.desktopWidgetVideoLoops ?? 1)));
+  slideIntervalSec = Math.max(5, Math.min(300, Math.round(s.desktopWidgetSlideSec ?? 30)));
+  shuffleMode = Boolean(s.desktopWidgetShuffle);
+  videoMuted = s.desktopWidgetVideoMuted !== false;
+  if (bgVideoEl) {
+    bgVideoEl.muted = videoMuted;
+    bgVideoEl.loop = videoLoopsTarget === 0 || playlist.length === 1;
+  }
+  const monFolder =
+    (s.desktopWidgetMediaFolders && s.desktopWidgetMediaFolders[resolvedMonIdx]) ||
+    s.desktopWidgetMediaFolder ||
+    "";
+  void syncFolderPlaylist(monFolder);
+  updatePauseState();
   clockColorMode = s.desktopWidgetClockColor || "auto";
   widgetClockCustomColor = (s.desktopWidgetClockCustomColor || "").trim();
   widgetScale = Math.max(0.5, Math.min(1.5, (s.desktopWidgetScale ?? 100) / 100));
@@ -528,7 +776,12 @@ void safeListen<DockSettings>("settings:sync", (s) => {
   applyTheme(valid, Boolean(s.desktopWidgetThemeBg), s.desktopWidgetOpacity ?? 100);
   if (s.desktopWidget && !s.off && !syncedVisibleOnce) {
     syncedVisibleOnce = true;
-    void syncDesktopWidget(true, s.desktopWidgetPos || "center", false);
+    void syncDesktopWidget(
+      true,
+      s.desktopWidgetPos || "center",
+      false,
+      Boolean(s.desktopWidgetAllMonitors)
+    );
   } else if (!s.desktopWidget || s.off) {
     syncedVisibleOnce = false;
   }
@@ -641,6 +894,13 @@ void listenAudioSpectrum((bars) => {
 
 void safeListen("desktopwidget:refresh-wallpaper", () => {
   ensureWallpaperLoaded(true);
+  if (mediaMode === "folder" && activeFolderPath) {
+    void syncFolderPlaylist(activeFolderPath, true);
+  }
+});
+
+void safeListen("desktopwidget:next-slide", () => {
+  advanceSlide();
 });
 
 void safeListen<SysStatsPayload>("sysinfo:sync", (st) => {
@@ -651,10 +911,21 @@ void safeListen<SysStatsPayload>("sysinfo:sync", (st) => {
 
 void safeListen<boolean>("dock:fullscreen-state", (fs) => {
   gameFullscreen = Boolean(fs);
+  updatePauseState();
 });
 
 void safeListen<boolean>("dock:maximized-state", (mx) => {
   hasMaximizedWindow = Boolean(mx);
+  updatePauseState();
+});
+
+void safeListen<boolean>("dock:lock-state", (lk) => {
+  workstationLocked = Boolean(lk);
+  updatePauseState();
+});
+
+document.addEventListener("visibilitychange", () => {
+  updatePauseState();
 });
 
 function relativeLum(r: number, g: number, b: number): number {
@@ -782,7 +1053,7 @@ async function refreshWallpaperContrast(): Promise<void> {
 }
 
 applyTheme("aurora", false, 100);
-requestAnimationFrame(loop);
+rafId = requestAnimationFrame(loop);
 void safeEmit("settings:request");
 window.setTimeout(() => void refreshWallpaperContrast(), 800);
 window.setInterval(() => void refreshWallpaperContrast(), 6500);

@@ -1061,10 +1061,9 @@ pub fn position_dynamic_island(
 ) -> Result<(), String> {
     use std::sync::atomic::AtomicBool;
     static ISLAND_CREATING: AtomicBool = AtomicBool::new(false);
-    static ISLAND_WANT_VISIBLE: AtomicBool = AtomicBool::new(false);
 
     crate::core::state::DYNAMIC_ISLAND_ON.store(enabled, Ordering::SeqCst);
-    ISLAND_WANT_VISIBLE.store(enabled && visible, Ordering::SeqCst);
+    crate::core::state::ISLAND_WANT_VISIBLE.store(enabled && visible, Ordering::SeqCst);
 
     if !enabled {
         destroy_window_deferred(app, "island");
@@ -1156,7 +1155,7 @@ pub fn position_dynamic_island(
                 win::vibrancy::set_window_hit_regions(&island, &[island_hit]);
                 if !crate::core::state::DYNAMIC_ISLAND_ON.load(Ordering::SeqCst) {
                     let _ = island.destroy();
-                } else if ISLAND_WANT_VISIBLE.load(Ordering::SeqCst) {
+                } else if crate::core::state::ISLAND_WANT_VISIBLE.load(Ordering::SeqCst) {
                     win::vibrancy::show_overlay_no_alttab(&island, true);
                     bring_popup_above_dock(&app_ui, &island, false);
                 } else {

@@ -1,12 +1,164 @@
 use crate::core::state::ACTIVE_MONITOR_IDX;
 use crate::core::window_manager::{
-    destroy_window_deferred, enforce_z_order, get_monitor_metrics_by_index,
-    wake_webview_visibility,
+    destroy_window_deferred, enforce_z_order, get_monitor_metrics_by_index, list_monitors,
+    trim_hidden_window_memory, wake_webview_visibility,
 };
 use crate::win;
 use serde::Serialize;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WallpaperMediaItem {
+    pub path: String,
+    pub name: String,
+    pub kind: String, // "image" | "video"
+    pub url: String,
+    pub cache_key: String,
+}
+
+static ALLOWED_WALLPAPER_DIRS: OnceLock<Mutex<Vec<PathBuf>>> = OnceLock::new();
+
+fn allowed_wallpaper_dirs() -> &'static Mutex<Vec<PathBuf>> {
+    ALLOWED_WALLPAPER_DIRS.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+fn register_allowed_wallpaper_dir(dir: &Path) {
+    if let Ok(canon) = std::fs::canonicalize(dir) {
+        if let Ok(mut list) = allowed_wallpaper_dirs().lock() {
+            if !list.iter().any(|p| p == &canon) {
+                if list.len() >= 16 {
+                    list.remove(0);
+                }
+                list.push(canon);
+            }
+        }
+    }
+}
+
+/// Resolves a full file path requested via `antiskymedia://localhost/wp/<encoded>`
+/// ONLY if it lives inside a wallpaper folder explicitly registered by the user.
+pub fn resolve_allowed_wallpaper_file(raw_full_path: &str) -> Option<PathBuf> {
+    let candidate = std::fs::canonicalize(Path::new(raw_full_path)).ok()?;
+    if !candidate.is_file() {
+        return None;
+    }
+    let list = allowed_wallpaper_dirs().lock().ok()?;
+    if list.iter().any(|dir| candidate.starts_with(dir)) {
+        Some(candidate)
+    } else {
+        None
+    }
+}
+
+fn percent_encode_path(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() * 2);
+    for b in input.as_bytes() {
+        let c = *b as char;
+        if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '~') {
+            out.push(c);
+        } else {
+            out.push_str(&format!("%{:02X}", b));
+        }
+    }
+    out
+}
+
+#[tauri::command]
+pub fn pick_wallpaper_folder() -> Option<String> {
+    #[cfg(target_os = "windows")]
+    {
+        use windows::Win32::System::Com::{
+            CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_INPROC_SERVER,
+            COINIT_APARTMENTTHREADED,
+        };
+        use windows::Win32::UI::Shell::{
+            FileOpenDialog, IFileOpenDialog, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS,
+            SIGDN_FILESYSPATH,
+        };
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let dialog: IFileOpenDialog =
+                CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+            let opts = dialog.GetOptions().unwrap_or_default();
+            let _ = dialog.SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
+            if dialog.Show(None).is_err() {
+                return None;
+            }
+            let item = dialog.GetResult().ok()?;
+            let pw = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+            let s = pw.to_string().ok();
+            CoTaskMemFree(Some(pw.0 as *const _));
+            if let Some(ref p) = s {
+                register_allowed_wallpaper_dir(Path::new(p));
+            }
+            s
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        None
+    }
+}
+
+#[tauri::command]
+pub fn list_wallpaper_folder_media(folder_path: String) -> Vec<WallpaperMediaItem> {
+    let trimmed = folder_path.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    let dir = Path::new(trimmed);
+    if !dir.is_dir() {
+        return Vec::new();
+    }
+    register_allowed_wallpaper_dir(dir);
+
+    let mut items: Vec<WallpaperMediaItem> = Vec::new();
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return items;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(ext) = path.extension().and_then(|s| s.to_str()).map(|s| s.to_ascii_lowercase()) else {
+            continue;
+        };
+        let kind = match ext.as_str() {
+            "jpg" | "jpeg" | "png" | "webp" | "bmp" | "gif" => "image",
+            "mp4" | "webm" | "mov" | "m4v" => "video",
+            _ => continue,
+        };
+        let name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("media")
+            .to_string();
+        let full_str = path.to_string_lossy().to_string();
+        let meta = std::fs::metadata(&path).ok();
+        let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+        let mtime = meta
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let url = format!("http://antiskymedia.localhost/wp/{}", percent_encode_path(&full_str));
+        let cache_key = format!("file:{}|{}|{}", name.to_ascii_lowercase(), size, mtime);
+        items.push(WallpaperMediaItem {
+            path: full_str,
+            name,
+            kind: kind.to_string(),
+            url,
+            cache_key,
+        });
+    }
+    items.sort_by(|a, b| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()));
+    items
+}
 
 #[derive(Clone, Serialize)]
 pub struct DesktopRegionColor {
@@ -59,8 +211,11 @@ pub fn get_desktop_luminance(
     win::screenshot::sample_region_luminance(sx, sy, sw, sh)
 }
 
-fn configure_and_show_desktop_widget(app: &AppHandle, win: &tauri::WebviewWindow) {
-    let mon_idx = ACTIVE_MONITOR_IDX.load(Ordering::SeqCst);
+fn configure_and_show_desktop_widget_on_monitor(
+    app: &AppHandle,
+    win: &tauri::WebviewWindow,
+    mon_idx: usize,
+) {
     let m = get_monitor_metrics_by_index(app, mon_idx);
     // Full-monitor transparent wallpaper canvas (behind all windows, 100% click-through)
     let _ = win.set_size(PhysicalSize::new(m.w as u32, m.h as u32));
@@ -119,62 +274,149 @@ fn configure_and_show_desktop_widget(app: &AppHandle, win: &tauri::WebviewWindow
     }
 }
 
+fn all_desktop_widget_labels() -> Vec<String> {
+    let mut out = vec!["desktopwidget".to_string()];
+    for i in 1..=5 {
+        out.push(format!("desktopwidget-{i}"));
+    }
+    out
+}
+
+pub fn hide_all_desktop_widgets(app: &AppHandle) {
+    for lbl in all_desktop_widget_labels() {
+        if let Some(w) = app.get_webview_window(&lbl) {
+            win::vibrancy::hide_overlay_now(&w);
+            trim_hidden_window_memory(app, &w);
+        }
+    }
+}
+
+fn spawn_single_desktop_widget(app: &AppHandle, label: String, mon_idx: usize) {
+    if let Some(win) = app.get_webview_window(&label) {
+        configure_and_show_desktop_widget_on_monitor(app, &win, mon_idx);
+        return;
+    }
+    let app_c = app.clone();
+    std::thread::spawn(move || {
+        let m = get_monitor_metrics_by_index(&app_c, mon_idx);
+        let url_str = format!("desktopwidget.html?mon={mon_idx}");
+        let built = WebviewWindowBuilder::new(&app_c, &label, WebviewUrl::App(url_str.into()))
+            .title("antiSky Desktop Widget")
+            .inner_size((m.w as f64 / m.scale).max(320.0), (m.h as f64 / m.scale).max(200.0))
+            .decorations(false)
+            .transparent(true)
+            .shadow(false)
+            .always_on_top(false)
+            .skip_taskbar(true)
+            .resizable(false)
+            .focused(false)
+            .visible(false)
+            .build();
+
+        if let Ok(win) = built {
+            let app_ui = app_c.clone();
+            let _ = app_c.run_on_main_thread(move || {
+                if crate::core::state::DESKTOP_WIDGET_ON.load(Ordering::SeqCst) {
+                    configure_and_show_desktop_widget_on_monitor(&app_ui, &win, mon_idx);
+                } else {
+                    let _ = win.destroy();
+                }
+            });
+        }
+    });
+}
+
 #[tauri::command]
 pub fn sync_desktop_widget(
     app: AppHandle,
     enabled: bool,
     _pos: String,
     _interactive: Option<bool>,
+    all_monitors: Option<bool>,
 ) -> Result<(), String> {
     static DESKTOP_WIDGET_CREATING: AtomicBool = AtomicBool::new(false);
 
     crate::core::state::DESKTOP_WIDGET_ON.store(enabled, Ordering::SeqCst);
     if !enabled {
-        destroy_window_deferred(&app, "desktopwidget");
-        return Ok(());
-    }
-
-    if let Some(win) = app.get_webview_window("desktopwidget") {
-        configure_and_show_desktop_widget(&app, &win);
-        return Ok(());
-    }
-
-    if DESKTOP_WIDGET_CREATING.swap(true, Ordering::SeqCst) {
-        return Ok(());
-    }
-    let app_c = app.clone();
-    std::thread::spawn(move || {
-        let mon_idx = ACTIVE_MONITOR_IDX.load(Ordering::SeqCst);
-        let m = get_monitor_metrics_by_index(&app_c, mon_idx);
-        let built = WebviewWindowBuilder::new(
-            &app_c,
-            "desktopwidget",
-            WebviewUrl::App("desktopwidget.html".into()),
-        )
-        .title("antiSky Desktop Widget")
-        .inner_size((m.w as f64 / m.scale).max(320.0), (m.h as f64 / m.scale).max(200.0))
-        .decorations(false)
-        .transparent(true)
-        .shadow(false)
-        .always_on_top(false)
-        .skip_taskbar(true)
-        .resizable(false)
-        .focused(false)
-        .visible(false)
-        .build();
-
-        if let Ok(win) = built {
-            let app_ui = app_c.clone();
-            let _ = app_c.run_on_main_thread(move || {
-                if crate::core::state::DESKTOP_WIDGET_ON.load(Ordering::SeqCst) {
-                    configure_and_show_desktop_widget(&app_ui, &win);
-                } else {
-                    let _ = win.destroy();
-                }
-            });
+        for lbl in all_desktop_widget_labels() {
+            if app.get_webview_window(&lbl).is_some() {
+                destroy_window_deferred(&app, &lbl);
+            }
         }
-        DESKTOP_WIDGET_CREATING.store(false, Ordering::SeqCst);
-    });
+        return Ok(());
+    }
+
+    let multi = all_monitors.unwrap_or(false);
+    let mons = list_monitors(&app);
+    let primary_idx = ACTIVE_MONITOR_IDX.load(Ordering::SeqCst);
+
+    if !multi || mons.len() <= 1 {
+        // Destroy any extra secondary monitor widgets when single-monitor mode is selected
+        for i in 1..=5 {
+            let lbl = format!("desktopwidget-{i}");
+            if app.get_webview_window(&lbl).is_some() {
+                destroy_window_deferred(&app, &lbl);
+            }
+        }
+        if let Some(win) = app.get_webview_window("desktopwidget") {
+            configure_and_show_desktop_widget_on_monitor(&app, &win, primary_idx);
+            return Ok(());
+        }
+        if DESKTOP_WIDGET_CREATING.swap(true, Ordering::SeqCst) {
+            return Ok(());
+        }
+        let app_c = app.clone();
+        std::thread::spawn(move || {
+            let m = get_monitor_metrics_by_index(&app_c, primary_idx);
+            let url_str = format!("desktopwidget.html?mon={primary_idx}");
+            let built = WebviewWindowBuilder::new(
+                &app_c,
+                "desktopwidget",
+                WebviewUrl::App(url_str.into()),
+            )
+            .title("antiSky Desktop Widget")
+            .inner_size((m.w as f64 / m.scale).max(320.0), (m.h as f64 / m.scale).max(200.0))
+            .decorations(false)
+            .transparent(true)
+            .shadow(false)
+            .always_on_top(false)
+            .skip_taskbar(true)
+            .resizable(false)
+            .focused(false)
+            .visible(false)
+            .build();
+
+            if let Ok(win) = built {
+                let app_ui = app_c.clone();
+                let _ = app_c.run_on_main_thread(move || {
+                    if crate::core::state::DESKTOP_WIDGET_ON.load(Ordering::SeqCst) {
+                        configure_and_show_desktop_widget_on_monitor(&app_ui, &win, primary_idx);
+                    } else {
+                        let _ = win.destroy();
+                    }
+                });
+            }
+            DESKTOP_WIDGET_CREATING.store(false, Ordering::SeqCst);
+        });
+        return Ok(());
+    }
+
+    // Multi-monitor mode: spawn/position one widget per monitor (up to 6 monitors)
+    let count = mons.len().min(6);
+    for idx in 0..count {
+        let lbl = if idx == 0 {
+            "desktopwidget".to_string()
+        } else {
+            format!("desktopwidget-{idx}")
+        };
+        spawn_single_desktop_widget(&app, lbl, idx);
+    }
+    for idx in count..6 {
+        let lbl = format!("desktopwidget-{idx}");
+        if app.get_webview_window(&lbl).is_some() {
+            destroy_window_deferred(&app, &lbl);
+        }
+    }
     Ok(())
 }
 
@@ -197,13 +439,17 @@ pub fn keep_desktop_widget_visible_on_desktop(app: &AppHandle) {
     {
         return;
     }
-    let Some(win) = app.get_webview_window("desktopwidget") else {
+    let mut dw_hwnds: Vec<HWND> = Vec::new();
+    for lbl in all_desktop_widget_labels() {
+        if let Some(win) = app.get_webview_window(&lbl) {
+            if let Ok(raw) = win.hwnd() {
+                dw_hwnds.push(HWND(raw.0));
+            }
+        }
+    }
+    if dw_hwnds.is_empty() {
         return;
-    };
-    let Ok(raw) = win.hwnd() else {
-        return;
-    };
-    let dw_hwnd = HWND(raw.0);
+    }
 
     unsafe {
         // Check whether the user is actually on the Desktop (Progman / WorkerW foreground).
@@ -225,23 +471,27 @@ pub fn keep_desktop_widget_visible_on_desktop(app: &AppHandle) {
         if !on_desktop {
             // While inside a browser or normal app: restore if hidden/minimized,
             // and ALWAYS enforce HWND_BOTTOM so it never sits above any app window.
-            if IsIconic(dw_hwnd).as_bool() || !IsWindowVisible(dw_hwnd).as_bool() {
-                let _ = ShowWindow(dw_hwnd, SW_SHOWNOACTIVATE);
+            for dw_hwnd in dw_hwnds {
+                if IsIconic(dw_hwnd).as_bool() || !IsWindowVisible(dw_hwnd).as_bool() {
+                    let _ = ShowWindow(dw_hwnd, SW_SHOWNOACTIVATE);
+                }
+                let _ = SetWindowPos(
+                    dw_hwnd,
+                    HWND_BOTTOM,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
             }
-            let _ = SetWindowPos(
-                dw_hwnd,
-                HWND_BOTTOM,
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-            );
             return;
         }
 
-        if IsIconic(dw_hwnd).as_bool() || !IsWindowVisible(dw_hwnd).as_bool() {
-            let _ = ShowWindow(dw_hwnd, SW_SHOWNOACTIVATE);
+        for dw_hwnd in &dw_hwnds {
+            if IsIconic(*dw_hwnd).as_bool() || !IsWindowVisible(*dw_hwnd).as_bool() {
+                let _ = ShowWindow(*dw_hwnd, SW_SHOWNOACTIVATE);
+            }
         }
 
         let mut desktop_host = HWND(std::ptr::null_mut());
@@ -274,32 +524,34 @@ pub fn keep_desktop_widget_visible_on_desktop(app: &AppHandle) {
             return;
         }
 
-        match GetWindow(desktop_host, GW_HWNDPREV) {
-            Ok(prev) if !prev.0.is_null() => {
-                if prev != dw_hwnd {
+        for dw_hwnd in dw_hwnds {
+            match GetWindow(desktop_host, GW_HWNDPREV) {
+                Ok(prev) if !prev.0.is_null() => {
+                    if prev != dw_hwnd {
+                        let _ = SetWindowPos(
+                            dw_hwnd,
+                            prev,
+                            0,
+                            0,
+                            0,
+                            0,
+                            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                        );
+                    }
+                }
+                _ => {
+                    // Only safe to place at HWND_TOP because we verified `on_desktop == true`
                     let _ = SetWindowPos(
                         dw_hwnd,
-                        prev,
+                        HWND_TOP,
                         0,
                         0,
                         0,
                         0,
                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
                     );
+                    enforce_z_order(app);
                 }
-            }
-            _ => {
-                // Only safe to place at HWND_TOP because we verified `on_desktop == true`
-                let _ = SetWindowPos(
-                    dw_hwnd,
-                    HWND_TOP,
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                );
-                enforce_z_order(app);
             }
         }
     }
