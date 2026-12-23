@@ -157,6 +157,7 @@ export interface DockSettings {
   desktopWidgetVideoMuted?: boolean;
   desktopWidgetSmartPause?: boolean;
   desktopWidgetFpsCap?: 30 | 60;
+  desktopWidgetAutoRotateTheme?: boolean;
   activeProfile?: "work" | "game";
   preGameDesktopWidget?: boolean;
   preGameDynamicIsland?: boolean;

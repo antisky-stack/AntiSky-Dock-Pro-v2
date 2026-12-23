@@ -15,6 +15,7 @@ import {
   renderCanvasTheme,
   renderClassicDepthLayers,
   setCustomBackgroundImage,
+  setOnWallpaperChanged,
   setVideoBackgroundActive,
 } from "./canvas-themes";
 
@@ -86,7 +87,55 @@ let hasMaximizedWindow = false;
 let workstationLocked = false;
 let smartPauseEnabled = true;
 let fpsCap: 30 | 60 = 30;
+let autoRotateTheme = false;
+let currentOpacityPct = 100;
+let hasShownFirstSlide = false;
 let rafId = 0;
+
+const ALL_THEMES: WallTheme[] = [
+  "aurora",
+  "ring",
+  "corner",
+  "stack",
+  "ribbon",
+  "edge",
+  "depth",
+  "frame",
+  "flip",
+  "vertical",
+  "dial",
+  "hud",
+  "polaroid",
+];
+
+function rotateToNextTheme(): void {
+  if (!autoRotateTheme) return;
+  const curIdx = ALL_THEMES.indexOf(theme);
+  let nextIdx: number;
+  if (shuffleMode) {
+    nextIdx = Math.floor(Math.random() * ALL_THEMES.length);
+    if (nextIdx === curIdx) nextIdx = (curIdx + 1) % ALL_THEMES.length;
+  } else {
+    nextIdx = (curIdx + 1) % ALL_THEMES.length;
+  }
+  const nextTheme = ALL_THEMES[nextIdx];
+  applyTheme(nextTheme, solidBgMode, currentOpacityPct);
+  const isCanvas = isCanvasTheme(nextTheme);
+  if (currentSlideKind === "video") {
+    root.dataset.mediaImg = "0";
+    root.dataset.depthClassic = "0";
+  } else if (currentSlideKind === "image") {
+    root.dataset.mediaImg = isCanvas ? "0" : "1";
+    root.dataset.depthClassic = !isCanvas && widgetDepthEffect ? "1" : "0";
+    if (!isCanvas && bgDepthCv && fgDepthCv) {
+      renderClassicDepthLayers(bgDepthCv, fgDepthCv, W, H, depthTol, widgetDepthEffect);
+    }
+  }
+}
+
+setOnWallpaperChanged(() => {
+  if (mediaMode === "wallpaper") rotateToNextTheme();
+});
 let syncedVisibleOnce = false;
 let lowEndMode = false;
 
@@ -196,6 +245,10 @@ function showSlideAt(idx: number): void {
   window.clearTimeout(slideTimer);
   slideTimer = 0;
   slideRemainingMs = 0;
+  if (hasShownFirstSlide) {
+    rotateToNextTheme();
+  }
+  hasShownFirstSlide = true;
 
   if (item.kind === "video") {
     currentSlideKind = "video";
@@ -284,6 +337,7 @@ async function syncFolderPlaylist(folder: string, forceReload = false): Promise<
   if (mediaMode !== "folder" || activeFolderPath !== clean) return;
   playlist = items;
   playlistIdx = -1;
+  hasShownFirstSlide = false;
   if (!playlist.length) {
     stopFolderPlayback();
     return;
@@ -729,6 +783,8 @@ void safeListen<DockSettings>("settings:sync", (s) => {
   lowEndMode = Boolean(s.lowEndMode);
   smartPauseEnabled = s.desktopWidgetSmartPause !== false;
   fpsCap = s.desktopWidgetFpsCap === 60 ? 60 : 30;
+  autoRotateTheme = Boolean(s.desktopWidgetAutoRotateTheme);
+  currentOpacityPct = s.desktopWidgetOpacity ?? 100;
   resolvedMonIdx = myMonitorIdx >= 0 ? myMonitorIdx : s.monitorIndex || 0;
   mediaMode = s.desktopWidgetMediaMode === "folder" ? "folder" : "wallpaper";
   videoLoopsTarget = Math.max(0, Math.min(10, Math.round(s.desktopWidgetVideoLoops ?? 1)));
@@ -1058,4 +1114,9 @@ applyTheme("aurora", false, 100);
 rafId = requestAnimationFrame(loop);
 void safeEmit("settings:request");
 window.setTimeout(() => void refreshWallpaperContrast(), 800);
-window.setInterval(() => void refreshWallpaperContrast(), 6500);
+window.setInterval(() => {
+  void refreshWallpaperContrast();
+  if (autoRotateTheme && mediaMode === "wallpaper" && !isOccludedPaused()) {
+    ensureWallpaperLoaded();
+  }
+}, 6500);

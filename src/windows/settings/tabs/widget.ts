@@ -122,6 +122,14 @@ export function renderWidgetTab(S: DockSettings, monitors: MonitorInfo[] = []): 
             `</div>`
         ) +
         folderRowsHtml +
+        spTg(
+          S,
+          "desktopWidgetAutoRotateTheme",
+          "🎲",
+          "#a78bfa",
+          "Tự đổi mẫu đồng hồ khi đổi Video / Ảnh / Hình nền",
+          "Mỗi lần chuyển slide hoặc đổi nền Windows sẽ tự luân phiên sang mẫu đồng hồ khác (13 mẫu)"
+        ) +
         spRow(
           "🧊",
           "#4ade80",

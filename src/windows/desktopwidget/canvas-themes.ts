@@ -183,6 +183,11 @@ let wpKey = "";
 let wpImg: HTMLImageElement | null = null;
 let wpFetching = false;
 let wpLastPoll = 0;
+let onWpChangedCb: (() => void) | null = null;
+
+export function setOnWallpaperChanged(cb: (() => void) | null): void {
+  onWpChangedCb = cb;
+}
 
 let customBgImg: HTMLImageElement | null = null;
 let customBgKey = "";
@@ -225,9 +230,11 @@ export function ensureWallpaperLoaded(force = false): void {
       if (payload.key === wpKey && wpImg) return;
       const img = new Image();
       img.onload = () => {
+        const hadPrev = Boolean(wpKey && wpKey !== payload.key);
         wpKey = payload.key;
         wpImg = img;
         fgImgRef = null;
+        if (hadPrev && onWpChangedCb) onWpChangedCb();
       };
       img.src = payload.dataUrl;
     })
