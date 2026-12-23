@@ -564,7 +564,7 @@ pub fn spawn_all_workers(app: AppHandle) {
                     let app_ui = app.clone();
                     let _ = app.run_on_main_thread(move || {
                         if let Some(dock) = app_ui.get_webview_window("dock") {
-                            let _ = dock.show();
+                            win::vibrancy::show_overlay_no_alttab(&dock, false);
                             enforce_z_order(&app_ui);
                         }
                     });
@@ -616,7 +616,7 @@ pub fn spawn_all_workers(app: AppHandle) {
                             let _ = dock_w.set_size(tauri::PhysicalSize::new(last_geo.2, last_geo.3));
                         }
                         wake_webview_visibility(&app_ui, &dock_w);
-                        let _ = dock_w.show();
+                        win::vibrancy::show_overlay_no_alttab(&dock_w, false);
                     }
                     if show_island {
                         if let Some(isl) = app_ui.get_webview_window("island") {

@@ -138,7 +138,8 @@ pub fn list_monitors(app: &AppHandle) -> Vec<MonitorInfo> {
 pub fn enforce_z_order(app: &AppHandle) {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
-        SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        GetWindowLongW, SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE,
+        SWP_NOSIZE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
     };
 
     let Some(dock) = app.get_webview_window("dock") else {
@@ -148,6 +149,14 @@ pub fn enforce_z_order(app: &AppHandle) {
         return;
     };
     let dock_hwnd = HWND(dock_raw.0);
+
+    // Self-heal Alt+Tab exclusion if Tao/Windows ever cleared WS_EX_TOOLWINDOW or re-added WS_EX_APPWINDOW
+    unsafe {
+        let ex = GetWindowLongW(dock_hwnd, GWL_EXSTYLE);
+        if (ex & WS_EX_TOOLWINDOW.0 as i32) == 0 || (ex & WS_EX_APPWINDOW.0 as i32) != 0 {
+            win::vibrancy::show_overlay_no_alttab(&dock, false);
+        }
+    }
 
     // Find the lowest visible popup/modal window so Dock stays strictly BELOW it while still TOPMOST over normal apps
     let higher_tiers = ["preview", "contextmenu", "settings", "launcher"];
@@ -907,7 +916,7 @@ pub fn set_dock_off(
             let _ = dock.hide();
         } else {
             reset_last_dock_geo();
-            let _ = dock.show();
+            win::vibrancy::show_overlay_no_alttab(&dock, false);
             enforce_z_order(app);
         }
     }

@@ -181,6 +181,28 @@ console.log("Running antiSky Dock Pro 2 contract verification...\n");
   }
 }
 
+// 8. Alt+Tab exclusion guard: Dock & Island MUST use show_overlay_no_alttab(), never raw .show()
+{
+  const rustFiles = walk(path.join(root, "src-tauri/src"), [".rs"]);
+  const forbiddenShowRe = /\b(?:dock|dock_w|island|isl)\.show\s*\(\s*\)/;
+  const bad = [];
+  for (const f of rustFiles) {
+    const rel = path.relative(root, f).replace(/\\/g, "/");
+    if (rel.endsWith("win/vibrancy.rs")) continue;
+    const lines = fs.readFileSync(f, "utf8").split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      if (forbiddenShowRe.test(lines[i])) {
+        bad.push(`${rel}:L${i + 1}`);
+      }
+    }
+  }
+  if (bad.length === 0) {
+    pass("Dock & Island never call raw .show() (always use show_overlay_no_alttab to stay out of Alt+Tab)");
+  } else {
+    fail(`Raw .show() on Dock/Island would re-register them in Alt+Tab: ${bad.join(", ")}`);
+  }
+}
+
 console.log("");
 if (failures > 0) {
   console.error(`Contract verification failed with ${failures} error(s).`);

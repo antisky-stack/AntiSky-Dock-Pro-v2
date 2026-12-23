@@ -190,9 +190,9 @@ pub fn configure_overlay_window(window: &WebviewWindow, no_activate: bool) {
         DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongW, SetWindowLongW, SetWindowPos, GWL_EXSTYLE, SWP_FRAMECHANGED,
-        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
-        WS_EX_TOOLWINDOW,
+        GetWindowLongW, IsWindowVisible, SetWindowLongW, SetWindowPos, ShowWindow, GWL_EXSTYLE,
+        SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE,
+        SW_SHOWNOACTIVATE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     };
 
     if let Ok(raw_hwnd) = window.hwnd() {
@@ -206,16 +206,28 @@ pub fn configure_overlay_window(window: &WebviewWindow, no_activate: bool) {
             } else {
                 next &= !(WS_EX_NOACTIVATE.0 as i32);
             }
-            SetWindowLongW(hwnd, GWL_EXSTYLE, next);
-            let _ = SetWindowPos(
-                hwnd,
-                None,
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
-            );
+            let was_visible = IsWindowVisible(hwnd).as_bool();
+            if next != ex {
+                // CRITICAL (Win 10/11 & Elevated Admin): changing WS_EX_TOOLWINDOW on an already-visible
+                // window does NOT evict it from Explorer/DWM's Alt+Tab cache! Hide briefly, apply style,
+                // then re-show via SW_SHOWNOACTIVATE.
+                if was_visible {
+                    let _ = ShowWindow(hwnd, SW_HIDE);
+                }
+                SetWindowLongW(hwnd, GWL_EXSTYLE, next);
+                let _ = SetWindowPos(
+                    hwnd,
+                    None,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                );
+                if was_visible {
+                    let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                }
+            }
 
             // Disable slow OS popup open/close fade transitions
             let disable: i32 = 1;

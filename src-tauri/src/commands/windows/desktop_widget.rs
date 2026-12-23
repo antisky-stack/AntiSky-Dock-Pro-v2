@@ -211,6 +211,134 @@ pub fn get_desktop_luminance(
     win::screenshot::sample_region_luminance(sx, sy, sw, sh)
 }
 
+#[cfg(target_os = "windows")]
+unsafe fn find_desktop_host_hwnd() -> Option<windows::Win32::Foundation::HWND> {
+    use windows::core::w;
+    use windows::Win32::Foundation::{BOOL, HWND, LPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, FindWindowExW, FindWindowW};
+
+    if let Ok(pm) = FindWindowW(w!("Progman"), None) {
+        if !pm.0.is_null()
+            && FindWindowExW(pm, None, w!("SHELLDLL_DefView"), None)
+                .map(|dv| !dv.0.is_null())
+                .unwrap_or(false)
+        {
+            return Some(pm);
+        }
+    }
+    let mut found: isize = 0;
+    unsafe extern "system" fn enum_cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        if let Ok(dv) = FindWindowExW(hwnd, None, w!("SHELLDLL_DefView"), None) {
+            if !dv.0.is_null() {
+                *(lparam.0 as *mut isize) = hwnd.0 as isize;
+                return BOOL(0);
+            }
+        }
+        BOOL(1)
+    }
+    let _ = EnumWindows(Some(enum_cb), LPARAM(&mut found as *mut isize as isize));
+    if found != 0 {
+        Some(HWND(found as *mut _))
+    } else {
+        None
+    }
+}
+
+#[cfg(target_os = "windows")]
+unsafe fn anchor_desktop_widgets_above_host(
+    app: &AppHandle,
+    dw_hwnds: &[windows::Win32::Foundation::HWND],
+) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetClassNameW, GetForegroundWindow, GetWindow, SetWindowPos, GW_HWNDPREV, HWND_BOTTOM,
+        HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    };
+
+    let Some(desktop_host) = find_desktop_host_hwnd() else {
+        for &dw_hwnd in dw_hwnds {
+            let _ = SetWindowPos(
+                dw_hwnd,
+                HWND_BOTTOM,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        }
+        return;
+    };
+
+    // Fast path: check if all desktop widgets are ALREADY seated contiguously immediately above
+    // `desktop_host` (and therefore strictly below every normal app window). If so, do 0 SetWindowPos calls!
+    let mut already_seated = true;
+    let mut cursor = desktop_host;
+    let mut matched = 0usize;
+    for _ in 0..dw_hwnds.len() {
+        match GetWindow(cursor, GW_HWNDPREV) {
+            Ok(prev) if !prev.0.is_null() && dw_hwnds.contains(&prev) => {
+                cursor = prev;
+                matched += 1;
+            }
+            _ => {
+                already_seated = false;
+                break;
+            }
+        }
+    }
+    if already_seated && matched == dw_hwnds.len() {
+        return;
+    }
+
+    // Place each desktop widget directly above `desktop_host` (inserting after `prev` puts it
+    // immediately below `prev` = immediately above `desktop_host`, strictly below ALL normal apps,
+    // and NEVER behind the Windows wallpaper!).
+    for &dw_hwnd in dw_hwnds {
+        match GetWindow(desktop_host, GW_HWNDPREV) {
+            Ok(prev) if !prev.0.is_null() => {
+                if !dw_hwnds.contains(&prev) {
+                    let _ = SetWindowPos(
+                        dw_hwnd,
+                        prev,
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                    );
+                }
+            }
+            _ => {
+                // Only place at HWND_TOP if Desktop (`Progman`/`WorkerW`) is actually foreground (e.g. Win+D)
+                let fg = GetForegroundWindow();
+                let mut on_desktop = false;
+                if !fg.0.is_null() {
+                    let mut cls_buf = [0u16; 64];
+                    let len = GetClassNameW(fg, &mut cls_buf);
+                    if len > 0 {
+                        let cls = String::from_utf16_lossy(&cls_buf[..len as usize]);
+                        if cls == "Progman" || cls == "WorkerW" {
+                            on_desktop = true;
+                        }
+                    }
+                }
+                if on_desktop {
+                    let _ = SetWindowPos(
+                        dw_hwnd,
+                        HWND_TOP,
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                    );
+                    enforce_z_order(app);
+                }
+            }
+        }
+    }
+}
+
 fn configure_and_show_desktop_widget_on_monitor(
     app: &AppHandle,
     win: &tauri::WebviewWindow,
@@ -229,8 +357,8 @@ fn configure_and_show_desktop_widget_on_monitor(
         use windows::Win32::Foundation::HWND;
         use windows::Win32::UI::WindowsAndMessaging::{
             GetWindowLongW, IsWindowVisible, SetWindowLongW, SetWindowPos, ShowWindow, GWL_EXSTYLE,
-            HWND_BOTTOM, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-            SW_HIDE, SW_SHOWNOACTIVATE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+            SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE,
+            SW_SHOWNOACTIVATE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
             WS_EX_TRANSPARENT,
         };
         let hwnd = HWND(raw.0);
@@ -260,16 +388,8 @@ fn configure_and_show_desktop_widget_on_monitor(
             if !IsWindowVisible(hwnd).as_bool() {
                 let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             }
-            // ALWAYS enforce HWND_BOTTOM LAST so Desktop Widget NEVER covers any app window!
-            let _ = SetWindowPos(
-                hwnd,
-                HWND_BOTTOM,
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-            );
+            // Anchor directly above `Progman`/`WorkerW` (NEVER HWND_BOTTOM which buries it behind wallpaper!)
+            anchor_desktop_widgets_above_host(app, &[hwnd]);
         }
     }
 }
@@ -420,17 +540,15 @@ pub fn sync_desktop_widget(
     Ok(())
 }
 
-/// Keeps `desktopwidget` visible when the user presses Win+D (Show Desktop),
-/// placing it directly above `WorkerW` / `Progman` ONLY when the Desktop is active,
-/// so it NEVER flashes or pops above normal app windows (like Chrome/Edge).
+/// Keeps `desktopwidget` anchored directly above `WorkerW` / `Progman` (and strictly below
+/// every normal app window) at all times:
+/// - Never pushes it to `HWND_BOTTOM` (which hides it behind the Windows wallpaper when clicking windowed apps!)
+/// - Never calls `SetWindowPos` if it is already seated right above `desktop_host` (zero Win+D flash!)
 #[cfg(target_os = "windows")]
 pub fn keep_desktop_widget_visible_on_desktop(app: &AppHandle) {
-    use windows::core::w;
-    use windows::Win32::Foundation::{BOOL, HWND, LPARAM};
+    use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, FindWindowExW, FindWindowW, GetClassNameW, GetForegroundWindow, GetWindow,
-        IsIconic, IsWindowVisible, SetWindowPos, ShowWindow, GW_HWNDPREV, HWND_BOTTOM, HWND_TOP,
-        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOWNOACTIVATE,
+        IsIconic, IsWindowVisible, ShowWindow, SW_SHOWNOACTIVATE,
     };
 
     if !crate::core::state::DESKTOP_WIDGET_ON.load(Ordering::SeqCst)
@@ -452,108 +570,12 @@ pub fn keep_desktop_widget_visible_on_desktop(app: &AppHandle) {
     }
 
     unsafe {
-        // Check whether the user is actually on the Desktop (Progman / WorkerW foreground).
-        // When working inside a normal app (browser, IDE, etc.), NEVER raise desktopwidget
-        // in Z-order — doing so causes 1-frame flashes over the active app!
-        let fg = GetForegroundWindow();
-        let mut on_desktop = false;
-        if !fg.0.is_null() {
-            let mut cls_buf = [0u16; 64];
-            let len = GetClassNameW(fg, &mut cls_buf);
-            if len > 0 {
-                let cls = String::from_utf16_lossy(&cls_buf[..len as usize]);
-                if cls == "Progman" || cls == "WorkerW" {
-                    on_desktop = true;
-                }
+        for &dw_hwnd in &dw_hwnds {
+            if IsIconic(dw_hwnd).as_bool() || !IsWindowVisible(dw_hwnd).as_bool() {
+                let _ = ShowWindow(dw_hwnd, SW_SHOWNOACTIVATE);
             }
         }
-
-        if !on_desktop {
-            // While inside a browser or normal app: restore if hidden/minimized,
-            // and ALWAYS enforce HWND_BOTTOM so it never sits above any app window.
-            for dw_hwnd in dw_hwnds {
-                if IsIconic(dw_hwnd).as_bool() || !IsWindowVisible(dw_hwnd).as_bool() {
-                    let _ = ShowWindow(dw_hwnd, SW_SHOWNOACTIVATE);
-                }
-                let _ = SetWindowPos(
-                    dw_hwnd,
-                    HWND_BOTTOM,
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                );
-            }
-            return;
-        }
-
-        for dw_hwnd in &dw_hwnds {
-            if IsIconic(*dw_hwnd).as_bool() || !IsWindowVisible(*dw_hwnd).as_bool() {
-                let _ = ShowWindow(*dw_hwnd, SW_SHOWNOACTIVATE);
-            }
-        }
-
-        let mut desktop_host = HWND(std::ptr::null_mut());
-        if let Ok(pm) = FindWindowW(w!("Progman"), None) {
-            if !pm.0.is_null()
-                && FindWindowExW(pm, None, w!("SHELLDLL_DefView"), None)
-                    .map(|dv| !dv.0.is_null())
-                    .unwrap_or(false)
-            {
-                desktop_host = pm;
-            }
-        }
-        if desktop_host.0.is_null() {
-            let mut found: isize = 0;
-            unsafe extern "system" fn enum_cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
-                if let Ok(dv) = FindWindowExW(hwnd, None, w!("SHELLDLL_DefView"), None) {
-                    if !dv.0.is_null() {
-                        *(lparam.0 as *mut isize) = hwnd.0 as isize;
-                        return BOOL(0);
-                    }
-                }
-                BOOL(1)
-            }
-            let _ = EnumWindows(Some(enum_cb), LPARAM(&mut found as *mut isize as isize));
-            if found != 0 {
-                desktop_host = HWND(found as *mut _);
-            }
-        }
-        if desktop_host.0.is_null() {
-            return;
-        }
-
-        for dw_hwnd in dw_hwnds {
-            match GetWindow(desktop_host, GW_HWNDPREV) {
-                Ok(prev) if !prev.0.is_null() => {
-                    if prev != dw_hwnd {
-                        let _ = SetWindowPos(
-                            dw_hwnd,
-                            prev,
-                            0,
-                            0,
-                            0,
-                            0,
-                            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                        );
-                    }
-                }
-                _ => {
-                    // Only safe to place at HWND_TOP because we verified `on_desktop == true`
-                    let _ = SetWindowPos(
-                        dw_hwnd,
-                        HWND_TOP,
-                        0,
-                        0,
-                        0,
-                        0,
-                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                    );
-                    enforce_z_order(app);
-                }
-            }
-        }
+        anchor_desktop_widgets_above_host(app, &dw_hwnds);
     }
 }
 

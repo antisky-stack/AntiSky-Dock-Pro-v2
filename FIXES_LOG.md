@@ -392,6 +392,28 @@
   6. **Lưới an toàn tự động:** thêm `npm run verify` (`scripts/verify-contracts.mjs`), unit test Rust cho `audio_viz` & `appbar`, và `.github/workflows/ci.yml` chạy tự động trên mọi push/PR.
 - **Bất biến cần giữ:** Mọi cửa sổ nền/overlay muốn ẩn khỏi `Alt+Tab` bắt buộc set `WS_EX_TOOLWINDOW` **và** xóa `WS_EX_APPWINDOW` (`& !(WS_EX_APPWINDOW.0 as i32)`) kèm `SWP_FRAMECHANGED`. Luôn chạy `npm run verify && npm run build && cargo test` trước khi release.
 
+---
+
+## 34. Chặn triệt để lỗi thanh Dock thỉnh thoảng hiện lại trong `Alt+Tab` (nhất là khi chạy quyền Admin hoặc thoát Fullscreen)
+- **Files:** `src-tauri/src/win/vibrancy.rs`, `src-tauri/src/core/window_manager.rs`, `src-tauri/src/workers/mod.rs`, `scripts/verify-contracts.mjs`.
+- **Nguyên nhân:**
+  1. `dock` khởi tạo với `"visible": true` trong `tauri.conf.json`; khi `.setup()` gọi `configure_overlay_window(&dock, false)`, hàm này đổi `WS_EX_TOOLWINDOW` trên cửa sổ **đang hiển thị** mà không `SW_HIDE` → `SetWindowLongW` → `SW_SHOWNOACTIVATE`, nên Explorer/DWM (đặc biệt khi chạy quyền Admin) vẫn giữ `dock` trong cache `Alt+Tab`.
+  2. Còn sót 3 chỗ gọi trực tiếp `dock.show()` / `dock_w.show()` (`window_manager.rs` khi khôi phục Dock, `workers/mod.rs` mỗi lần thoát game/YouTube Fullscreen) khiến Tao đăng ký lại `dock` vào `Alt+Tab`.
+- **Đã sửa:**
+  1. `configure_overlay_window`: nếu cửa sổ đang visible và `GWL_EXSTYLE` thay đổi, ẩn nhanh (`SW_HIDE`) → áp `WS_EX_TOOLWINDOW & !WS_EX_APPWINDOW` + `SWP_FRAMECHANGED` → hiện lại bằng `SW_SHOWNOACTIVATE`.
+  2. Thay toàn bộ 3 lệnh `dock.show()` / `dock_w.show()` bằng `win::vibrancy::show_overlay_no_alttab(&dock, false)`.
+  3. Trong `enforce_z_order`: tự kiểm tra `WS_EX_TOOLWINDOW` & `!WS_EX_APPWINDOW` trên `dock` và tự phục hồi ngay nếu OS/Tao lỡ gỡ mất.
+  4. Thêm Check #8 trong `scripts/verify-contracts.mjs` chặn vĩnh viễn mọi lời gọi `dock.show()` / `island.show()` trong tương lai.
+- **Bất biến cần giữ:** Tuyệt đối không bao giờ gọi `.show()` trực tiếp trên `dock` hay `island`; luôn dùng `win::vibrancy::show_overlay_no_alttab(...)`.
+
+---
+
+## 35. Sửa lỗi Widget Desktop bị ẩn khi bấm vào ứng dụng (cửa sổ nhỏ) và nháy khi bấm `Win+D`
+- **Files:** `src-tauri/src/commands/windows/desktop_widget.rs`.
+- **Nguyên nhân:** `keep_desktop_widget_visible_on_desktop` và `configure_and_show_desktop_widget_on_monitor` trước đây ép `SetWindowPos(dw_hwnd, HWND_BOTTOM, ...)` bất cứ khi nào foreground không phải `Progman`/`WorkerW` (`!on_desktop`). Trên Windows 10/11, `HWND_BOTTOM` đẩy `desktopwidget` xuống **dưới cả `Progman`/`WorkerW` (tức nằm sau hình nền Windows)** → cứ bấm vào ứng dụng cửa sổ nhỏ (hoặc bấm lên Dock) là Widget biến mất, rồi khi bấm `Win+D` lại bị giật ngược từ sau hình nền lên gây nháy.
+- **Đã sửa:** Thay bằng `anchor_desktop_widgets_above_host(app, &dw_hwnds)` dùng `GetWindow(desktop_host, GW_HWNDPREV)` để luôn neo cố định `desktopwidget` **ngay phía trên `Progman`/`WorkerW`** và **ngay dưới toàn bộ cửa sổ app thường** (nếu đã đúng chỗ thì bỏ qua 0 lệnh `SetWindowPos` → hết nháy khi `Win+D` và không bao giờ biến mất khi bấm vào ứng dụng!).
+- **Bất biến cần giữ:** Không bao giờ đẩy `desktopwidget` xuống `HWND_BOTTOM` khi tìm thấy `desktop_host` (`Progman`/`WorkerW` chứa `SHELLDLL_DefView`); luôn neo ngay phía trên `desktop_host` qua `GW_HWNDPREV`.
+
 
 
 
