@@ -293,7 +293,7 @@ function getPolaroidImage(hdCoverUrl: string | null, coverDataUrl: string | null
     if (smtcCoverImg && smtcCoverImg.complete && smtcCoverImg.naturalWidth >= 260) return smtcCoverImg;
   }
 
-  return wpImg || getFallbackScene();
+  return getActiveWallpaperBg();
 }
 
 // ---------- Sky/Horizon Foreground Mask + Lazy MediaPipe SelfieSegmentation ----------
@@ -301,10 +301,11 @@ let fgKey = -1;
 let fgImgRef: DrawableBg | null = null;
 let fgCanvasCache: HTMLCanvasElement | null = null;
 
-function skyFront(bg: DrawableBg, tol: number): HTMLCanvasElement {
-  if (fgImgRef === bg && fgKey === tol && fgCanvasCache) return fgCanvasCache;
+function skyFront(bg: DrawableBg, tol: number): HTMLCanvasElement | null {
+  if (fgImgRef === bg && fgKey === tol) return fgCanvasCache;
   fgImgRef = bg;
   fgKey = tol;
+  fgCanvasCache = null;
 
   const bw = bg instanceof HTMLImageElement ? bg.naturalWidth || bg.width : bg.width;
   const bh = bg instanceof HTMLImageElement ? bg.naturalHeight || bg.height : bg.height;
@@ -366,6 +367,25 @@ function skyFront(bg: DrawableBg, tol: number): HTMLCanvasElement {
     fg,
     (_p, n) => !sky[n]
   );
+
+  // Sanity guard: if the image has a complex/dark background (e.g. anime/game artwork without flat sky),
+  // flood-fill would mark >68% of the frame (or >72% of the upper clock zone) as foreground and bury
+  // the clock, Polaroid & visualizer. Reject invalid masks cleanly!
+  let fgCount = 0;
+  let topFgCount = 0;
+  const topLimit = Math.floor(h * 0.42) * w;
+  for (let i = 0; i < w * h; i++) {
+    if (fg[i]) {
+      fgCount++;
+      if (i < topLimit) topFgCount++;
+    }
+  }
+  const fgRatio = fgCount / (w * h);
+  const topFgRatio = topFgCount / Math.max(1, topLimit);
+  if (fgRatio < 0.04 || fgRatio > 0.68 || topFgRatio > 0.72) {
+    fgCanvasCache = null;
+    return null;
+  }
 
   const mask = x.createImageData(w, h);
   for (let i = 0; i < w * h; i++) mask.data[i * 4 + 3] = fg[i] * 255;
@@ -451,7 +471,8 @@ async function runPersonSeg(bg: DrawableBg): Promise<HTMLCanvasElement | null> {
   const a = px.getImageData(0, 0, 64, 64).data;
   let hits = 0;
   for (let i = 3; i < a.length; i += 4) if (a[i] > 128) hits++;
-  if (hits < 64 * 64 * 0.04) return null;
+  // Reject empty cutouts (<4%) OR full-screen false positives (>75% would bury the clock/visualizer)
+  if (hits < 64 * 64 * 0.04 || hits > 64 * 64 * 0.75) return null;
 
   const out = document.createElement("canvas");
   out.width = Math.min(1920, bw);
@@ -516,7 +537,8 @@ function getForegroundLayer(bg: DrawableBg, tol: number): HTMLCanvasElement | nu
       .catch(() => peopleCache.set(bg, null));
   }
   const p = peopleCache.get(bg);
-  if (p === "wait") return skyFront(bg, tol);
+  // While loading from disk cache (<15ms) or running AI, return null instead of flashing a rough sky mask
+  if (p === "wait") return null;
   return p || skyFront(bg, tol);
 }
 

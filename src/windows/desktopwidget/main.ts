@@ -203,6 +203,7 @@ function showSlideAt(idx: number): void {
     setCustomBackgroundImage(null, "");
     setVideoBackgroundActive(true);
     root.dataset.mediaImg = "0";
+    root.dataset.depthClassic = "0";
     if (bgDepthCv) bgDepthCv.getContext("2d")?.clearRect(0, 0, W, H);
     if (fgDepthCv) fgDepthCv.getContext("2d")?.clearRect(0, 0, W, H);
     if (bgVideoEl) {
@@ -231,6 +232,7 @@ function showSlideAt(idx: number): void {
     if (mediaMode !== "folder" || playlist[playlistIdx]?.path !== item.path) return;
     setCustomBackgroundImage(img, item.cacheKey);
     root.dataset.mediaImg = isCanvasTheme(theme) ? "0" : "1";
+    root.dataset.depthClassic = !isCanvasTheme(theme) && widgetDepthEffect ? "1" : "0";
     if (!isCanvasTheme(theme) && bgDepthCv && fgDepthCv) {
       renderClassicDepthLayers(bgDepthCv, fgDepthCv, W, H, depthTol, widgetDepthEffect);
     }

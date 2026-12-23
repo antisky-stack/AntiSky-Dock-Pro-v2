@@ -100,10 +100,11 @@
     #bg-video.on { display: block; opacity: 1; }
     #bg-depth { z-index: 0; display: none; transition: opacity 0.55s ease; }
     html[data-media-img="1"] #bg-depth { display: block; }
-    #viz { z-index: 1; }
+    #viz { z-index: 1; transform: translateZ(0); }
     .wall {
       position: fixed;
       z-index: 2;
+      transform: translateZ(0);
       top: var(--dw-safe-top, 0px);
       right: 0;
       bottom: var(--dw-safe-bottom, 0px);
