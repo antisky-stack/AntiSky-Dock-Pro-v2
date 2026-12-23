@@ -121,6 +121,8 @@ export interface DockSettings {
   autoHideFullscreen: boolean;
   autoHideOnSwitch: boolean;
   autoCheckUpdate: boolean;
+  lastSeenVersion?: string;
+  lastUpdateNotes?: string;
   pro2Bar?: boolean;
   pro2UnifiedBar?: boolean;
   rightActions?: RightActionId[];

@@ -1,41 +1,90 @@
 import { esc, type DockSettings, type RightActionId } from "../../core/state";
 
-export type SettingsTab = "pro2" | "widget" | "horiz" | "system" | "shortcuts" | "apps";
+export type SettingsTab =
+  | "pro2"
+  | "horiz"
+  | "widget"
+  | "apps"
+  | "shortcuts"
+  | "ai"
+  | "system"
+  | "update";
 
-export const APP_VERSION = "2.3.4";
+export const APP_VERSION = "2.3.5";
 
-export const NAV_TABS: Array<[SettingsTab, string, string]> = [
-  [
-    "pro2",
-    '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10c0-1.1-.9-2-2-2h-1.5a1.5 1.5 0 0 1 0-3H20a2 2 0 0 0 0-4"/><circle cx="7.5" cy="10.5" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16.5" cy="10.5" r="1"/></svg>',
-    "Giao diện",
-  ],
-  [
-    "widget",
-    '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2.5"/><path d="M8 20h8M12 8v4l2.5 1.5"/></svg>',
-    "Widget Desktop",
-  ],
-  [
-    "horiz",
-    '<svg viewBox="0 0 24 24"><rect x="2" y="14" width="20" height="6" rx="2"/><path d="M6 10h12M9 6h6"/></svg>',
-    "Dock Ngang",
-  ],
-  [
-    "system",
-    '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
-    "Game & Hệ thống",
-  ],
-  [
-    "shortcuts",
-    '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>',
-    "Phím tắt",
-  ],
-  [
-    "apps",
-    '<svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>',
-    "Ứng dụng",
-  ],
+export const CURRENT_RELEASE_HIGHLIGHTS = [
+  "- Sắp xếp lại Cài đặt thành 8 tab chia 3 cụm (Hiển thị · Công cụ · Hệ thống), tách riêng tab Gemini AI và tab Cập nhật & Bảo trì.",
+  "- Bổ sung ô Nội dung bản sửa lỗi (Changelog) ngay trong tab Cập nhật và banner chúc mừng sau khi cập nhật phiên bản mới.",
+  "- Mở ứng dụng từ Dock ở quyền User thường ngay cả khi Dock chạy quyền Admin (qua Explorer IShellDispatch2).",
+  "- Depth Effect tự động bỏ qua ảnh quá chi tiết/phức tạp để không làm bể theme & hiển thị trạng thái trực tiếp trong Cài đặt.",
+  "- Khắc phục triệt để lỗi sau khi cập nhật trong trình duyệt bị kẹt chế độ trang chủ + sửa lỗi bật ứng dụng đang mở (kể cả Task Manager).",
+  "- Tối ưu RAM & GPU: bỏ polling GDI nền, downscale ảnh slider 4K/8K, crossfade 440ms, hạ Canvas về 2 FPS khi không phát nhạc và tự giải phóng cửa sổ Cài đặt sau 5 phút ẩn.",
+].join("\n");
+
+export interface NavGroup {
+  label: string;
+  tabs: Array<[SettingsTab, string, string]>;
+}
+
+export const NAV_GROUPS: NavGroup[] = [
+  {
+    label: "Hiển thị",
+    tabs: [
+      [
+        "pro2",
+        '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10c0-1.1-.9-2-2-2h-1.5a1.5 1.5 0 0 1 0-3H20a2 2 0 0 0 0-4"/><circle cx="7.5" cy="10.5" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16.5" cy="10.5" r="1"/></svg>',
+        "Giao diện",
+      ],
+      [
+        "horiz",
+        '<svg viewBox="0 0 24 24"><rect x="2" y="14" width="20" height="6" rx="2"/><path d="M6 10h12M9 6h6"/></svg>',
+        "Thanh Dock",
+      ],
+      [
+        "widget",
+        '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2.5"/><path d="M8 20h8M12 8v4l2.5 1.5"/></svg>',
+        "Widget Desktop",
+      ],
+    ],
+  },
+  {
+    label: "Công cụ",
+    tabs: [
+      [
+        "apps",
+        '<svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>',
+        "Ứng dụng",
+      ],
+      [
+        "shortcuts",
+        '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>',
+        "Phím tắt",
+      ],
+      [
+        "ai",
+        '<svg viewBox="0 0 24 24"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>',
+        "Gemini AI",
+      ],
+    ],
+  },
+  {
+    label: "Hệ thống",
+    tabs: [
+      [
+        "system",
+        '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+        "Hệ thống & Game",
+      ],
+      [
+        "update",
+        '<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>',
+        "Cập nhật",
+      ],
+    ],
+  },
 ];
+
+export const NAV_TABS: Array<[SettingsTab, string, string]> = NAV_GROUPS.flatMap((g) => g.tabs);
 
 export const TH: Array<[DockSettings["th"], string, string]> = [
   ["night", "Đêm", "linear-gradient(135deg,#2b3758,#0a0c12)"],
@@ -49,11 +98,13 @@ export const TH: Array<[DockSettings["th"], string, string]> = [
 
 export const TAB_COLORS: Record<SettingsTab, string> = {
   pro2: "#4cc2ff",
-  widget: "#b794ff",
   horiz: "#2dd4bf",
-  system: "#ffb454",
-  shortcuts: "#ff7ab6",
+  widget: "#b794ff",
   apps: "#4ade80",
+  shortcuts: "#ff7ab6",
+  ai: "#c084fc",
+  system: "#ffb454",
+  update: "#38bdf8",
 };
 
 export const RIGHT_ACTION_META: Array<{ id: RightActionId; icon: string; color: string; title: string; sub: string }> = [

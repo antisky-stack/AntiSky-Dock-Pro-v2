@@ -54,7 +54,7 @@ import {
   type DiagnosticsReport,
   type UpdateCheckResult,
 } from "../../core/tauri-bridge";
-import { APP_VERSION, NAV_TABS, TAB_COLORS, type SettingsTab } from "./ui-helpers";
+import { APP_VERSION, NAV_GROUPS, TAB_COLORS, type SettingsTab } from "./ui-helpers";
 import { showSettingsToast } from "./toast";
 import { applyRangeSliderValue } from "./range-handler";
 import { renderAppearanceTab } from "./tabs/appearance";
@@ -63,6 +63,8 @@ import { renderHorizTab } from "./tabs/horiz";
 import { renderSystemTab } from "./tabs/system";
 import { renderShortcutsTab } from "./tabs/shortcuts";
 import { renderAppsTab } from "./tabs/apps";
+import { renderAiTab } from "./tabs/ai";
+import { renderUpdateTab } from "./tabs/update";
 
 const cd = document.querySelector<HTMLElement>("#cd")!;
 let S: DockSettings = { ...DEFAULT_SETTINGS };
@@ -163,6 +165,8 @@ let updateError = "";
 let diagReport: DiagnosticsReport | null = null;
 let diagCopied = false;
 let depthStatus: DepthStatusInfo | null = null;
+let justUpdatedFrom: string | null = null;
+let autoSwitchedToUpdateOnce = false;
 let activeFolderId = "";
 let folderDraftName = "";
 
@@ -259,13 +263,9 @@ function renderTabBody(): string {
       return renderWidgetTab(S, monitors, depthStatus);
     case "horiz":
       return renderHorizTab(S);
-    case "system":
-      return renderSystemTab({
+    case "ai":
+      return renderAiTab({
         S,
-        monitors,
-        autostartOn,
-        runningAsAdmin,
-        desktopIconsOn,
         showGeminiKey,
         geminiKeyDraft,
         geminiSysDraft,
@@ -274,11 +274,24 @@ function renderTabBody(): string {
         geminiTesting,
         geminiTestMsg,
         geminiTestOk,
+      });
+    case "system":
+      return renderSystemTab({
+        S,
+        monitors,
+        autostartOn,
+        runningAsAdmin,
+        desktopIconsOn,
+      });
+    case "update":
+      return renderUpdateTab({
+        S,
         updateChecking,
         updateInstalling,
         updateProgressText,
         updateResult,
         updateError,
+        justUpdatedFrom,
         diagReport,
         diagCopied,
       });
@@ -290,8 +303,8 @@ function renderTabBody(): string {
 }
 
 function drawS(resetScroll = false): void {
-  const visibleTabs = NAV_TABS;
   const prevScroll = resetScroll ? 0 : (cd.querySelector<HTMLElement>(".set-body")?.scrollTop ?? 0);
+  const showUpdateBadge = Boolean(updateResult?.hasUpdate || justUpdatedFrom);
   cd.innerHTML =
     `<div class="set-head" id="drag-head">` +
     `<span class="sp-logo"><svg viewBox="0 0 24 24"><path d="M3 15h18v4H3zM7 9h10v3H7z"/></svg></span>` +
@@ -301,12 +314,16 @@ function drawS(resetScroll = false): void {
     `</div>` +
     `<div class="set-main">` +
     `<aside class="set-nav">` +
-    visibleTabs
-      .map(
-        ([id, ico, label]) =>
-          `<button class="set-tab${activeTab === id ? " on" : ""}" data-tab="${id}"><span class="sp-ic" style="--c:${TAB_COLORS[id]}">${ico}</span><span>${label}</span></button>`
-      )
-      .join("") +
+    NAV_GROUPS.map(
+      (grp) =>
+        `<div class="sp-nav-grp">${esc(grp.label)}</div>` +
+        grp.tabs
+          .map(
+            ([id, ico, label]) =>
+              `<button class="set-tab${activeTab === id ? " on" : ""}" data-tab="${id}"><span class="sp-ic" style="--c:${TAB_COLORS[id]}">${ico}</span><span>${label}</span>${id === "update" && showUpdateBadge ? `<span class="sp-tab-dot" title="Có thông tin cập nhật mới"></span>` : ""}</button>`
+          )
+          .join("")
+    ).join("") +
     `<button type="button" class="sp-doom-btn" data-doom="1" title="Đóng và tắt hoàn toàn antiSky Dock">☠ Dr. Doom</button>` +
     `<div class="sp-ft">ⓘ Thay đổi được lưu tự động</div>` +
     `</aside>` +
@@ -391,7 +408,7 @@ cd.addEventListener("click", (e) => {
   }
 
   const t = target?.closest<HTMLElement>(
-    "[data-l],[data-th],[data-pos],[data-wm],[data-mon],[data-ah],[data-t],[data-nt],[data-sc],[data-sv],[data-rtb],[data-pin],[data-add-custom-path],[data-apps-rescan],[data-sc-vis],[data-sc-del],[data-add-macro],[data-as],[data-admin],[data-doom],[data-prof],[data-lowend],[data-desk-ico],[data-pick],[data-gem-eye],[data-gem-fetch],[data-gem-mdl],[data-gem-test],[data-gem-save],[data-dw-th],[data-dw-pos],[data-dw-col],[data-dw-acc],[data-dw-depth-tg],[data-dw-fine-rst],[data-dw-refresh-wp],[data-dw-mm],[data-dw-pick-dir],[data-dw-clr-dir],[data-dw-vloop],[data-dw-vmute],[data-dw-next-slide],[data-dw-spause],[data-dw-fps],[data-dock-col],[data-ln],[data-snip],[data-exp],[data-imp],[data-ed-go],[data-ed-rst],[data-logs],[data-sreset],[data-upd-chk],[data-upd-go],[data-upd-open],[data-css-save],[data-th-exp],[data-th-imp],[data-fld-add],[data-fld-sel],[data-fld-del],[data-mini-w],[data-mini-mv],[data-isl-test],[data-ra-tg],[data-ra-mv],[data-ra-rst],[data-diag-chk],[data-diag-copy],[data-ram-gc],[data-force-resync]"
+    "[data-l],[data-th],[data-pos],[data-wm],[data-mon],[data-ah],[data-t],[data-nt],[data-sc],[data-sv],[data-rtb],[data-pin],[data-add-custom-path],[data-apps-rescan],[data-sc-vis],[data-sc-del],[data-add-macro],[data-as],[data-admin],[data-doom],[data-prof],[data-lowend],[data-desk-ico],[data-pick],[data-gem-eye],[data-gem-fetch],[data-gem-mdl],[data-gem-test],[data-gem-save],[data-dw-th],[data-dw-pos],[data-dw-col],[data-dw-acc],[data-dw-depth-tg],[data-dw-fine-rst],[data-dw-refresh-wp],[data-dw-mm],[data-dw-pick-dir],[data-dw-clr-dir],[data-dw-vloop],[data-dw-vmute],[data-dw-next-slide],[data-dw-spause],[data-dw-fps],[data-dock-col],[data-ln],[data-snip],[data-exp],[data-imp],[data-ed-go],[data-ed-rst],[data-logs],[data-sreset],[data-upd-chk],[data-upd-go],[data-upd-open],[data-upd-ack],[data-css-save],[data-th-exp],[data-th-imp],[data-fld-add],[data-fld-sel],[data-fld-del],[data-mini-w],[data-mini-mv],[data-isl-test],[data-ra-tg],[data-ra-mv],[data-ra-rst],[data-diag-chk],[data-diag-copy],[data-ram-gc],[data-force-resync]"
   );
   if (!t) return;
 
@@ -455,7 +472,7 @@ cd.addEventListener("click", (e) => {
         void getDiagnosticsReport().then((rep) => {
           if (rep) {
             diagReport = rep;
-            if (activeTab === "system") drawS();
+            if (activeTab === "update") drawS();
           }
         });
       }, 250);
@@ -483,7 +500,7 @@ cd.addEventListener("click", (e) => {
     showSettingsToast("📋 Đã copy báo cáo chẩn đoán", "Dán trực tiếp vào khung chat khi cần hỗ trợ");
     window.setTimeout(() => {
       diagCopied = false;
-      if (activeTab === "system") drawS();
+      if (activeTab === "update") drawS();
     }, 2200);
     return;
   }
@@ -646,10 +663,27 @@ cd.addEventListener("click", (e) => {
     return;
   }
 
+  if (t.dataset.updAck) {
+    justUpdatedFrom = null;
+    S.lastSeenVersion = APP_VERSION;
+    void safeEmit("settings:update", { lastSeenVersion: APP_VERSION });
+    drawS();
+    return;
+  }
+
   if (t.dataset.updGo && updateResult?.downloadUrl && updateResult?.assetName) {
     if (updateInstalling) return;
     updateInstalling = true;
     updateError = "";
+    // Persist the incoming release notes into state.json before restarting so the post-update
+    // changelog box displays them immediately on the next boot (even offline!)
+    const incomingNotes = (updateResult.notes || "").trim();
+    S.lastSeenVersion = APP_VERSION;
+    if (incomingNotes) S.lastUpdateNotes = incomingNotes;
+    void safeEmit("settings:update", {
+      lastSeenVersion: APP_VERSION,
+      ...(incomingNotes ? { lastUpdateNotes: incomingNotes } : {}),
+    });
     drawS();
     void pushNotification(
       {
@@ -1397,6 +1431,17 @@ void safeListen<DockSettings>("settings:sync", (next) => {
   const nextFoldersSig = JSON.stringify(next.appFolders || []);
   S = { ...next };
   applyThemeTokens(S);
+  // Detect first boot after a version update -> show "What's Fixed" banner in the Update tab!
+  if (!S.lastSeenVersion) {
+    S.lastSeenVersion = APP_VERSION;
+    void safeEmit("settings:update", { lastSeenVersion: APP_VERSION });
+  } else if (S.lastSeenVersion !== APP_VERSION) {
+    justUpdatedFrom = S.lastSeenVersion;
+    if (!autoSwitchedToUpdateOnce) {
+      autoSwitchedToUpdateOnce = true;
+      activeTab = "update";
+    }
+  }
   const activeTag = document.activeElement?.tagName;
   if (isInteractingInput || activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") {
     return;
@@ -1436,7 +1481,7 @@ void safeListen("settings:focus-apps", () => {
 void safeListen<string>("update:progress", (stage) => {
   if (stage) {
     updateProgressText = stage;
-    if (activeTab === "system") drawS();
+    if (activeTab === "update") drawS();
   }
 });
 
