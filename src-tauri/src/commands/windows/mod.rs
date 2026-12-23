@@ -48,6 +48,26 @@ pub fn show_settings_ready(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+static SETTINGS_HIDE_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Keeps `settings` warm for instant `<16ms` reopen, then auto-destroys after 5 minutes
+/// of remaining hidden so its ~40–60 MB WebView2 renderer RAM is reclaimed cleanly.
+fn schedule_settings_idle_destroy(app: &AppHandle) {
+    let gen = SETTINGS_HIDE_GEN.fetch_add(1, Ordering::SeqCst) + 1;
+    let app_c = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(300));
+        if SETTINGS_HIDE_GEN.load(Ordering::SeqCst) != gen {
+            return;
+        }
+        if let Some(w) = app_c.get_webview_window("settings") {
+            if !w.is_visible().unwrap_or(false) {
+                destroy_window_deferred(&app_c, "settings");
+            }
+        }
+    });
+}
+
 #[tauri::command]
 pub fn toggle_settings_window(app: AppHandle, open: Option<bool>) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("settings") {
@@ -58,10 +78,12 @@ pub fn toggle_settings_window(app: AppHandle, open: Option<bool>) -> Result<(), 
         if !should_open {
             SETTINGS_PENDING_SHOW.store(false, Ordering::SeqCst);
             let _ = win.hide();
+            schedule_settings_idle_destroy(&app);
             enforce_z_order(&app);
             let _ = app.emit("popup:visibility", serde_json::json!({ "label": "settings", "open": false }));
             return Ok(());
         }
+        SETTINGS_HIDE_GEN.fetch_add(1, Ordering::SeqCst);
         SETTINGS_PENDING_SHOW.store(false, Ordering::SeqCst);
         position_and_show_settings(&app, Some(true))?;
         let _ = app.emit("popup:visibility", serde_json::json!({ "label": "settings", "open": true }));
@@ -73,6 +95,8 @@ pub fn toggle_settings_window(app: AppHandle, open: Option<bool>) -> Result<(), 
         let _ = app.emit("popup:visibility", serde_json::json!({ "label": "settings", "open": false }));
         return Ok(());
     }
+
+    SETTINGS_HIDE_GEN.fetch_add(1, Ordering::SeqCst);
 
     // Lazy-create settings hidden and wait for JS `show_settings_ready` (or 1500ms fallback)
     // so the user never sees a blank white/3-button frame while WebView2 initializes.
@@ -332,6 +356,9 @@ pub fn hide_window(app: AppHandle, label: String) -> Result<(), String> {
         } else {
             let _ = w.hide();
             trim_hidden_window_memory(&app, &w);
+            if target_label == "settings" {
+                schedule_settings_idle_destroy(&app);
+            }
         }
         enforce_z_order(&app);
     }

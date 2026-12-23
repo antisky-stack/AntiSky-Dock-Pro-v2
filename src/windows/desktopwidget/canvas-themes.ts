@@ -1,4 +1,24 @@
-import { getCurrentWallpaperDataUrl, loadDepthMaskCache, saveDepthMaskCache } from "../../core/tauri-bridge";
+import { getCurrentWallpaperDataUrl, loadDepthMaskCache, safeEmit, saveDepthMaskCache } from "../../core/tauri-bridge";
+
+export interface DepthStatusPayload {
+  state: "off" | "loading" | "ai-ok" | "sky-ok" | "skipped-complex" | "offline" | "video";
+  label: string;
+}
+
+let lastDepthStatus: DepthStatusPayload = {
+  state: "off",
+  label: "Chưa phân tích hình nền hiện tại",
+};
+
+function reportDepthStatus(state: DepthStatusPayload["state"], label: string): void {
+  if (lastDepthStatus.state === state && lastDepthStatus.label === label) return;
+  lastDepthStatus = { state, label };
+  void safeEmit("desktopwidget:depth-status", lastDepthStatus);
+}
+
+export function emitCurrentDepthStatus(): void {
+  void safeEmit("desktopwidget:depth-status", lastDepthStatus);
+}
 
 export type CanvasThemeId = "depth" | "frame" | "flip" | "vertical" | "dial" | "hud" | "polaroid";
 
@@ -44,9 +64,53 @@ export interface CanvasRenderContext {
   depthY: number; // 0.15..0.8
 }
 
+let lastClassicBg: DrawableBg | null = null;
+let lastClassicFront: HTMLCanvasElement | null = null;
+let lastClassicW = 0;
+let lastClassicH = 0;
+let lastClassicDrawFg = false;
+let lastClassicVideo = false;
+
+export function invalidateClassicDepthCache(): void {
+  lastClassicBg = null;
+  lastClassicFront = null;
+  lastClassicW = 0;
+  lastClassicH = 0;
+}
+
+/**
+ * Downscales oversized 4K/8K slide images to viewport resolution so WebView2 does not hold
+ * 33–132 MB raw RGBA bitmaps in RAM/VRAM on a 1080p/1440p monitor.
+ */
+export function downscaleImageForViewport(
+  img: HTMLImageElement,
+  maxW: number,
+  maxH: number
+): DrawableBg {
+  const nw = img.naturalWidth || img.width;
+  const nh = img.naturalHeight || img.height;
+  if (nw <= 0 || nh <= 0) return img;
+  const limitW = Math.max(640, maxW);
+  const limitH = Math.max(360, maxH);
+  if (nw <= limitW && nh <= limitH) return img;
+  const ratio = Math.min(limitW / nw, limitH / nh);
+  const tw = Math.max(1, Math.round(nw * ratio));
+  const th = Math.max(1, Math.round(nh * ratio));
+  const c = document.createElement("canvas");
+  c.width = tw;
+  c.height = th;
+  const cx = c.getContext("2d");
+  if (!cx) return img;
+  cx.imageSmoothingEnabled = true;
+  cx.imageSmoothingQuality = "high";
+  cx.drawImage(img, 0, 0, tw, th);
+  return c;
+}
+
 /**
  * Draws the full-screen wallpaper background + AI foreground mask on separate canvases
  * so ALL 6 classic HTML themes (Aurora, Ring, Corner, Stack, Ribbon, Edge) also get Depth Effect!
+ * Cached by `(bg, front, W, H, drawFg)` so idle frames do 0 redundant full-screen redraws.
  */
 export function renderClassicDepthLayers(
   bgCanvas: HTMLCanvasElement,
@@ -57,14 +121,36 @@ export function renderClassicDepthLayers(
   drawFg = true
 ): void {
   if (videoBgActive) {
-    const bx = bgCanvas.getContext("2d");
-    if (bx) bx.clearRect(0, 0, W, H);
-    const fx = fgCanvas.getContext("2d");
-    if (fx) fx.clearRect(0, 0, W, H);
+    if (!lastClassicVideo) {
+      lastClassicVideo = true;
+      lastClassicBg = null;
+      lastClassicFront = null;
+      const bx = bgCanvas.getContext("2d");
+      if (bx) bx.clearRect(0, 0, W, H);
+      const fx = fgCanvas.getContext("2d");
+      if (fx) fx.clearRect(0, 0, W, H);
+    }
     return;
   }
   const bg: DrawableBg = getActiveWallpaperBg();
   const front = drawFg ? getForegroundLayer(bg, tol) : null;
+  if (
+    !lastClassicVideo &&
+    bg === lastClassicBg &&
+    front === lastClassicFront &&
+    W === lastClassicW &&
+    H === lastClassicH &&
+    drawFg === lastClassicDrawFg
+  ) {
+    return;
+  }
+  lastClassicVideo = false;
+  lastClassicBg = bg;
+  lastClassicFront = front;
+  lastClassicW = W;
+  lastClassicH = H;
+  lastClassicDrawFg = drawFg;
+
   const [x, y, w, hhImg] = fitCover(bg, W, H, 1.0);
 
   const bx = bgCanvas.getContext("2d");
@@ -189,22 +275,30 @@ export function setOnWallpaperChanged(cb: (() => void) | null): void {
   onWpChangedCb = cb;
 }
 
-let customBgImg: HTMLImageElement | null = null;
+let customBgImg: DrawableBg | null = null;
 let customBgKey = "";
 let videoBgActive = false;
 
-export function setCustomBackgroundImage(img: HTMLImageElement | null, key: string): void {
+function isDrawableReady(bg: DrawableBg | null): bg is DrawableBg {
+  if (!bg) return false;
+  if (bg instanceof HTMLImageElement) return bg.complete && bg.naturalWidth > 0;
+  return bg.width > 0 && bg.height > 0;
+}
+
+export function setCustomBackgroundImage(img: DrawableBg | null, key: string): void {
   customBgImg = img;
   customBgKey = key;
   fgImgRef = null;
+  invalidateClassicDepthCache();
 }
 
 export function setVideoBackgroundActive(active: boolean): void {
   videoBgActive = active;
+  invalidateClassicDepthCache();
 }
 
 function getActiveWallpaperBg(): DrawableBg {
-  if (customBgImg && customBgImg.complete && customBgImg.naturalWidth > 0) {
+  if (isDrawableReady(customBgImg)) {
     return customBgImg;
   }
   ensureWallpaperLoaded();
@@ -359,6 +453,23 @@ function skyFront(bg: DrawableBg, tol: number): HTMLCanvasElement | null {
     return diff(idx - 1, idx + 1) + diff(idx - w, idx + w);
   };
 
+  // Complexity guard: measure high-detail edge density in the upper 45% background/clock zone.
+  // Busy game screenshots, dense anime scenes, or cluttered wallpapers cannot be cleanly flood-filled
+  // and would shred the theme -> skip cleanly instead of forcing a broken cutout!
+  const upperRows = Math.max(2, Math.floor(h * 0.45));
+  let upperEdges = 0;
+  let upperSamples = 0;
+  for (let y = 1; y < upperRows - 1; y += 2) {
+    for (let xPos = 1; xPos < w - 1; xPos += 2) {
+      upperSamples++;
+      if (edgeStrength(y * w + xPos) > 54) upperEdges++;
+    }
+  }
+  if (upperSamples > 0 && upperEdges / upperSamples > 0.24) {
+    fgCanvasCache = null;
+    return null;
+  }
+
   // Seed from top edge + upper 55% of left/right edges for dark/neon anime & game wallpapers
   const bgSeeds: number[] = [];
   for (let i = 0; i < w; i++) bgSeeds.push(i);
@@ -375,21 +486,40 @@ function skyFront(bg: DrawableBg, tol: number): HTMLCanvasElement | null {
     (_p, n) => !sky[n]
   );
 
-  // Sanity guard: if the image has a complex/dark background (e.g. anime/game artwork without flat sky),
-  // flood-fill would mark >68% of the frame (or >72% of the upper clock zone) as foreground and bury
-  // the clock, Polaroid & visualizer. Reject invalid masks cleanly!
+  // Sanity & cleanliness guard: reject masks that are too large, cover the clock zone,
+  // stick across the top border, or shatter into jagged fragments on detailed wallpapers.
   let fgCount = 0;
   let topFgCount = 0;
+  let top5FgCount = 0;
+  let perimeter = 0;
   const topLimit = Math.floor(h * 0.42) * w;
-  for (let i = 0; i < w * h; i++) {
-    if (fg[i]) {
-      fgCount++;
-      if (i < topLimit) topFgCount++;
+  const top5Limit = Math.max(1, Math.floor(h * 0.05)) * w;
+  for (let y = 0; y < h; y++) {
+    const rowOff = y * w;
+    for (let xPos = 0; xPos < w; xPos++) {
+      const i = rowOff + xPos;
+      if (fg[i]) {
+        fgCount++;
+        if (i < topLimit) topFgCount++;
+        if (i < top5Limit) top5FgCount++;
+        if (xPos + 1 < w && !fg[i + 1]) perimeter++;
+        if (xPos > 0 && !fg[i - 1]) perimeter++;
+        if (y + 1 < h && !fg[i + w]) perimeter++;
+        if (y > 0 && !fg[i - w]) perimeter++;
+      }
     }
   }
   const fgRatio = fgCount / (w * h);
   const topFgRatio = topFgCount / Math.max(1, topLimit);
-  if (fgRatio < 0.04 || fgRatio > 0.68 || topFgRatio > 0.72) {
+  const top5FgRatio = top5FgCount / Math.max(1, top5Limit);
+  const compactness = fgCount > 0 ? perimeter / Math.sqrt(fgCount) : 999;
+  if (
+    fgRatio < 0.04 ||
+    fgRatio > 0.65 ||
+    topFgRatio > 0.68 ||
+    top5FgRatio > 0.3 ||
+    compactness > 22
+  ) {
     fgCanvasCache = null;
     return null;
   }
@@ -411,6 +541,7 @@ function skyFront(bg: DrawableBg, tol: number): HTMLCanvasElement | null {
 }
 
 const peopleCache = new WeakMap<DrawableBg, HTMLCanvasElement | null | "wait">();
+let lastMediaPipeLoadFailed = false;
 let mpScriptPromise: Promise<boolean> | null = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let mpSeg: any = null;
@@ -438,7 +569,11 @@ async function runPersonSeg(bg: DrawableBg): Promise<HTMLCanvasElement | null> {
   const ok = await loadMediaPipeOnce();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const Ctor = (window as any).SelfieSegmentation;
-  if (!ok || !Ctor) return null;
+  if (!ok || !Ctor) {
+    lastMediaPipeLoadFailed = true;
+    return null;
+  }
+  lastMediaPipeLoadFailed = false;
 
   const bw = bg instanceof HTMLImageElement ? bg.naturalWidth || bg.width : bg.width;
   const bh = bg instanceof HTMLImageElement ? bg.naturalHeight || bg.height : bg.height;
@@ -476,10 +611,27 @@ async function runPersonSeg(bg: DrawableBg): Promise<HTMLCanvasElement | null> {
   const px = probe.getContext("2d", { willReadFrequently: true })!;
   px.drawImage(mask, 0, 0, 64, 64);
   const a = px.getImageData(0, 0, 64, 64).data;
-  let hits = 0;
-  for (let i = 3; i < a.length; i += 4) if (a[i] > 128) hits++;
-  // Reject empty cutouts (<4%) OR full-screen false positives (>75% would bury the clock/visualizer)
-  if (hits < 64 * 64 * 0.04 || hits > 64 * 64 * 0.75) return null;
+  const totalPx = 64 * 64;
+  const topPxLimit = Math.floor(64 * 0.42) * 64;
+  let solidHits = 0;
+  let fuzzyHits = 0;
+  let topHits = 0;
+  for (let idx = 0; idx < totalPx; idx++) {
+    const alpha = a[idx * 4 + 3];
+    if (alpha > 200) {
+      solidHits++;
+      if (idx < topPxLimit) topHits++;
+    } else if (alpha > 40) {
+      fuzzyHits++;
+      if (alpha > 128 && idx < topPxLimit) topHits++;
+    }
+  }
+  const solidRatio = solidHits / totalPx;
+  const topRatio = topHits / Math.max(1, topPxLimit);
+  const fuzzyRatio = fuzzyHits / Math.max(1, solidHits + fuzzyHits);
+  // Reject empty cutouts (<4%), full-screen false positives (>72% or >72% of clock zone),
+  // or low-confidence noisy masks (>38% uncertain semi-transparent pixels on complex non-person scenes).
+  if (solidRatio < 0.04 || solidRatio > 0.72 || topRatio > 0.72 || fuzzyRatio > 0.38) return null;
 
   const out = document.createElement("canvas");
   out.width = Math.min(1920, bw);
@@ -518,9 +670,9 @@ function getForegroundLayer(bg: DrawableBg, tol: number): HTMLCanvasElement | nu
     peopleCache.set(bg, "wait");
     const cacheKey =
       bg === customBgImg && customBgKey
-        ? `v2:${customBgKey}`
+        ? `v3:${customBgKey}`
         : bg === wpImg && wpKey
-          ? `v2:${wpKey}`
+          ? `v3:${wpKey}`
           : "";
     mpQueue = mpQueue
       .then(async () => {
@@ -545,8 +697,25 @@ function getForegroundLayer(bg: DrawableBg, tol: number): HTMLCanvasElement | nu
   }
   const p = peopleCache.get(bg);
   // While loading from disk cache (<15ms) or running AI, return null instead of flashing a rough sky mask
-  if (p === "wait") return null;
-  return p || skyFront(bg, tol);
+  if (p === "wait") {
+    reportDepthStatus("loading", "Đang phân tích chủ thể (AI / Cache đĩa)…");
+    return null;
+  }
+  if (p) {
+    reportDepthStatus("ai-ok", "AI tách chủ thể thành công (đã lưu cache đĩa)");
+    return p;
+  }
+  const sky = skyFront(bg, tol);
+  if (sky) {
+    reportDepthStatus("sky-ok", "Đã tách chủ thể theo nền trời / chân trời");
+    return sky;
+  }
+  if (lastMediaPipeLoadFailed) {
+    reportDepthStatus("offline", "Không tải được AI (kiểm tra mạng) & ảnh không có nền phẳng");
+  } else {
+    reportDepthStatus("skipped-complex", "Đã tự bỏ qua vì ảnh quá chi tiết / phức tạp (tránh bể theme)");
+  }
+  return null;
 }
 
 // ---------- Drawing Helpers ----------
@@ -784,7 +953,7 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
   let overlayFront: HTMLCanvasElement | null = null;
   let overlayFit: [number, number, number, number] = [0, 0, W, Hfull];
   if (!videoBgActive && theme !== "depth" && theme !== "frame") {
-    const hasCustomImg = Boolean(customBgImg && customBgImg.complete && customBgImg.naturalWidth > 0);
+    const hasCustomImg = isDrawableReady(customBgImg);
     if (depthEffect || hasCustomImg) {
       const bg: DrawableBg = getActiveWallpaperBg();
       overlayFront = depthEffect ? getForegroundLayer(bg, depthTol) : null;

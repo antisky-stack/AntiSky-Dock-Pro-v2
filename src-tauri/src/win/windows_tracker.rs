@@ -812,23 +812,69 @@ unsafe fn is_window_behind_desktop(target: windows::Win32::Foundation::HWND) -> 
 }
 
 #[cfg(target_os = "windows")]
+fn is_hwnd_elevated_uipi_blocked(hwnd: windows::Win32::Foundation::HWND) -> bool {
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::Security::{
+        GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY,
+    };
+    use windows::Win32::System::Threading::{
+        OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+
+    if crate::commands::system::is_running_as_admin() {
+        return false;
+    }
+    unsafe {
+        let mut pid: u32 = 0;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid == 0 || pid == std::process::id() {
+            return false;
+        }
+        let Ok(hproc) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+            return true;
+        };
+        let mut token = HANDLE::default();
+        let elevated = if OpenProcessToken(hproc, TOKEN_QUERY, &mut token).is_ok() {
+            let mut elev = TOKEN_ELEVATION::default();
+            let mut out_len: u32 = 0;
+            let ok = GetTokenInformation(
+                token,
+                TokenElevation,
+                Some(&mut elev as *mut TOKEN_ELEVATION as *mut core::ffi::c_void),
+                std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+                &mut out_len,
+            )
+            .is_ok();
+            let _ = CloseHandle(token);
+            ok && elev.TokenIsElevated != 0
+        } else {
+            // Medium IL process cannot open token of an Elevated/Protected process
+            true
+        };
+        let _ = CloseHandle(hproc);
+        elevated
+    }
+}
+
+#[cfg(target_os = "windows")]
 pub fn activate_or_launch_app(
     hwnd_raw: Option<isize>,
     path: &str,
     force_focus: bool,
 ) -> Result<(), String> {
-    use std::ffi::OsStr;
-    use std::os::windows::ffi::OsStrExt;
-    use windows::core::{w, PCWSTR};
     use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
     use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
-    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
+        KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_MENU,
+    };
     use windows::Win32::UI::WindowsAndMessaging::{
         AllowSetForegroundWindow, BringWindowToTop, GetForegroundWindow, GetWindowPlacement,
         GetWindowThreadProcessId, IsIconic, IsWindow, IsZoomed, PostMessageW, SetForegroundWindow,
-        SetWindowPos, ShowWindow, SwitchToThisWindow, ASFW_ANY, HWND_TOP, SC_MINIMIZE,
-        SWP_NOMOVE, SWP_NOSIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOW, SW_SHOWMAXIMIZED,
-        SW_SHOWNORMAL, WINDOWPLACEMENT, WM_SYSCOMMAND, WPF_RESTORETOMAXIMIZED,
+        SetWindowPos, ShowWindow, ShowWindowAsync, SwitchToThisWindow, ASFW_ANY, HWND_TOP,
+        SC_MINIMIZE, SWP_NOMOVE, SWP_NOSIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOW, SW_SHOWMAXIMIZED,
+        WINDOWPLACEMENT, WM_SYSCOMMAND, WPF_RESTORETOMAXIMIZED,
     };
 
     static MAXIMIZED_BEFORE_MIN: OnceLock<Mutex<HashSet<isize>>> = OnceLock::new();
@@ -859,13 +905,16 @@ pub fn activate_or_launch_app(
                     }
                     // Send WM_SYSCOMMAND(SC_MINIMIZE) like Windows Taskbar so apps preserve WPF_RESTORETOMAXIMIZED
                     if PostMessageW(hwnd, WM_SYSCOMMAND, WPARAM(SC_MINIMIZE as usize), LPARAM(0)).is_err() {
+                        if is_hwnd_elevated_uipi_blocked(hwnd) {
+                            return Err("UIPI_ADMIN: Ứng dụng đang chạy quyền Admin".into());
+                        }
                         let _ = ShowWindow(hwnd, SW_MINIMIZE);
                     }
                     crate::core::state::set_last_external_fg_hwnd(0);
                     return Ok(());
                 }
 
-                // Reliably bring target window to foreground on Windows 10/11 (even after Win+D)
+                // Reliably bring target window to foreground on Windows 10/11 (even after Win+D or Foreground Lock)
                 let cur_tid = GetCurrentThreadId();
                 let target_tid = GetWindowThreadProcessId(hwnd, None);
                 let _ = AllowSetForegroundWindow(ASFW_ANY);
@@ -894,10 +943,14 @@ pub fn activate_or_launch_app(
                     {
                         restore_maximized = true;
                     }
-                    if restore_maximized {
-                        let _ = ShowWindow(hwnd, SW_SHOWMAXIMIZED);
+                    let cmd = if restore_maximized {
+                        SW_SHOWMAXIMIZED
                     } else {
-                        let _ = ShowWindow(hwnd, SW_RESTORE);
+                        SW_RESTORE
+                    };
+                    let _ = ShowWindow(hwnd, cmd);
+                    if IsIconic(hwnd).as_bool() {
+                        let _ = ShowWindowAsync(hwnd, cmd);
                     }
                 } else {
                     if behind_desktop {
@@ -907,8 +960,31 @@ pub fn activate_or_launch_app(
                 }
                 let _ = SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
                 let _ = BringWindowToTop(hwnd);
-                let _ = SetForegroundWindow(hwnd);
-                crate::core::state::set_last_external_fg_hwnd(raw);
+                let mut fg_ok = SetForegroundWindow(hwnd).as_bool();
+
+                // Fallback 1: SwitchToThisWindow reliably restores & focuses stubborn/minimized windows
+                // when Dock (WS_EX_NOACTIVATE) did not hold foreground lock.
+                if !fg_ok || GetForegroundWindow() != hwnd || IsIconic(hwnd).as_bool() {
+                    SwitchToThisWindow(hwnd, true);
+                    fg_ok = GetForegroundWindow() == hwnd;
+                }
+
+                // Fallback 2: Alt key-up unlocks Windows Foreground Lock for standard-privilege targets
+                if !fg_ok || GetForegroundWindow() != hwnd {
+                    let unlock = [INPUT {
+                        r#type: INPUT_KEYBOARD,
+                        Anonymous: INPUT_0 {
+                            ki: KEYBDINPUT {
+                                wVk: VIRTUAL_KEY(VK_MENU.0),
+                                dwFlags: KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP,
+                                ..Default::default()
+                            },
+                        },
+                    }];
+                    let _ = SendInput(&unlock, std::mem::size_of::<INPUT>() as i32);
+                    let _ = BringWindowToTop(hwnd);
+                    let _ = SetForegroundWindow(hwnd);
+                }
 
                 if target_tid != 0 && target_tid != cur_tid && target_tid != fg_tid {
                     let _ = AttachThreadInput(cur_tid, target_tid, false);
@@ -916,6 +992,15 @@ pub fn activate_or_launch_app(
                 if fg_tid != 0 && fg_tid != cur_tid {
                     let _ = AttachThreadInput(cur_tid, fg_tid, false);
                 }
+
+                // If the window still did not come up and belongs to an Elevated/Admin process
+                // (e.g. Task Manager, Regedit, XAMPP Admin) while Dock runs non-elevated, report UIPI clearly.
+                let still_blocked = IsIconic(hwnd).as_bool() || GetForegroundWindow() != hwnd;
+                if still_blocked && is_hwnd_elevated_uipi_blocked(hwnd) {
+                    return Err("UIPI_ADMIN: Ứng dụng đang chạy quyền Admin".into());
+                }
+
+                crate::core::state::set_last_external_fg_hwnd(raw);
                 return Ok(());
             }
         }
@@ -925,30 +1010,117 @@ pub fn activate_or_launch_app(
         return Err("Empty app path".into());
     }
 
-    let wide: Vec<u16> = OsStr::new(path).encode_wide().chain(Some(0)).collect();
     unsafe {
         let _ = AllowSetForegroundWindow(ASFW_ANY);
-        ShellExecuteW(
-            None,
-            w!("open"),
-            PCWSTR(wide.as_ptr()),
-            None,
-            None,
-            SW_SHOWNORMAL,
-        );
     }
+    launch_unelevated_or_default(path, None);
     Ok(())
 }
 
-/// Launches `app_path` with one or more dropped file paths passed as quoted command-line arguments.
+/// Launches `path` with optional `params` via Explorer's unelevated `IShellDispatch2::ShellExecute`
+/// when antiSky Dock is running as Administrator, so child apps run at standard Medium integrity
+/// (not elevated) unless their own manifest requires elevation. Falls back to `ShellExecuteW`.
 #[cfg(target_os = "windows")]
-pub fn open_files_with_app(app_path: &str, files: &[String]) -> Result<(), String> {
+pub fn launch_unelevated_or_default(path: &str, params: Option<&str>) {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
     use windows::core::{w, PCWSTR};
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
+    if crate::commands::system::is_running_as_admin() && shell_execute_via_explorer(path, params) {
+        return;
+    }
+
+    let wide_app: Vec<u16> = OsStr::new(path).encode_wide().chain(Some(0)).collect();
+    let wide_params: Option<Vec<u16>> = params
+        .filter(|s| !s.is_empty())
+        .map(|s| OsStr::new(s).encode_wide().chain(Some(0)).collect());
+    let wide_dir: Option<Vec<u16>> = Path::new(path)
+        .parent()
+        .filter(|p| p.is_dir())
+        .map(|p| OsStr::new(p).encode_wide().chain(Some(0)).collect());
+
+    unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            PCWSTR(wide_app.as_ptr()),
+            wide_params
+                .as_ref()
+                .map_or(PCWSTR::null(), |v| PCWSTR(v.as_ptr())),
+            wide_dir
+                .as_ref()
+                .map_or(PCWSTR::null(), |v| PCWSTR(v.as_ptr())),
+            SW_SHOWNORMAL,
+        );
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn shell_execute_via_explorer(path: &str, params: Option<&str>) -> bool {
+    use windows::core::{Interface, BSTR, VARIANT};
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoUninitialize, IDispatch, IServiceProvider,
+        CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED,
+    };
+    use windows::Win32::UI::Shell::{
+        IShellBrowser, IShellDispatch2, IShellFolderViewDual, IShellWindows, SID_STopLevelBrowser,
+        ShellWindows, SVGIO_BACKGROUND, SWC_DESKTOP, SWFO_NEEDDISPATCH,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    unsafe {
+        let co_hr = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let should_uninit = co_hr.is_ok();
+
+        let launched = (|| -> windows::core::Result<()> {
+            let shell_windows: IShellWindows =
+                CoCreateInstance(&ShellWindows, None, CLSCTX_LOCAL_SERVER)?;
+            let mut hwnd: i32 = 0;
+            let v_empty = VARIANT::default();
+            let desktop_disp: IDispatch = shell_windows.FindWindowSW(
+                &v_empty,
+                &v_empty,
+                SWC_DESKTOP,
+                &mut hwnd,
+                SWFO_NEEDDISPATCH,
+            )?;
+            let sp: IServiceProvider = desktop_disp.cast()?;
+            let browser: IShellBrowser = sp.QueryService(&SID_STopLevelBrowser)?;
+            let view = browser.QueryActiveShellView()?;
+            let bg_disp: IDispatch = view.GetItemObject(SVGIO_BACKGROUND)?;
+            let folder_view: IShellFolderViewDual = bg_disp.cast()?;
+            let app_disp: IDispatch = folder_view.Application()?;
+            let shell_disp: IShellDispatch2 = app_disp.cast()?;
+
+            let bstr_file = BSTR::from(path);
+            let v_args = match params.filter(|s| !s.is_empty()) {
+                Some(p) => VARIANT::from(BSTR::from(p)),
+                None => VARIANT::default(),
+            };
+            let v_dir = match Path::new(path).parent().filter(|p| p.is_dir()) {
+                Some(dir) => VARIANT::from(BSTR::from(dir.to_string_lossy().as_ref())),
+                None => VARIANT::default(),
+            };
+            let v_verb = VARIANT::from(BSTR::from("open"));
+            let v_show = VARIANT::from(SW_SHOWNORMAL.0);
+
+            shell_disp.ShellExecute(&bstr_file, &v_args, &v_dir, &v_verb, &v_show)?;
+            Ok(())
+        })()
+        .is_ok();
+
+        if should_uninit {
+            CoUninitialize();
+        }
+        launched
+    }
+}
+
+/// Launches `app_path` with one or more dropped file paths passed as quoted command-line arguments.
+#[cfg(target_os = "windows")]
+pub fn open_files_with_app(app_path: &str, files: &[String]) -> Result<(), String> {
     if app_path.is_empty() || files.is_empty() {
         return Err("Missing app path or files".into());
     }
@@ -957,18 +1129,7 @@ pub fn open_files_with_app(app_path: &str, files: &[String]) -> Result<(), Strin
         .map(|f| format!("\"{}\"", f.replace('"', "\\\"")))
         .collect::<Vec<_>>()
         .join(" ");
-    let wide_app: Vec<u16> = OsStr::new(app_path).encode_wide().chain(Some(0)).collect();
-    let wide_params: Vec<u16> = OsStr::new(&params).encode_wide().chain(Some(0)).collect();
-    unsafe {
-        ShellExecuteW(
-            None,
-            w!("open"),
-            PCWSTR(wide_app.as_ptr()),
-            PCWSTR(wide_params.as_ptr()),
-            None,
-            SW_SHOWNORMAL,
-        );
-    }
+    launch_unelevated_or_default(app_path, Some(&params));
     Ok(())
 }
 

@@ -140,8 +140,18 @@ export function getDockApps(): Promise<DockAppEntry[] | undefined> {
   return safeInvoke<DockAppEntry[]>("get_dock_apps");
 }
 
-export function activateApp(hwnd: number | null, path: string, forceFocus = false): Promise<void> {
-  return safeInvoke("activate_app", { hwnd, path, forceFocus });
+export async function activateApp(
+  hwnd: number | null,
+  path: string,
+  forceFocus = false
+): Promise<string | null> {
+  if (!isTauri()) return null;
+  try {
+    await invoke("activate_app", { hwnd, path, forceFocus });
+    return null;
+  } catch (err) {
+    return typeof err === "string" ? err : String(err ?? "Không thể kích hoạt ứng dụng");
+  }
 }
 
 export function pinApp(name: string, path: string): Promise<DockAppEntry[] | undefined> {
@@ -246,6 +256,20 @@ export function disconnectWifi(): Promise<void> {
 
 export function syncGlobalHotkeys(bindings: Array<{ combo: string; action: string }>): Promise<void> {
   return safeInvoke("sync_global_hotkeys", { bindings });
+}
+
+export interface DockRuntimeState {
+  maximized: boolean;
+  fullscreen: boolean;
+  locked: boolean;
+  replaceTaskbarActive: boolean;
+  appbarReserved: boolean;
+  desktopWidgetActive: boolean;
+  isAdmin: boolean;
+}
+
+export function getDockRuntimeState(): Promise<DockRuntimeState | undefined> {
+  return safeInvoke<DockRuntimeState>("get_dock_runtime_state");
 }
 
 export function loadAppState(): Promise<PersistedAppState | undefined> {

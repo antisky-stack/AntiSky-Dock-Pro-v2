@@ -1,7 +1,16 @@
 import { esc, type DockSettings, type MonitorInfo } from "../../../core/state";
 import { spRow, spTg } from "../ui-helpers";
 
-export function renderWidgetTab(S: DockSettings, monitors: MonitorInfo[] = []): string {
+export interface DepthStatusInfo {
+  state: "off" | "loading" | "ai-ok" | "sky-ok" | "skipped-complex" | "offline" | "video";
+  label: string;
+}
+
+export function renderWidgetTab(
+  S: DockSettings,
+  monitors: MonitorInfo[] = [],
+  depthStatus: DepthStatusInfo | null = null
+): string {
   const curDw = S.desktopWidgetTheme || "aurora";
   const isDepthLayout = curDw === "depth" || curDw === "frame";
   const depthOn = S.desktopWidgetDepthEffect !== undefined ? Boolean(S.desktopWidgetDepthEffect) : isDepthLayout;
@@ -156,6 +165,35 @@ export function renderWidgetTab(S: DockSettings, monitors: MonitorInfo[] = []): 
           "Bật để chủ thể hình nền nổi lên trên đồng hồ cho bất kỳ mẫu nào (tắt để xuyên nền 0 MB RAM)",
           `<button type="button" class="tgl${depthOn ? " on" : ""}" data-dw-depth-tg="1"><i></i></button>`
         ) +
+        (depthOn && depthStatus
+          ? `<div style="margin:0 18px 10px;padding:7px 12px;border-radius:10px;font-size:11.5px;display:flex;align-items:center;gap:8px;background:${
+              depthStatus.state === "ai-ok" || depthStatus.state === "sky-ok"
+                ? "rgba(34,197,94,0.12)"
+                : depthStatus.state === "skipped-complex" || depthStatus.state === "offline"
+                  ? "rgba(251,191,36,0.12)"
+                  : "rgba(148,163,184,0.12)"
+            };border:1px solid ${
+              depthStatus.state === "ai-ok" || depthStatus.state === "sky-ok"
+                ? "rgba(34,197,94,0.3)"
+                : depthStatus.state === "skipped-complex" || depthStatus.state === "offline"
+                  ? "rgba(251,191,36,0.32)"
+                  : "rgba(148,163,184,0.22)"
+            };color:${
+              depthStatus.state === "ai-ok" || depthStatus.state === "sky-ok"
+                ? "#86efac"
+                : depthStatus.state === "skipped-complex" || depthStatus.state === "offline"
+                  ? "#fde68a"
+                  : "#cbd5e1"
+            }"><span>${
+              depthStatus.state === "ai-ok" || depthStatus.state === "sky-ok"
+                ? "✅"
+                : depthStatus.state === "skipped-complex"
+                  ? "🛡️"
+                  : depthStatus.state === "offline"
+                    ? "⚠️"
+                    : "ℹ️"
+            }</span><span>Trạng thái hiện tại: <b>${esc(depthStatus.label)}</b></span></div>`
+          : "") +
         (depthOn
           ? spRow(
               "✂️",

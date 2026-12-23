@@ -10,23 +10,7 @@ pub fn run_macro(macro_type: &str, value: &str) -> Result<(), String> {
 
     match macro_type {
         "app" | "url" => {
-            use std::ffi::OsStr;
-            use std::os::windows::ffi::OsStrExt;
-            use windows::core::{w, PCWSTR};
-            use windows::Win32::UI::Shell::ShellExecuteW;
-            use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-
-            let wide: Vec<u16> = OsStr::new(trimmed).encode_wide().chain(Some(0)).collect();
-            unsafe {
-                ShellExecuteW(
-                    None,
-                    w!("open"),
-                    PCWSTR(wide.as_ptr()),
-                    None,
-                    None,
-                    SW_SHOWNORMAL,
-                );
-            }
+            crate::win::windows_tracker::launch_unelevated_or_default(trimmed, None);
             Ok(())
         }
         "keys" => send_key_combo(trimmed),

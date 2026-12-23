@@ -344,13 +344,27 @@ pub fn install_github_update(
             Start-Sleep -Milliseconds 250\r\n\
           }}\r\n\
         }}\r\n\
-        Start-Process -FilePath '{exe_path_ps}' -WorkingDirectory '{install_dir_ps}'\r\n\
+        Start-Process -FilePath '{exe_path_ps}' -ArgumentList '--restart-admin' -WorkingDirectory '{install_dir_ps}'\r\n\
         Start-Sleep -Seconds 1\r\n\
         Remove-Item -Path '{work_dir_ps}' -Recurse -Force -ErrorAction SilentlyContinue\r\n"
     );
 
     std::fs::write(&script_path, ps_content)
         .map_err(|e| format!("Không tạo được script cài đặt cập nhật: {e}"))?;
+
+    crate::core::logger::log_info(
+        "updater",
+        &format!(
+            "Applying update from v{} -> asset='{}' (admin={})",
+            env!("CARGO_PKG_VERSION"),
+            asset_name,
+            crate::commands::system::is_running_as_admin()
+        ),
+    );
+
+    // Ask Dock frontend to flush any pending debounced state.json edits before exit
+    let _ = app.emit("dock:flush-state", ());
+    std::thread::sleep(std::time::Duration::from_millis(140));
 
     // Cleanly release AppBar & Windows Taskbar BEFORE exiting for update
     crate::win::appbar::remove_appbar();
@@ -374,6 +388,12 @@ pub fn install_github_update(
         .spawn()
         .map_err(|e| format!("Không khởi chạy được tiến trình cập nhật: {e}"))?;
 
+    // Release single-instance mutex immediately so the updated exe never collides with the exiting process
+    crate::core::state::release_instance_mutex();
     app.exit(0);
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        std::process::exit(0);
+    });
     Ok(())
 }

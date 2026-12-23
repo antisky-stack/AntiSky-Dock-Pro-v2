@@ -9,7 +9,10 @@ import {
   type WallpaperMediaItem,
 } from "../../core/tauri-bridge";
 import {
+  downscaleImageForViewport,
+  emitCurrentDepthStatus,
   ensureWallpaperLoaded,
+  invalidateClassicDepthCache,
   isCanvasTheme,
   pushLiveSpectrum,
   renderCanvasTheme,
@@ -61,7 +64,8 @@ const sysHudEl = document.getElementById("sys-hud")!;
 
 let W = window.innerWidth;
 let H = window.innerHeight;
-const D = Math.min(window.devicePixelRatio || 1, 2);
+// Cap DPR at 1.5 for the visualizer canvas to cut GPU/VRAM usage up to ~44% on 4K 200% displays
+const D = Math.min(window.devicePixelRatio || 1, 1.5);
 
 let theme: WallTheme = "aurora";
 let mode: WaveMode = "wave";
@@ -157,7 +161,46 @@ let videoMuted = true;
 let slideRemainingMs = 0;
 let slideStartedAt = 0;
 let slideTimer = 0;
+let preloadTimer = 0;
+let preloadedNext: { path: string; img: HTMLImageElement } | null = null;
 let currentSlideKind: "none" | "image" | "video" = "none";
+
+function clearPreloadedNext(): void {
+  window.clearTimeout(preloadTimer);
+  preloadTimer = 0;
+  if (preloadedNext) {
+    preloadedNext.img.src = "";
+    preloadedNext = null;
+  }
+}
+
+function triggerSlideCrossfade(): void {
+  for (const el of [bgDepthCv, fgDepthCv]) {
+    if (!el) continue;
+    el.style.transition = "none";
+    el.style.opacity = "0.28";
+    void el.offsetWidth;
+    el.style.transition = "opacity 440ms cubic-bezier(0.22, 1, 0.36, 1)";
+    el.style.opacity = "1";
+  }
+}
+
+function schedulePreloadNextImage(nextIdx: number, delayMs: number): void {
+  clearPreloadedNext();
+  if (nextIdx < 0 || nextIdx >= playlist.length) return;
+  const nextItem = playlist[nextIdx];
+  if (!nextItem || nextItem.kind !== "image") return;
+  const leadMs = Math.max(250, delayMs - 2000);
+  preloadTimer = window.setTimeout(() => {
+    preloadTimer = 0;
+    if (mediaMode !== "folder" || isOccludedPaused()) return;
+    const pre = new Image();
+    pre.crossOrigin = "anonymous";
+    pre.src = nextItem.url;
+    void pre.decode?.().catch(() => {});
+    preloadedNext = { path: nextItem.path, img: pre };
+  }, leadMs);
+}
 
 function isOccludedPaused(): boolean {
   if (document.hidden || gameFullscreen || workstationLocked) return true;
@@ -198,6 +241,7 @@ function updatePauseState(): void {
 function stopFolderPlayback(): void {
   window.clearTimeout(slideTimer);
   slideTimer = 0;
+  clearPreloadedNext();
   slideRemainingMs = 0;
   currentSlideKind = "none";
   setVideoBackgroundActive(false);
@@ -278,20 +322,45 @@ function showSlideAt(idx: number): void {
     bgVideoEl.pause();
     bgVideoEl.classList.remove("on");
     bgVideoEl.removeAttribute("src");
+    // Flush Chromium's hardware video decoder buffers immediately so VRAM/RAM drops back to idle
+    bgVideoEl.load();
   }
-  const img = new Image();
-  img.crossOrigin = "anonymous";
-  img.onload = () => {
+  const applyLoadedSlide = (rawImg: HTMLImageElement) => {
     if (mediaMode !== "folder" || playlist[playlistIdx]?.path !== item.path) return;
-    setCustomBackgroundImage(img, item.cacheKey);
+    const maxW = Math.min(2560, Math.max(1280, Math.round(W * D)));
+    const maxH = Math.min(1440, Math.max(720, Math.round(H * D)));
+    const optimized = downscaleImageForViewport(rawImg, maxW, maxH);
+    setCustomBackgroundImage(optimized, item.cacheKey);
     root.dataset.mediaImg = isCanvasTheme(theme) ? "0" : "1";
     root.dataset.depthClassic = !isCanvasTheme(theme) && widgetDepthEffect ? "1" : "0";
     if (!isCanvasTheme(theme) && bgDepthCv && fgDepthCv) {
       renderClassicDepthLayers(bgDepthCv, fgDepthCv, W, H, depthTol, widgetDepthEffect);
+      triggerSlideCrossfade();
     }
+    window.setTimeout(() => void refreshWallpaperContrast(), 120);
     if (playlist.length > 1) {
-      scheduleNextSlide(slideIntervalSec * 1000);
+      const waitMs = slideIntervalSec * 1000;
+      scheduleNextSlide(waitMs);
+      if (!shuffleMode) {
+        schedulePreloadNextImage((playlistIdx + 1) % playlist.length, waitMs);
+      }
     }
+  };
+
+  if (preloadedNext && preloadedNext.path === item.path && preloadedNext.img.complete && preloadedNext.img.naturalWidth > 0) {
+    const ready = preloadedNext.img;
+    preloadedNext = null;
+    applyLoadedSlide(ready);
+    return;
+  }
+  clearPreloadedNext();
+
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = () => {
+    void (img.decode ? img.decode().catch(() => {}) : Promise.resolve()).then(() => {
+      applyLoadedSlide(img);
+    });
   };
   img.onerror = () => {
     if (playlist.length > 1) scheduleNextSlide(1500);
@@ -518,6 +587,7 @@ function fit(): void {
     bgDepthCv.height = H;
     fgDepthCv.width = W;
     fgDepthCv.height = H;
+    invalidateClassicDepthCache();
   }
 }
 window.addEventListener("resize", fit);
@@ -668,16 +738,22 @@ function loop(ts: number): void {
     return;
   }
   const isCanvas = isCanvasTheme(theme);
+  const idleNoMusic = !playing && energy <= 0.12;
+  // When no music is playing, Canvas themes only need 2 FPS (clock/date) instead of 30 FPS full-screen redraws!
   const targetMinMs = lowEndMode
-    ? 48
-    : fpsCap === 30
-      ? 33
-      : isCanvas
-        ? playing
-          ? 16
-          : 33
-        : !playing && energy <= 0.12
-          ? 80
+    ? idleNoMusic
+      ? 500
+      : 48
+    : isCanvas
+      ? idleNoMusic
+        ? 500
+        : fpsCap === 30
+          ? 33
+          : 16
+      : idleNoMusic
+        ? 85
+        : fpsCap === 30
+          ? 33
           : 16;
   if (targetMinMs > 0 && ts - lastFrameAt < targetMinMs) {
     rafId = requestAnimationFrame(loop);
@@ -760,7 +836,10 @@ function loop(ts: number): void {
   rafId = requestAnimationFrame(loop);
 }
 
+let receivedSettingsSync = false;
+
 void safeListen<DockSettings>("settings:sync", (s) => {
+  receivedSettingsSync = true;
   const raw = s.desktopWidgetTheme as string | undefined;
   const valid: WallTheme =
     raw === "aurora" ||
@@ -955,10 +1034,20 @@ void safeListen("desktopwidget:refresh-wallpaper", () => {
   if (mediaMode === "folder" && activeFolderPath) {
     void syncFolderPlaylist(activeFolderPath, true);
   }
+  window.setTimeout(() => void refreshWallpaperContrast(), 300);
+});
+
+void safeListen("system:wallpaper-changed", () => {
+  ensureWallpaperLoaded(true);
+  window.setTimeout(() => void refreshWallpaperContrast(), 350);
 });
 
 void safeListen("desktopwidget:next-slide", () => {
   advanceSlide();
+});
+
+void safeListen("desktopwidget:depth-status-request", () => {
+  emitCurrentDepthStatus();
 });
 
 void safeListen<SysStatsPayload>("sysinfo:sync", (st) => {
@@ -1113,9 +1202,15 @@ async function refreshWallpaperContrast(): Promise<void> {
 applyTheme("aurora", false, 100);
 rafId = requestAnimationFrame(loop);
 void safeEmit("settings:request");
+for (const delay of [450, 1200, 2600]) {
+  window.setTimeout(() => {
+    if (!receivedSettingsSync) void safeEmit("settings:request");
+  }, delay);
+}
 window.setTimeout(() => void refreshWallpaperContrast(), 800);
+// Zero idle GDI polling: contrast now updates event-driven on wallpaper/slide/theme change.
+// Only check wallpaper hash periodically if user explicitly turned on Auto-Rotate Theme.
 window.setInterval(() => {
-  void refreshWallpaperContrast();
   if (autoRotateTheme && mediaMode === "wallpaper" && !isOccludedPaused()) {
     ensureWallpaperLoaded();
   }

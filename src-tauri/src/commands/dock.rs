@@ -1,14 +1,72 @@
 use crate::core::state::{
-    get_current_edge, get_replace_cfg, reset_last_dock_geo, set_replace_cfg, spawn_watchdog_once,
-    ReplaceTaskbarConfig, ACTIVE_MONITOR_IDX, ADAPTIVE_GLASS_ON, AUDIO_VIZ_ON, DOCK_IS_ECO,
-    FULLSCREEN_AUTO_HIDE, HIDE_TASKBAR_ONLY, PINNED_BAR_ON, WIDGET_CLIPBOARD_ON,
-    WIDGET_CLOCK_ON, WIDGET_MEDIA_ON, WIDGET_SYSINFO_ON, WIDGET_VOLUME_ON,
+    get_current_edge, get_replace_cfg, is_dock_off, reset_last_dock_geo, set_replace_cfg,
+    spawn_watchdog_once, ReplaceTaskbarConfig, ACTIVE_MONITOR_IDX, ADAPTIVE_GLASS_ON,
+    AUDIO_VIZ_ON, DOCK_IS_ECO, DOCK_IS_LOCKED, FULLSCREEN_AUTO_HIDE, GAME_FULLSCREEN_ACTIVE,
+    HIDE_TASKBAR_ONLY, PINNED_BAR_ON, WIDGET_CLIPBOARD_ON, WIDGET_CLOCK_ON, WIDGET_MEDIA_ON,
+    WIDGET_SYSINFO_ON, WIDGET_VOLUME_ON,
 };
 use crate::core::window_manager::{self, get_monitor_metrics_by_index, MonitorInfo};
 use crate::win;
 use crate::win::appbar::AppBarEdge;
+use serde::Serialize;
 use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Emitter, Manager};
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DockRuntimeState {
+    pub maximized: bool,
+    pub fullscreen: bool,
+    pub locked: bool,
+    pub replace_taskbar_active: bool,
+    pub appbar_reserved: bool,
+    pub desktop_widget_active: bool,
+    pub is_admin: bool,
+}
+
+#[tauri::command]
+pub fn get_dock_runtime_state(app: AppHandle) -> DockRuntimeState {
+    let locked = DOCK_IS_LOCKED.load(Ordering::SeqCst);
+    let fullscreen = GAME_FULLSCREEN_ACTIVE.load(Ordering::SeqCst);
+    let mon_idx = ACTIVE_MONITOR_IDX.load(Ordering::SeqCst);
+    let m = get_monitor_metrics_by_index(&app, mon_idx);
+    let maximized = if is_dock_off() || locked {
+        false
+    } else if let Some(dock) = app.get_webview_window("dock") {
+        let dock_hwnd = dock.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+        win::fullscreen::is_any_window_maximized_on_monitor(m.x, m.y, m.w, m.h, dock_hwnd)
+    } else {
+        false
+    };
+    let cfg = get_replace_cfg();
+    let appbar_reserved = if cfg.enabled {
+        let bar_logical = if cfg.thickness <= 64.0 {
+            cfg.thickness.clamp(40.0, 64.0)
+        } else {
+            48.0
+        };
+        let phys_thick = (bar_logical * m.scale).round() as i32;
+        win::appbar::is_workarea_reserved(
+            AppBarEdge::from_str(&cfg.edge),
+            m.x,
+            m.y,
+            m.w,
+            m.h,
+            phys_thick,
+        )
+    } else {
+        false
+    };
+    DockRuntimeState {
+        maximized,
+        fullscreen,
+        locked,
+        replace_taskbar_active: cfg.enabled,
+        appbar_reserved,
+        desktop_widget_active: crate::core::state::DESKTOP_WIDGET_ON.load(Ordering::SeqCst),
+        is_admin: crate::commands::system::is_running_as_admin(),
+    }
+}
 
 #[tauri::command]
 pub fn list_monitors(app: AppHandle) -> Vec<MonitorInfo> {
@@ -121,6 +179,12 @@ pub fn set_replace_taskbar(
                         }
                         win::taskbar::preserve_hidden_taskbar_now();
                         win::appbar::set_appbar(raw_isize, edge_enum, m.x, m.y, m.w, m.h, phys_thick);
+                        if !is_dock_off() && !win::fullscreen::is_alt_tab_switcher_active() {
+                            let is_max = win::fullscreen::is_any_window_maximized_on_monitor(
+                                m.x, m.y, m.w, m.h, raw_isize,
+                            );
+                            let _ = app_c.emit("dock:maximized-state", is_max);
+                        }
                         let app_ui = app_c.clone();
                         let _ = app_c.run_on_main_thread(move || {
                             crate::core::window_manager::enforce_z_order(&app_ui);

@@ -25,6 +25,7 @@ import {
   getAudioState,
   getBrightness,
   getDockApps,
+  getDockRuntimeState,
   getMediaState,
   getSystemStatus,
   getWallpaperAccent,
@@ -111,6 +112,7 @@ function runShortcutItem(item: ShortcutItem): void {
 let lastOffState = false;
 let lastHideTbOnly = false;
 let lastReplaceState = false;
+let lastReplaceMonIdx: number | null = null;
 let lastThemeSent = "";
 let lastFsAuto = true;
 let lastAdaptiveGlass = false;
@@ -121,6 +123,27 @@ let lastIslandSig = "";
 let lastHideShortcutArrow: boolean | null = null;
 let lastHideDesktopIcons: boolean | null = null;
 let lastDesktopWidgetSig = "";
+let hasHydratedBoot = false;
+let pendingSettingsRequest = false;
+
+function applyMaximizedVisual(maximized: boolean): void {
+  const isMax = Boolean(maximized);
+  document.documentElement.classList.toggle("has-max-win", isMax && Boolean(store.settings.adaptiveGlass));
+  const changed = shell.classList.contains("pro2-maximized") !== isMax;
+  shell.classList.toggle("pro2-maximized", isMax);
+  if (isMax) {
+    pro2Bar.syncHitRegionsNow();
+  } else if (changed) {
+    pro2Bar.scheduleHitRegionsSync();
+  }
+}
+
+async function syncRuntimeStateFromOS(): Promise<void> {
+  if (!isTauri()) return;
+  const rt = await getDockRuntimeState();
+  if (!rt) return;
+  applyMaximizedVisual(rt.maximized);
+}
 
 function applyAll(fromRemote = false): void {
   const S = store.settings;
@@ -240,14 +263,17 @@ function applyAll(fromRemote = false): void {
   lastEdgeSent = S.pos;
 
   const wantReplace = Boolean(S.replaceTaskbar) && !S.off;
-  const replaceChanged = wantReplace !== lastReplaceState || (wantReplace && edgeUpdated);
+  const monChanged = wantReplace && lastReplaceMonIdx !== null && lastReplaceMonIdx !== S.monitorIndex;
+  const replaceChanged = wantReplace !== lastReplaceState || (wantReplace && edgeUpdated) || monChanged;
   if (replaceChanged) {
     lastReplaceState = wantReplace;
+    lastReplaceMonIdx = S.monitorIndex;
     // Serialize geometry sync strictly AFTER setReplaceTaskbar so sync_dock_geometry
     // NEVER races with stale `replace_enabled=false` and wipes out AppBar on Win10/Win11 boot!
     void setReplaceTaskbar(wantReplace, S.pos, 48, S.monitorIndex).then(() => {
       geo.invalidate();
       geo.syncNow(true);
+      void syncRuntimeStateFromOS();
     });
   }
 
@@ -283,11 +309,12 @@ async function refreshWallpaperAccent(): Promise<void> {
   }
 }
 
-window.setInterval(() => {
+// Event-driven wallpaper accent sync (zero idle GDI polling; triggered by Win32 SPI_SETDESKWALLPAPER)
+void safeListen("system:wallpaper-changed", () => {
   if (store.settings.dynamicWallpaperAccent && !store.settings.off) {
-    void refreshWallpaperAccent();
+    window.setTimeout(() => void refreshWallpaperAccent(), 300);
   }
-}, 30_000);
+});
 
 // Tauri Cross-Window Events
 void safeListen<{
@@ -344,13 +371,7 @@ void safeListen<Partial<DockSettings>>("settings:update", (patch) => {
 });
 
 void safeListen<boolean>("dock:maximized-state", (maximized) => {
-  document.documentElement.classList.toggle("has-max-win", maximized && Boolean(store.settings.adaptiveGlass));
-  shell.classList.toggle("pro2-maximized", Boolean(maximized));
-  if (maximized) {
-    pro2Bar.syncHitRegionsNow();
-  } else {
-    pro2Bar.scheduleHitRegionsSync();
-  }
+  applyMaximizedVisual(maximized);
 });
 
 void safeListen<{ paths?: string[] }>("dock:file-drop", (payload) => {
@@ -402,6 +423,30 @@ void safeListen("taskbar:restored", () => {
 void safeListen("dock:reposition", () => {
   geo.invalidate();
   geo.schedule(60);
+  void syncRuntimeStateFromOS();
+});
+
+void safeListen("dock:flush-state", () => {
+  store.persistNow();
+});
+
+void safeListen("dock:force-resync", () => {
+  lastThemeSent = "";
+  lastReplaceState = false;
+  lastReplaceMonIdx = null;
+  lastIslandSig = "";
+  lastDesktopWidgetSig = "";
+  lastAudioViz = null;
+  lastAdaptiveGlass = !Boolean(store.settings.adaptiveGlass);
+  lastWallpaperDyn = false;
+  applyAll(false);
+  void syncRuntimeStateFromOS();
+  geo.invalidate();
+  if (!store.settings.replaceTaskbar) {
+    geo.syncNow(true);
+  }
+  void safeEmit("desktopwidget:refresh-wallpaper");
+  notify("🔄 Đã đồng bộ lại", "Dock, AppBar & Desktop Widget đã được làm mới");
 });
 
 void safeListen<DockAppEntry[]>("apps:sync", (nextApps) => {
@@ -507,6 +552,10 @@ void safeListen<boolean>("dock:fullscreen-state", (fs) => {
 });
 
 void safeListen("settings:request", () => {
+  if (!hasHydratedBoot) {
+    pendingSettingsRequest = true;
+    return;
+  }
   void broadcastSettings(store.settings);
   void safeEmit("shortcuts:sync", store.shortcuts);
   void safeEmit("tabs:sync", browserTabs);
@@ -531,10 +580,42 @@ document.addEventListener("contextmenu", (e) => e.preventDefault());
 // Boot
 async function hydrateAndSync(): Promise<void> {
   await store.hydrate();
+  hasHydratedBoot = true;
   applyAll();
   pushHotkeysToOS();
-  window.setTimeout(() => geo.syncNow(true), 160);
-  window.setTimeout(() => geo.syncNow(true), 420);
+  if (pendingSettingsRequest) {
+    pendingSettingsRequest = false;
+    void broadcastSettings(store.settings);
+    void safeEmit("shortcuts:sync", store.shortcuts);
+  }
+  // Query live OS maximized state immediately so post-update / restart while a browser is
+  // already maximized NEVER gets stuck in floating home mode!
+  void syncRuntimeStateFromOS();
+
+  if (isTauri()) {
+    void getDockApps().then((list) => {
+      if (list?.length) {
+        realApps = list;
+        pro2Bar.setApps(list);
+      }
+    });
+  }
+
+  // Re-verify live OS state & re-broadcast hydrated settings to late-booting child windows
+  // (desktopwidget / island) without racing against setReplaceTaskbar.
+  window.setTimeout(() => {
+    void syncRuntimeStateFromOS();
+    void broadcastSettings(store.settings);
+    pro2Bar.scheduleHitRegionsSync();
+  }, 650);
+  window.setTimeout(() => {
+    void syncRuntimeStateFromOS();
+    void broadcastSettings(store.settings);
+    if (!store.settings.replaceTaskbar) {
+      geo.syncNow(true);
+    }
+    pro2Bar.scheduleHitRegionsSync();
+  }, 1600);
 }
 
 geo.attach();
@@ -559,12 +640,6 @@ if (isTauri()) {
   });
   void getSystemStatus().then((st) => {
     if (st) pro2Bar.setSystemStatus(st);
-  });
-  void getDockApps().then((list) => {
-    if (list?.length) {
-      realApps = list;
-      pro2Bar.setApps(list);
-    }
   });
   window.setTimeout(() => {
     if (!store.settings.autoCheckUpdate) return;

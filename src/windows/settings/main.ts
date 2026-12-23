@@ -58,7 +58,7 @@ import { APP_VERSION, NAV_TABS, TAB_COLORS, type SettingsTab } from "./ui-helper
 import { showSettingsToast } from "./toast";
 import { applyRangeSliderValue } from "./range-handler";
 import { renderAppearanceTab } from "./tabs/appearance";
-import { renderWidgetTab } from "./tabs/widget";
+import { renderWidgetTab, type DepthStatusInfo } from "./tabs/widget";
 import { renderHorizTab } from "./tabs/horiz";
 import { renderSystemTab } from "./tabs/system";
 import { renderShortcutsTab } from "./tabs/shortcuts";
@@ -162,6 +162,7 @@ let updateResult: UpdateCheckResult | null = null;
 let updateError = "";
 let diagReport: DiagnosticsReport | null = null;
 let diagCopied = false;
+let depthStatus: DepthStatusInfo | null = null;
 let activeFolderId = "";
 let folderDraftName = "";
 
@@ -255,7 +256,7 @@ function renderTabBody(): string {
     case "pro2":
       return renderAppearanceTab(S);
     case "widget":
-      return renderWidgetTab(S, monitors);
+      return renderWidgetTab(S, monitors, depthStatus);
     case "horiz":
       return renderHorizTab(S);
     case "system":
@@ -390,7 +391,7 @@ cd.addEventListener("click", (e) => {
   }
 
   const t = target?.closest<HTMLElement>(
-    "[data-l],[data-th],[data-pos],[data-wm],[data-mon],[data-ah],[data-t],[data-nt],[data-sc],[data-sv],[data-rtb],[data-pin],[data-add-custom-path],[data-apps-rescan],[data-sc-vis],[data-sc-del],[data-add-macro],[data-as],[data-admin],[data-doom],[data-prof],[data-lowend],[data-desk-ico],[data-pick],[data-gem-eye],[data-gem-fetch],[data-gem-mdl],[data-gem-test],[data-gem-save],[data-dw-th],[data-dw-pos],[data-dw-col],[data-dw-acc],[data-dw-depth-tg],[data-dw-fine-rst],[data-dw-refresh-wp],[data-dw-mm],[data-dw-pick-dir],[data-dw-clr-dir],[data-dw-vloop],[data-dw-vmute],[data-dw-next-slide],[data-dw-spause],[data-dw-fps],[data-dock-col],[data-ln],[data-snip],[data-exp],[data-imp],[data-ed-go],[data-ed-rst],[data-logs],[data-sreset],[data-upd-chk],[data-upd-go],[data-upd-open],[data-css-save],[data-th-exp],[data-th-imp],[data-fld-add],[data-fld-sel],[data-fld-del],[data-mini-w],[data-mini-mv],[data-isl-test],[data-ra-tg],[data-ra-mv],[data-ra-rst],[data-diag-chk],[data-diag-copy],[data-ram-gc]"
+    "[data-l],[data-th],[data-pos],[data-wm],[data-mon],[data-ah],[data-t],[data-nt],[data-sc],[data-sv],[data-rtb],[data-pin],[data-add-custom-path],[data-apps-rescan],[data-sc-vis],[data-sc-del],[data-add-macro],[data-as],[data-admin],[data-doom],[data-prof],[data-lowend],[data-desk-ico],[data-pick],[data-gem-eye],[data-gem-fetch],[data-gem-mdl],[data-gem-test],[data-gem-save],[data-dw-th],[data-dw-pos],[data-dw-col],[data-dw-acc],[data-dw-depth-tg],[data-dw-fine-rst],[data-dw-refresh-wp],[data-dw-mm],[data-dw-pick-dir],[data-dw-clr-dir],[data-dw-vloop],[data-dw-vmute],[data-dw-next-slide],[data-dw-spause],[data-dw-fps],[data-dock-col],[data-ln],[data-snip],[data-exp],[data-imp],[data-ed-go],[data-ed-rst],[data-logs],[data-sreset],[data-upd-chk],[data-upd-go],[data-upd-open],[data-css-save],[data-th-exp],[data-th-imp],[data-fld-add],[data-fld-sel],[data-fld-del],[data-mini-w],[data-mini-mv],[data-isl-test],[data-ra-tg],[data-ra-mv],[data-ra-rst],[data-diag-chk],[data-diag-copy],[data-ram-gc],[data-force-resync]"
   );
   if (!t) return;
 
@@ -657,6 +658,7 @@ cd.addEventListener("click", (e) => {
       },
       S.pos
     );
+    void safeEmit("dock:flush-state");
     void installGithubUpdate(updateResult.downloadUrl, updateResult.assetName).catch((err) => {
       updateInstalling = false;
       updateError = String(err || "Cập nhật thất bại");
@@ -673,6 +675,12 @@ cd.addEventListener("click", (e) => {
 
   if (t.dataset.logs) {
     void openLogsFolder();
+    return;
+  }
+
+  if (t.dataset.forceResync) {
+    void safeEmit("dock:force-resync");
+    showSettingsToast("🔄 Đã gửi lệnh đồng bộ lại toàn bộ Dock, AppBar & Widget");
     return;
   }
 
@@ -1447,9 +1455,16 @@ void safeListen<{ title: string; body: string }>("notifications:push", (payload)
   }
 });
 
+void safeListen<DepthStatusInfo>("desktopwidget:depth-status", (st) => {
+  if (!st || !st.label) return;
+  depthStatus = st;
+  if (activeTab === "widget") drawS();
+});
+
 drawS();
 window.requestAnimationFrame(() => void safeInvoke("show_settings_ready"));
 void refreshMonitors();
 void refreshAutostart();
 void refreshPinnedApps();
 void safeEmit("settings:request");
+void safeEmit("desktopwidget:depth-status-request");

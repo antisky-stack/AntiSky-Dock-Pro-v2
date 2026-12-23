@@ -257,10 +257,17 @@ pub fn run() {
                 true,
                 None::<&str>,
             )?;
+            let resync_i = MenuItem::with_id(
+                app,
+                "resync",
+                "Đồng bộ lại Dock & Widget",
+                true,
+                None::<&str>,
+            )?;
             let quit_i = MenuItem::with_id(app, "quit", "Thoát antiSky dock pro 2", true, None::<&str>)?;
             let menu = Menu::with_items(
                 app,
-                &[&toggle_i, &settings_i, &reset_layout_i, &restore_tb_i, &quit_i],
+                &[&toggle_i, &settings_i, &resync_i, &reset_layout_i, &restore_tb_i, &quit_i],
             )?;
 
             let mut tray_builder = TrayIconBuilder::new()
@@ -282,6 +289,9 @@ pub fn run() {
                         let edge = get_current_edge();
                         let _ = window_manager::set_dock_off(app, false, &edge, None);
                         let _ = app.emit("dock:safe-reset", ());
+                    }
+                    "resync" => {
+                        let _ = app.emit("dock:force-resync", ());
                     }
                     "restore_tb" => {
                         let _ = commands::dock::restore_system_taskbar(app.clone());
@@ -318,6 +328,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::dock::list_monitors,
+            commands::dock::get_dock_runtime_state,
             commands::dock::sync_dock_geometry,
             commands::dock::set_dock_off,
             commands::dock::set_dock_eco_mode,

@@ -23,11 +23,12 @@ pub fn spawn_shell_guardian(app: AppHandle) {
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, RegisterClassW,
         RegisterShellHookWindow, RegisterWindowMessageW, TranslateMessage, MSG, WINDOW_EX_STYLE,
-        WM_DISPLAYCHANGE, WM_POWERBROADCAST, WNDCLASSW, WS_OVERLAPPED,
+        WM_DISPLAYCHANGE, WM_POWERBROADCAST, WM_SETTINGCHANGE, WNDCLASSW, WS_OVERLAPPED,
     };
 
     const PBT_APMRESUMESUSPEND: usize = 0x0007;
     const PBT_APMRESUMEAUTOMATIC: usize = 0x0012;
+    const SPI_SETDESKWALLPAPER: usize = 0x0014;
     const HSHELL_WINDOWDESTROYED: usize = 2;
     const HSHELL_WINDOWACTIVATED: usize = 4;
     const HSHELL_RUDEAPPACTIVATED: usize = 0x8004;
@@ -130,6 +131,12 @@ pub fn spawn_shell_guardian(app: AppHandle) {
             {
                 trigger_recovery("WM_POWERBROADCAST resume", true, true);
                 LRESULT(1)
+            }
+            WM_SETTINGCHANGE if wparam.0 == SPI_SETDESKWALLPAPER => {
+                if let Some(app) = GUARDIAN_APP.get() {
+                    let _ = app.emit("system:wallpaper-changed", ());
+                }
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, msg, wparam, lparam),
         }

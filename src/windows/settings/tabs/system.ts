@@ -149,6 +149,7 @@ export function renderSystemTab(ctx: SystemTabContext): string {
         `</div>`
       : `<div style="padding:4px 18px 10px;font-size:12px;color:#8b95a7">Bấm "🩺 Chẩn đoán ngay" để xem RAM thực tế, thiết bị WASAPI, số lần tự hồi phục AppBar, nguồn điện và danh sách cửa sổ WebView2.</div>`) +
     `<div class="sp-acts" style="justify-content:flex-end">` +
+    `<button class="sb" data-force-resync="1">🔄 Đồng bộ lại ngay</button>` +
     `<button class="sb" data-ram-gc="1">🧹 Dọn RAM ngay</button>` +
     `<button class="sb on" data-diag-chk="1">🩺 Chẩn đoán ngay</button>` +
     (diagReport ? `<button class="sb" data-diag-copy="1">${diagCopied ? "✅ Đã copy!" : "📋 Copy báo cáo"}</button>` : "") +

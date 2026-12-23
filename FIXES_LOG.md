@@ -414,6 +414,52 @@
 - **Đã sửa:** Thay bằng `anchor_desktop_widgets_above_host(app, &dw_hwnds)` dùng `GetWindow(desktop_host, GW_HWNDPREV)` để luôn neo cố định `desktopwidget` **ngay phía trên `Progman`/`WorkerW`** và **ngay dưới toàn bộ cửa sổ app thường** (nếu đã đúng chỗ thì bỏ qua 0 lệnh `SetWindowPos` → hết nháy khi `Win+D` và không bao giờ biến mất khi bấm vào ứng dụng!).
 - **Bất biến cần giữ:** Không bao giờ đẩy `desktopwidget` xuống `HWND_BOTTOM` khi tìm thấy `desktop_host` (`Progman`/`WorkerW` chứa `SHELLDLL_DefView`); luôn neo ngay phía trên `desktop_host` qua `GW_HWNDPREV`.
 
+---
+
+## 36. Mở app ở quyền User thường khi Dock chạy Admin, chống bể theme Depth Effect trên ảnh phức tạp & fix triệt để lệch trạng thái/setting sau khi cập nhật
+- **Files:** `src-tauri/Cargo.toml`, `src-tauri/src/win/windows_tracker.rs`, `src-tauri/src/win/macros.rs`, `src-tauri/src/commands/dock.rs`, `src-tauri/src/lib.rs`, `src/core/tauri-bridge.ts`, `src/windows/dock/main.ts`, `src/windows/desktopwidget/canvas-themes.ts`, `src/windows/desktopwidget/main.ts`, `src/windows/island/main.ts`.
+- **Nguyên nhân & Đã sửa:**
+  1. **Mở app không kế thừa quyền Admin từ Dock:** `activate_or_launch_app`, `open_files_with_app`, `run_macro` trước đây gọi thẳng `ShellExecuteW` từ tiến trình Dock. Đã thêm `launch_unelevated_or_default` dùng COM `IShellWindows` → `IShellDispatch2::ShellExecute` ủy quyền cho `explorer.exe` (quyền Medium/User thường) khi Dock đang chạy Admin (tự fallback `ShellExecuteW` nếu Explorer chưa sẵn sàng).
+  2. **Depth Effect bỏ qua ảnh phức tạp thay vì ép cắt làm bể theme:** bổ sung kiểm tra mật độ cạnh vùng nền trên (`>24%`), độ vỡ/răng cưa biên mask (`compactness > 22`), chạm mép trên (`top5FgRatio > 0.30`) trong `skyFront` và kiểm tra độ mơ hồ (`fuzzyRatio > 0.38`) + vùng đồng hồ (`topRatio > 0.72`) trong `runPersonSeg`, đồng thời nâng cache key lên `v3:`.
+  3. **Sửa triệt để lỗi sau khi cập nhật/khởi động lại trong trình duyệt khiến Dock kẹt ở chế độ trang chủ & setting không ăn:**
+     - Worker `fullscreen` trước đây emit `"dock:maximized-state": true` lúc `dock` WebView2 chưa kịp mount listener rồi giữ `LAST_MAXIMIZED_STATE = true` không emit lại. Đã thêm command `get_dock_runtime_state` truy vấn trực tiếp OS và gọi ngay sau `hydrate()` + trong `set_replace_taskbar` verify thread + nhịp kiểm chứng `650ms`/`1600ms`.
+     - Loại bỏ 2 timer `geo.syncNow(true)` (`160ms`/`420ms`) đua với `setReplaceTaskbar`, bổ sung `monitorIndex` vào `replaceChanged`, đợi `hydrate()` xong mới gọi `getDockApps()`, giữ hàng đợi `settings:request` trước khi hydrate xong và thêm retry handshake (`450ms`/`1200ms`/`2600ms`) ở `desktopwidget` & `island`.
+- **Bất biến cần giữ:** Mọi đường mở app/tệp/macro từ Dock phải đi qua `launch_unelevated_or_default`; `dock/main.ts` phải luôn gọi `syncRuntimeStateFromOS()` sau `hydrate()` và không trả lời `settings:request` trước khi `hasHydratedBoot = true`.
+
+---
+
+## 37. Nâng cấp độ ổn định & hiệu năng: 1-Click Re-sync, bỏ polling GDI nền, trạng thái Depth Effect & bàn giao cập nhật an toàn
+- **Files:** `src-tauri/src/commands/dock.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/win/shell_guardian.rs`, `src-tauri/src/core/updater.rs`, `src/core/tauri-bridge.ts`, `src/windows/dock/main.ts`, `src/windows/desktopwidget/canvas-themes.ts`, `src/windows/desktopwidget/main.ts`, `src/windows/settings/tabs/system.ts`, `src/windows/settings/tabs/widget.ts`, `src/windows/settings/main.ts`.
+- **Đã triển khai:**
+  1. **Mở rộng `get_dock_runtime_state` & nút "Đồng bộ lại ngay":** bổ sung `replaceTaskbarActive`, `appbarReserved`, `desktopWidgetActive`, `isAdmin`; thêm nút **🔄 Đồng bộ lại ngay** trong Cài đặt → Chẩn đoán nhanh và mục **Đồng bộ lại Dock & Widget** trên menu Tray (`dock:force-resync`), đồng thời gọi `syncRuntimeStateFromOS()` cả khi nhận `dock:reposition` sau Sleep/Wake hoặc DisplayChange.
+  2. **0% idle GDI polling khi đổi hình nền:** bắt `WM_SETTINGCHANGE (SPI_SETDESKWALLPAPER)` trong `shell_guardian.rs` → phát `"system:wallpaper-changed"`; gỡ `setInterval(30_000)` ở `dock/main.ts` và gỡ `refreshWallpaperContrast()` trong `setInterval(6500)` ở `desktopwidget/main.ts` (chỉ đo lại màu chữ khi thực sự đổi hình nền/slide/theme).
+  3. **Báo trạng thái Depth Effect rõ ràng trong Cài đặt Widget:** `canvas-themes.ts` phát `"desktopwidget:depth-status"` phân biệt rõ `ai-ok`, `sky-ok`, `skipped-complex`, `offline`, `loading`, hiển thị trực tiếp ngay dưới công tắc Depth Effect.
+  4. **Làm mượt bàn giao cập nhật 1 chạm (`updater.rs`):** phát `"dock:flush-state"` ép lưu `state.json` trước khi thoát, ghi log version cũ → mới, truyền `--restart-admin` cho bản mới chạy retry mutex, chủ động `release_instance_mutex()` và thêm fallback `std::process::exit(0)` sau 1.5s.
+- **Bất biến cần giữ:** Không quay lại polling GDI chu kỳ cố định khi chưa đổi hình nền; `install_github_update` luôn phải gọi `release_instance_mutex()` và gỡ AppBar trước `app.exit(0)`.
+
+---
+
+## 38. Sửa lỗi bấm app đang mở trên Dock không bật lên được (Foreground Lock & app Admin như Task Manager)
+- **Files:** `src-tauri/src/win/windows_tracker.rs`, `src/core/tauri-bridge.ts`, `src/components/pro2-bar.ts`.
+- **Nguyên nhân:**
+  1. Cửa sổ `dock` dùng `WS_EX_NOACTIVATE` nên đôi khi không giữ quyền Foreground Lock; `activate_or_launch_app` trước đây bỏ qua giá trị trả về của `SetForegroundWindow`, không gọi `ShowWindowAsync` / `SwitchToThisWindow(hwnd, true)` / `SendInput(VK_MENU)` fallback khi cửa sổ bị thu nhỏ hoặc bị kẹt sau app khác.
+  2. Các app chạy quyền Admin (`Task Manager`, `Regedit`, `XAMPP Admin`...) bị Windows UIPI chặn hoàn toàn mọi thao tác `ShowWindow` / `SetForegroundWindow` từ Dock quyền thường nhưng code trước đây im lặng trả `Ok(())`.
+- **Đã sửa:**
+  - `windows_tracker.rs`: bổ sung chuỗi fallback `ShowWindowAsync` → `SwitchToThisWindow(hwnd, true)` → `SendInput(VK_MENU)` + `SetForegroundWindow` khi cửa sổ chưa lên foreground; thêm `is_hwnd_elevated_uipi_blocked(hwnd)` phát hiện chính xác cửa sổ Admin bị UIPI chặn và trả lỗi `UIPI_ADMIN`.
+  - `tauri-bridge.ts` & `pro2-bar.ts`: `activateApp` trả lỗi thay vì nuốt im; hiển thị thông báo `🔒 <App> cần quyền Admin` hướng dẫn bật Admin cho Dock (kết hợp mục #36: app mới mở từ Dock vẫn giữ quyền User thường).
+- **Bất biến cần giữ:** Luôn giữ chuỗi fallback `SwitchToThisWindow` + `SendInput(VK_MENU)` trong `activate_or_launch_app` để vượt Foreground Lock trên cả Win 10 & Win 11.
+
+---
+
+## 39. Tối ưu RAM & GPU cho Desktop Widget Slider và tự giải phóng cửa sổ Settings sau 5 phút ẩn (v2.3.4)
+- **Files:** `src/windows/desktopwidget/canvas-themes.ts`, `src/windows/desktopwidget/main.ts`, `src-tauri/src/commands/windows/mod.rs`.
+- **Đã triển khai:**
+  1. **Downscale ảnh 4K/8K về đúng kích thước màn hình (`downscaleImageForViewport`):** giải phóng ngay ảnh RGBA gốc sau khi resize, tiết kiệm 50–120 MB RAM/VRAM trên slider ảnh độ phân giải cao.
+  2. **Preload + Crossfade mượt 440ms & xả decoder video ngay (`bgVideoEl.load()`):** preload trước ảnh kế tiếp 2 giây (`img.decode()`), crossfade mượt khi đổi slide và xả ngay buffer hardware video decoder khi chuyển từ video sang ảnh.
+  3. **0 redraw thừa & hạ idle GPU về ~0%:** cache signature `(bg, front, W, H, drawFg)` trong `renderClassicDepthLayers`, giới hạn DPR canvas `#viz` ở `1.5`, và hạ Canvas themes xuống `2 FPS` (`500ms`) khi không phát nhạc (`idleNoMusic`).
+  4. **Idle auto-destroy cửa sổ `settings` sau 5 phút ẩn:** dùng `SETTINGS_HIDE_GEN` — mở lại trong 5 phút vẫn tức thì `<16ms`, nhưng đóng lâu không dùng sẽ tự `destroy_window_deferred("settings")` thu hồi ~40–60 MB RAM WebView2.
+- **Bất biến cần giữ:** Không `destroy()` 4 cửa sổ giữ sống (`dock`, `launcher`, `contextmenu`, `preview`); chỉ auto-destroy `settings` sau thời gian ẩn dài và hủy ngay timer nếu `SETTINGS_HIDE_GEN` thay đổi.
+
 
 
 

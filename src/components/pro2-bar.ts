@@ -1003,7 +1003,17 @@ export class Pro2Bar {
         } else if (app.hwnd && this.flashingHwnds.delete(app.hwnd)) {
           target.classList.remove("pro2-attn");
         }
-        void activateApp(app.hwnd, app.path, false);
+        void activateApp(app.hwnd, app.path, false).then((err) => {
+          if (err && err.includes("UIPI_ADMIN")) {
+            void pushNotification(
+              {
+                title: `🔒 ${app.name} cần quyền Admin`,
+                body: "Ứng dụng này đang chạy quyền Admin nên Windows chặn bật từ Dock thường — hãy bật 'Khởi động lại Admin' trong Cài đặt → Game & Hệ thống (app mới mở từ Dock vẫn chạy quyền thường).",
+              },
+              this.store.settings.pos
+            );
+          }
+        });
       }
       this.resetCenterHover();
       this.onAppActivated();
