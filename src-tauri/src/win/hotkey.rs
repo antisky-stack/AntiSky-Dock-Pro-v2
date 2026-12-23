@@ -190,6 +190,7 @@ pub fn spawn_emergency_hotkey(app: AppHandle) {
                     });
                 } else if id == DESKTOP_ICONS_ID {
                     let visible = crate::commands::system::toggle_desktop_icons(None);
+                    let _ = app.emit("desktop-icons:changed", visible);
                     let _ = app.emit(
                         "island:alert",
                         serde_json::json!({

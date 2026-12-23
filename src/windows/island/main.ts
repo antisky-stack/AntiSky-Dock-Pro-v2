@@ -107,9 +107,114 @@ interface TimerState {
 }
 
 let activeAlert: IslandAlert | null = null;
+const alertQueue: IslandAlert[] = [];
+const recentAlertMap = new Map<string, number>();
+const ALERT_DEDUP_MS = 10_000;
+const MAX_ALERT_QUEUE = 4;
 let shelfItems: ShelfItem[] = [];
 let isDragHovering = false;
 let timerState: TimerState | null = null;
+
+function isReportAlert(alert: IslandAlert): boolean {
+  return Boolean(
+    alert.actionUrl?.includes("nasani.vn") ||
+      alert.urgency === "warn" ||
+      alert.urgency === "urgent"
+  );
+}
+
+function isDuplicateAlert(alert: IslandAlert): boolean {
+  const now = Date.now();
+  for (const [k, ts] of recentAlertMap.entries()) {
+    if (now - ts > ALERT_DEDUP_MS) recentAlertMap.delete(k);
+  }
+  const sig = `${(alert.title || "").trim()}|${(alert.body || "").trim()}`.toLowerCase();
+  const prevBySig = recentAlertMap.get(sig);
+  if (prevBySig && now - prevBySig < ALERT_DEDUP_MS) return true;
+  if (alert.id) {
+    const prevById = recentAlertMap.get(`id:${alert.id}`);
+    if (prevById && now - prevById < ALERT_DEDUP_MS) return true;
+    recentAlertMap.set(`id:${alert.id}`, now);
+  }
+  recentAlertMap.set(sig, now);
+  return false;
+}
+
+function enqueueAlert(alert: IslandAlert): void {
+  if (!settings.dynamicIsland) return;
+  if (settings.dynamicIslandReportsOnly && !isReportAlert(alert)) return;
+  if (isDuplicateAlert(alert)) return;
+
+  if (activeAlert) {
+    // Urgent alerts preempt non-urgent alerts; otherwise queue cleanly (max 4)
+    if (alert.urgency === "urgent" && activeAlert.urgency !== "urgent") {
+      showTransientAlert(alert);
+      return;
+    }
+    if (alertQueue.length < MAX_ALERT_QUEUE) {
+      alertQueue.push(alert);
+    }
+    return;
+  }
+  showTransientAlert(alert);
+}
+
+function clearAlertTimers(): void {
+  window.clearTimeout(alertDismissTimer);
+  window.clearTimeout(alertExpandTimer);
+  window.clearTimeout(alertCloseTimer);
+  window.clearTimeout(alertShrinkHitTimer);
+}
+
+function finishAlertToCompactAndClose(): void {
+  clearAlertTimers();
+  if (!activeAlert) return;
+
+  // Bước 3a: Thu nhỏ mượt từ thẻ mở rộng về thanh nhỏ (Compact Pill)
+  expanded = false;
+  render();
+
+  // Chờ CSS transition thu gọn xong (380ms) rồi mới thu nhỏ vùng Win32 SetWindowRgn về 218×40
+  alertShrinkHitTimer = window.setTimeout(() => {
+    if (isHovered || expanded) return;
+    void setDynamicIsland(true, false, true);
+
+    // Bước 3b: Giữ thanh nhỏ 340ms rồi đóng gọn hoặc phát thông báo kế tiếp trong hàng đợi
+    alertCloseTimer = window.setTimeout(() => {
+      if (isHovered || expanded) return;
+      const next = alertQueue.shift();
+      if (next) {
+        showTransientAlert(next);
+        return;
+      }
+      if (!settings.dynamicIsland || isIslandHiddenWhenIdle()) {
+        pill.classList.add("isl-out");
+        alertExpandTimer = window.setTimeout(() => {
+          activeAlert = null;
+          pill.classList.remove("isl-out");
+          void setDynamicIsland(Boolean(settings.dynamicIsland), false, false);
+          render();
+        }, 240);
+      } else {
+        activeAlert = null;
+        render();
+      }
+    }, 340);
+  }, 380);
+}
+
+function dismissAlertImmediately(): void {
+  clearAlertTimers();
+  const next = alertQueue.shift();
+  if (next) {
+    showTransientAlert(next);
+    return;
+  }
+  activeAlert = null;
+  expanded = false;
+  void setDynamicIsland(Boolean(settings.dynamicIsland), false, !isIslandHiddenWhenIdle());
+  render();
+}
 
 function isIslandHiddenWhenIdle(): boolean {
   if (shelfItems.length > 0 || timerState || isDragHovering) return false;
@@ -120,7 +225,7 @@ function scheduleAutoHide(ms: number): void {
   window.clearTimeout(autoHideTimer);
   if (!settings.dynamicIsland || !isIslandHiddenWhenIdle()) return;
   autoHideTimer = window.setTimeout(() => {
-    if (isHovered) {
+    if (isHovered || activeAlert) {
       scheduleAutoHide(2500);
       return;
     }
@@ -133,16 +238,16 @@ function scheduleAutoHide(ms: number): void {
 
 let alertExpandTimer = 0;
 let alertCloseTimer = 0;
+let alertShrinkHitTimer = 0;
 
 function showTransientAlert(alert: IslandAlert): void {
   activeAlert = alert;
   window.clearTimeout(leaveTimer);
-  window.clearTimeout(alertDismissTimer);
-  window.clearTimeout(alertExpandTimer);
-  window.clearTimeout(alertCloseTimer);
+  window.clearTimeout(autoHideTimer);
+  clearAlertTimers();
   pill.classList.remove("closing");
 
-  // Stage 1 (iPhone-style): slide down as compact pill first
+  // Bước 1: Hiện dạng thanh nhỏ gọn (Compact Pill 214×38)
   expanded = false;
   pill.classList.add("isl-out");
   void setDynamicIsland(true, false, true);
@@ -153,36 +258,20 @@ function showTransientAlert(alert: IslandAlert): void {
     });
   });
 
-  // Stage 2: after compact pill is clearly visible (500ms), smoothly morph/expand into full alert card
+  // Bước 2: Sau 450ms, mở rộng vùng Win32 SetWindowRgn TRƯỚC rồi morph mượt sang thẻ thông báo đầy đủ
   alertExpandTimer = window.setTimeout(() => {
     if (!activeAlert || activeAlert.id !== alert.id) return;
+    void setDynamicIsland(true, true, true);
     expanded = true;
     render();
-  }, 500);
+  }, 450);
 
-  // Stage 3: smoothly morph/shrink back into compact pill
+  // Bước 3: Hết thời gian hiển thị → thu về thanh nhỏ → đóng mượt
   const durMs = Math.max(3, Math.min(45, alert.durationSec || 4)) * 1000;
   alertDismissTimer = window.setTimeout(() => {
     if (isHovered) return;
-    expanded = false;
-    render();
-
-    // Stage 4: hold compact pill for 420ms, then slide up & close cleanly
-    alertCloseTimer = window.setTimeout(() => {
-      if (!settings.dynamicIsland || isIslandHiddenWhenIdle()) {
-        pill.classList.add("isl-out");
-        alertExpandTimer = window.setTimeout(() => {
-          activeAlert = null;
-          pill.classList.remove("isl-out");
-          void setDynamicIsland(Boolean(settings.dynamicIsland), false, false);
-          render();
-        }, 260);
-      } else {
-        activeAlert = null;
-        render();
-      }
-    }, 420);
-  }, durMs + 500);
+    finishAlertToCompactAndClose();
+  }, durMs + 450);
 }
 
 function resolveCover(m: MediaState): { src: string | null; fallback: string } {
@@ -408,6 +497,7 @@ wrap.addEventListener("mouseenter", () => {
   isHovered = true;
   window.clearTimeout(leaveTimer);
   window.clearTimeout(autoHideTimer);
+  if (activeAlert) clearAlertTimers();
   pill.classList.remove("closing");
   if (!expanded) {
     expanded = true;
@@ -420,14 +510,11 @@ wrap.addEventListener("mouseleave", () => {
   isHovered = false;
   window.clearTimeout(leaveTimer);
   if (activeAlert) {
-    window.clearTimeout(alertDismissTimer);
+    clearAlertTimers();
     alertDismissTimer = window.setTimeout(() => {
       if (isHovered) return;
-      activeAlert = null;
-      expanded = false;
-      void setDynamicIsland(true, false, !isIslandHiddenWhenIdle());
-      render();
-    }, 3500);
+      finishAlertToCompactAndClose();
+    }, 1800);
     return;
   }
   leaveTimer = window.setTimeout(() => {
@@ -452,21 +539,13 @@ pill.addEventListener("click", (e) => {
 
   if (target.closest("[data-alert-go]") && activeAlert?.actionUrl) {
     const url = activeAlert.actionUrl;
-    activeAlert = null;
-    expanded = false;
-    window.clearTimeout(alertDismissTimer);
     void executeMacro("url", url);
-    void setDynamicIsland(true, false, !isIslandHiddenWhenIdle());
-    render();
+    dismissAlertImmediately();
     return;
   }
 
   if (target.closest("[data-alert-x]")) {
-    activeAlert = null;
-    expanded = false;
-    window.clearTimeout(alertDismissTimer);
-    void setDynamicIsland(true, false, !isIslandHiddenWhenIdle());
-    render();
+    dismissAlertImmediately();
     return;
   }
 
@@ -563,9 +642,10 @@ pill.addEventListener("click", (e) => {
   }
 });
 
-// Continuously cycle animated face icon every 5.5 seconds
+// Continuously cycle animated face icon every 5.5 seconds (never re-render over an active alert!)
 window.setInterval(() => {
   faceIdx = (faceIdx + 1) % FACES.length;
+  if (activeAlert || isDragHovering) return;
   faceJustChanged = true;
   render();
 }, 5500);
@@ -577,7 +657,7 @@ window.setInterval(() => {
     if (timerState.remSec === 0) {
       const doneLabel = timerState.label;
       timerState = null;
-      showTransientAlert({
+      enqueueAlert({
         id: `pomo_done_${Date.now()}`,
         title: `⏱️ Hết giờ ${doneLabel}!`,
         body: "Nghỉ mắt 5 phút và uống nước nhé",
@@ -586,9 +666,10 @@ window.setInterval(() => {
       });
       return;
     }
-    render();
+    if (!activeAlert) render();
     return;
   }
+  if (activeAlert || isDragHovering) return;
   if (media?.hasSession) {
     if (media.playing && (media.duration === 0 || media.position < media.duration)) {
       media.position++;
@@ -667,14 +748,14 @@ void safeListen<DockSettings>("settings:sync", (next) => {
 });
 
 void safeListen<IslandAlert>("island:alert", (alert) => {
+  if (!alert?.title) return;
   if (alert.actionUrl?.includes("nasani.vn") && settings.nasaniReportAlerts === false) return;
-  showTransientAlert(alert);
+  enqueueAlert(alert);
 });
 
 void safeListen<{ title: string; body: string }>("notifications:push", (payload) => {
-  if (!settings.dynamicIsland || settings.dynamicIslandReportsOnly) return;
   if (!payload?.title) return;
-  showTransientAlert({
+  enqueueAlert({
     id: `notif_${Date.now()}`,
     title: payload.title,
     body: payload.body || "",
@@ -690,18 +771,20 @@ void safeListen<MediaState>("media:sync", (next) => {
   const nextKey = `${nextTrack}|${next.playing}|${next.coverDataUrl?.length || 0}`;
   media = next;
   if (prevKey !== nextKey) {
-    render();
-    if (prevTrack && prevTrack !== nextTrack && next.hasSession) {
-      if (settings.dynamicIsland && settings.dynamicIslandAutoHide && !settings.dynamicIslandReportsOnly && !activeAlert) {
-        void setDynamicIsland(true, expanded, true);
-        scheduleAutoHide(5500);
+    if (!activeAlert && !isDragHovering) {
+      render();
+      if (prevTrack && prevTrack !== nextTrack && next.hasSession) {
+        if (settings.dynamicIsland && settings.dynamicIslandAutoHide && !settings.dynamicIslandReportsOnly) {
+          void setDynamicIsland(true, expanded, true);
+          scheduleAutoHide(5500);
+        }
+        pill.classList.remove("track-in");
+        void pill.offsetWidth;
+        pill.classList.add("track-in");
+        window.setTimeout(() => pill.classList.remove("track-in"), 360);
       }
-      pill.classList.remove("track-in");
-      void pill.offsetWidth;
-      pill.classList.add("track-in");
-      window.setTimeout(() => pill.classList.remove("track-in"), 360);
     }
-  } else {
+  } else if (!activeAlert && !isDragHovering) {
     updateProgressDom();
   }
 });
@@ -711,7 +794,7 @@ void safeListen<boolean>("dock:fullscreen-state", (fs) => {
     void getMediaState().then((m) => {
       if (m) {
         media = m;
-        render();
+        if (!activeAlert && !isDragHovering) render();
       }
     });
   }
@@ -719,7 +802,7 @@ void safeListen<boolean>("dock:fullscreen-state", (fs) => {
 
 void safeListen<TabItem[]>("tabs:sync", (next) => {
   tabs = next;
-  if (media?.hasSession) render();
+  if (media?.hasSession && !activeAlert && !isDragHovering) render();
 });
 
 void listenAudioSpectrum((bands) => {

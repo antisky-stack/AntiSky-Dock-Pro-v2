@@ -50,6 +50,7 @@ import {
   syncDesktopWidget,
   syncGlobalHotkeys,
   toggleCalendarWindow,
+  toggleDesktopIcons,
   toggleLauncherWindow,
   toggleMute,
 } from "../../core/tauri-bridge";
@@ -118,6 +119,7 @@ let lastWallpaperDyn = false;
 let lastEdgeSent = "";
 let lastIslandSig = "";
 let lastHideShortcutArrow: boolean | null = null;
+let lastHideDesktopIcons: boolean | null = null;
 let lastDesktopWidgetSig = "";
 
 function applyAll(fromRemote = false): void {
@@ -150,6 +152,23 @@ function applyAll(fromRemote = false): void {
   if (islandSig !== lastIslandSig) {
     lastIslandSig = islandSig;
     void setDynamicIsland(wantIsland, false, wantIsland && !wantIslandAutoHide);
+  }
+
+  const wantHideDesktop = Boolean(S.hideDesktopIcons);
+  if (wantHideDesktop !== lastHideDesktopIcons) {
+    const isInitialBoot = lastHideDesktopIcons === null;
+    lastHideDesktopIcons = wantHideDesktop;
+    if (wantHideDesktop) {
+      void toggleDesktopIcons(false);
+      // Re-apply once after Explorer settles on Windows login/reboot
+      if (isInitialBoot) {
+        window.setTimeout(() => {
+          if (store.settings.hideDesktopIcons) void toggleDesktopIcons(false);
+        }, 2500);
+      }
+    } else if (!isInitialBoot) {
+      void toggleDesktopIcons(true);
+    }
   }
 
   const wantHideArrow = S.hideShortcutArrow !== false;
@@ -425,6 +444,16 @@ void safeListen<string>("hotkey:fired", (action) => {
   }
   const found = store.shortcuts.find((s) => s.action === action || `macro:${s.label}` === action);
   if (found) runShortcutItem(found);
+});
+
+void safeListen<boolean>("desktop-icons:changed", (vis) => {
+  if (typeof vis !== "boolean") return;
+  const wantHide = !vis;
+  lastHideDesktopIcons = wantHide;
+  if (Boolean(store.settings.hideDesktopIcons) !== wantHide) {
+    store.patchSettings({ hideDesktopIcons: wantHide });
+    void broadcastSettings(store.settings);
+  }
 });
 
 void safeListen("dock:toggle-profile", () => {

@@ -728,11 +728,13 @@ cd.addEventListener("click", (e) => {
   if (t.dataset.deskIco) {
     void toggleDesktopIcons().then((vis) => {
       desktopIconsOn = vis;
+      S.hideDesktopIcons = !vis;
+      void safeEmit("settings:update", { hideDesktopIcons: !vis });
       drawS();
       void safeEmit("island:alert", {
         id: `desk_${Date.now()}`,
         title: vis ? "🖥️ Đã hiện lại icon Desktop" : "🖥️ Đã ẩn icon Desktop",
-        body: "Phím tắt nhanh: Alt+D",
+        body: "Phím tắt nhanh: Alt+D · Tự giữ khi khởi động lại",
         urgency: "info",
       });
     });
@@ -1357,6 +1359,14 @@ void safeListen("settings:focus-apps", () => {
 void safeListen<string>("update:progress", (stage) => {
   if (stage) {
     updateProgressText = stage;
+    if (activeTab === "system") drawS();
+  }
+});
+
+void safeListen<boolean>("desktop-icons:changed", (vis) => {
+  if (typeof vis === "boolean") {
+    desktopIconsOn = vis;
+    S.hideDesktopIcons = !vis;
     if (activeTab === "system") drawS();
   }
 });

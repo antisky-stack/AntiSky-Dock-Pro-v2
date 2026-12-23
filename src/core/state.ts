@@ -163,6 +163,7 @@ export interface DockSettings {
   ecoMode: boolean;
   lowEndMode?: boolean;
   hideShortcutArrow?: boolean;
+  hideDesktopIcons?: boolean;
   githubRepo: string;
   monitorIndex: number;
   mcSide: "left" | "right";
