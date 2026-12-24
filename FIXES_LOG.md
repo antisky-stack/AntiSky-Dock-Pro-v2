@@ -490,6 +490,16 @@
   3. **Release notes chi tiết tự động:** Dùng `RELEASE_NOTES.md` cho `body_path` trong `.github/workflows/release.yml` và nâng giới hạn đọc `notes` trong `updater.rs` lên 2400 ký tự để tab Cập nhật hiển thị đầy đủ nội dung thay vì chỉ 1 đường link.
 - **Bất biến cần giữ:** Luôn cập nhật `RELEASE_NOTES.md` và `CURRENT_RELEASE_HIGHLIGHTS` trước khi gắn tag release; mask `manual:<cacheKey>` phải luôn ưu tiên trước `v3:<cacheKey>` trong `getForegroundLayer`.
 
+---
+
+## 43. Sửa `Alt+S` bị Settings/Dock chặn, Dynamic Island bị Settings che, Wi-Fi list nén bẹp & Changelog bị cắt (v2.3.8)
+- **Files:** `src-tauri/src/core/window_manager.rs`, `src/styles/popups.css`, `src/windows/settings/tabs/update.ts`, `src/windows/settings/ui-helpers.ts`, `RELEASE_NOTES.md`.
+- **Đã sửa:**
+  1. **`enforce_z_order` (`window_manager.rs`):** Sắp thứ tự `higher_tiers = ["settings", "preview", "contextmenu", "launcher", "island", "snip"]` để `island` luôn trên `settings` và `snip` (`Alt+S`) luôn ở tầng cao nhất trên mọi cửa sổ; `position_and_show_settings` chừa thêm `52px` phía trên khi `DYNAMIC_ISLAND_ON`.
+  2. **Popup Wi-Fi nén bẹp (`popups.css`):** Thêm `flex-shrink: 0` cho `.p2-wifi-item` (vì `overflow: hidden` trên flex item làm `min-height: auto` về `0` khiến flexbox nén mọi dòng thành vạch mỏng khi có nhiều mạng).
+  3. **Changelog (`update.ts`):** Luôn dùng `CURRENT_RELEASE_HIGHLIGHTS` cho phiên bản hiện tại (tránh hiện `S.lastUpdateNotes` cũ bị cắt 600 ký tự) và render `**bold**` / `` `code` `` an toàn.
+- **Bất biến cần giữ:** Luôn giữ `"island"` trên `"settings"` và `"snip"` ở cuối cùng (cao nhất) trong `higher_tiers` của `enforce_z_order`; mọi item có `overflow: hidden` trong flex-column cuộn đều phải có `flex-shrink: 0`.
+
 
 
 

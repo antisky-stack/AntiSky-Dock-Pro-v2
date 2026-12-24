@@ -158,8 +158,10 @@ pub fn enforce_z_order(app: &AppHandle) {
         }
     }
 
-    // Find the lowest visible popup/modal window so Dock stays strictly BELOW it while still TOPMOST over normal apps
-    let higher_tiers = ["preview", "contextmenu", "settings", "launcher"];
+    // Ordered bottom-to-top: each SetWindowPos(HWND_TOPMOST) raises the next tier above the previous,
+    // so `island` ALWAYS stays above `settings`, and `snip` (Alt+S) ALWAYS sits on the very top above
+    // Settings, Dock, Island, and every popup so screenshot drag works everywhere!
+    let higher_tiers = ["settings", "preview", "contextmenu", "launcher", "island", "snip"];
     let mut visible_higher: Vec<WebviewWindow> = Vec::new();
     for lbl in higher_tiers {
         if let Some(w) = app.get_webview_window(lbl) {
@@ -879,6 +881,13 @@ pub fn position_and_show_settings(app: &AppHandle, open: Option<bool>) -> Result
             }
             _ => {}
         }
+    }
+
+    // Reserve top clearance for Dynamic Island when enabled so Settings never visually overlaps it
+    if crate::core::state::DYNAMIC_ISLAND_ON.load(Ordering::SeqCst) && edge != "top" {
+        let island_pad = (52.0 * m.scale).round() as i32;
+        safe_y += island_pad;
+        safe_h = (safe_h - island_pad).max((360.0 * m.scale) as i32);
     }
 
     let pad_outer = (16.0 * m.scale).round() as i32;

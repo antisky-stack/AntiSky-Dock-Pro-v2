@@ -14,6 +14,12 @@ export interface UpdateTabContext {
   diagCopied: boolean;
 }
 
+function formatInlineMd(text: string): string {
+  return esc(text)
+    .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>");
+}
+
 function formatChangelogLines(raw: string): string {
   const lines = raw
     .split(/\r?\n/)
@@ -23,16 +29,16 @@ function formatChangelogLines(raw: string): string {
     return `<div class="sp-cl-empty">Không có ghi chú phát hành chi tiết cho bản này.</div>`;
   }
   return lines
-    .slice(0, 28)
+    .slice(0, 48)
     .map((line) => {
       const clean = line.replace(/^#{1,4}\s*/, "").replace(/^[-*•]\s*/, "");
       if (line.startsWith("#")) {
-        return `<div class="sp-cl-h">${esc(clean)}</div>`;
+        return `<div class="sp-cl-h">${formatInlineMd(clean)}</div>`;
       }
       if (/^[-*•]\s*/.test(line)) {
-        return `<div class="sp-cl-li"><span>•</span><span>${esc(clean)}</span></div>`;
+        return `<div class="sp-cl-li"><span>•</span><span>${formatInlineMd(clean)}</span></div>`;
       }
-      return `<div class="sp-cl-p">${esc(clean)}</div>`;
+      return `<div class="sp-cl-p">${formatInlineMd(clean)}</div>`;
     })
     .join("");
 }
@@ -57,9 +63,7 @@ export function renderUpdateTab(ctx: UpdateTabContext): string {
     : `📋 Nội dung đã fix & nâng cấp ở bản v${esc(curVer)}`;
   const changelogRaw = hasNewUpdate
     ? updateResult?.notes?.trim() || "Bản cập nhật mới sẵn sàng trên GitHub Releases."
-    : S.lastUpdateNotes?.trim() ||
-      (updateResult && !updateResult.hasUpdate ? updateResult.notes?.trim() : "") ||
-      CURRENT_RELEASE_HIGHLIGHTS;
+    : CURRENT_RELEASE_HIGHLIGHTS;
 
   return (
     `<div class="sp-ph"><span class="sp-ic" style="--c:#2dd4bf">🔄</span><div><h1>Cập nhật & Bảo trì</h1><p>Cập nhật 1 chạm từ GitHub, ghi chú bản sửa lỗi, sao lưu & chẩn đoán hệ thống</p></div></div>` +
