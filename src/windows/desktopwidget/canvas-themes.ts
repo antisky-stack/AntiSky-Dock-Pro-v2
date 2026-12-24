@@ -1,4 +1,7 @@
-import { type DesktopWidgetImageDepthOverride } from "../../core/state";
+import {
+  type DesktopWidgetDepthAiMode,
+  type DesktopWidgetImageDepthOverride,
+} from "../../core/state";
 import { getCurrentWallpaperDataUrl, loadDepthMaskCache, safeEmit, saveDepthMaskCache } from "../../core/tauri-bridge";
 
 export interface DepthStatusPayload {
@@ -739,6 +742,15 @@ async function loadCachedMaskCanvas(cacheKey: string): Promise<HTMLCanvasElement
 
 let imageDepthOverrides: Record<string, DesktopWidgetImageDepthOverride> = {};
 let imageDepthOverridesSig = "";
+let activeDepthAiMode: DesktopWidgetDepthAiMode = "fast";
+
+export function setDepthAiMode(mode: DesktopWidgetDepthAiMode | undefined): void {
+  const next: DesktopWidgetDepthAiMode =
+    mode === "refined" || mode === "pro" ? mode : "fast";
+  if (next === activeDepthAiMode) return;
+  activeDepthAiMode = next;
+  invalidateDepthMaskNow();
+}
 
 export function setImageDepthOverrides(
   map: Record<string, DesktopWidgetImageDepthOverride> | undefined
@@ -765,6 +777,188 @@ export function computeSkyMaskForStudio(bg: DrawableBg, tol: number): HTMLCanvas
   fgKey = -1;
   fgCanvasCache = null;
   return skyFront(bg, tol);
+}
+
+/**
+ * Edge-Aware Alpha Refinement: snaps soft/coarse 256×256 MediaPipe boundary pixels
+ * onto the true high-contrast contour of the original image (0 MB extra download, ~120ms).
+ */
+export function refineCutoutEdges(
+  bg: DrawableBg,
+  cutout: HTMLCanvasElement,
+  edgeBias = 0
+): HTMLCanvasElement {
+  const w = Math.min(1280, cutout.width);
+  const h = Math.max(1, Math.round((w * cutout.height) / Math.max(1, cutout.width)));
+
+  const srcC = document.createElement("canvas");
+  srcC.width = w;
+  srcC.height = h;
+  const sg = srcC.getContext("2d", { willReadFrequently: true })!;
+  sg.drawImage(bg, 0, 0, w, h);
+  const srcD = sg.getImageData(0, 0, w, h).data;
+
+  const outC = document.createElement("canvas");
+  outC.width = w;
+  outC.height = h;
+  const og = outC.getContext("2d", { willReadFrequently: true })!;
+  og.drawImage(cutout, 0, 0, w, h);
+  const maskImg = og.getImageData(0, 0, w, h);
+  const md = maskImg.data;
+  const alphaIn = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    alphaIn[i] = md[i * 4 + 3];
+  }
+
+  // Snap uncertain transition band [18..238] toward nearest local solid foreground vs background color
+  const rad = 5;
+  const alphaOut = new Uint8Array(alphaIn);
+  const biasShift = Math.max(-0.35, Math.min(0.35, edgeBias * 0.06));
+  for (let y = rad; y < h - rad; y++) {
+    const row = y * w;
+    for (let x = rad; x < w - rad; x++) {
+      const idx = row + x;
+      const a0 = alphaIn[idx];
+      if (a0 <= 16 || a0 >= 240) continue;
+
+      let fgR = 0, fgG = 0, fgB = 0, fgN = 0;
+      let bgR = 0, bgG = 0, bgB = 0, bgN = 0;
+      for (let dy = -rad; dy <= rad; dy += 2) {
+        const r2 = (y + dy) * w;
+        for (let dx = -rad; dx <= rad; dx += 2) {
+          const n = r2 + (x + dx);
+          const na = alphaIn[n];
+          const p4 = n * 4;
+          if (na >= 225) {
+            fgR += srcD[p4];
+            fgG += srcD[p4 + 1];
+            fgB += srcD[p4 + 2];
+            fgN++;
+          } else if (na <= 25) {
+            bgR += srcD[p4];
+            bgG += srcD[p4 + 1];
+            bgB += srcD[p4 + 2];
+            bgN++;
+          }
+        }
+      }
+      if (fgN >= 2 && bgN >= 2) {
+        fgR /= fgN; fgG /= fgN; fgB /= fgN;
+        bgR /= bgN; bgG /= bgN; bgB /= bgN;
+        const p4 = idx * 4;
+        const r = srcD[p4], g = srcD[p4 + 1], b = srcD[p4 + 2];
+        const dFg = Math.abs(r - fgR) + Math.abs(g - fgG) + Math.abs(b - fgB);
+        const dBg = Math.abs(r - bgR) + Math.abs(g - bgG) + Math.abs(b - bgB);
+        const denom = dFg + dBg + 1;
+        const colorScore = dBg / denom; // closer to 1 => closer to fg
+        const prior = a0 / 255;
+        const blended = colorScore * 0.72 + prior * 0.28 + biasShift;
+        // S-curve contrast sharpen around 0.5
+        const sharp = Math.max(0, Math.min(1, (blended - 0.5) * 3.4 + 0.5));
+        alphaOut[idx] = Math.round(sharp * 255);
+      }
+    }
+  }
+
+  // Write crisp RGB from original image + refined alpha
+  for (let i = 0; i < w * h; i++) {
+    const p4 = i * 4;
+    md[p4] = srcD[p4];
+    md[p4 + 1] = srcD[p4 + 1];
+    md[p4 + 2] = srcD[p4 + 2];
+    md[p4 + 3] = alphaOut[i];
+  }
+  og.putImageData(maskImg, 0, 0);
+  return outC;
+}
+
+/**
+ * Pro AI Segmentation (ISNet FP16 via @imgly/background-removal, lazy-loaded on demand):
+ * Runs 100% locally on user's WebGPU/CPU hardware; handles anime, silhouettes, vehicles, objects & fine hair!
+ */
+export async function runProAiSeg(
+  bg: DrawableBg,
+  onProgress?: (label: string) => void
+): Promise<HTMLCanvasElement | null> {
+  const bw = bg instanceof HTMLImageElement ? bg.naturalWidth || bg.width : bg.width;
+  const bh = bg instanceof HTMLImageElement ? bg.naturalHeight || bg.height : bg.height;
+  if (bw < 16 || bh < 16) return null;
+
+  onProgress?.("✨ Đang khởi tạo AI Siêu nét (ISNet)…");
+  const mod = await import("@imgly/background-removal");
+
+  const maxSide = 1440;
+  const scale = Math.min(1, maxSide / Math.max(bw, bh));
+  const tw = Math.max(16, Math.round(bw * scale));
+  const th = Math.max(16, Math.round(bh * scale));
+  const prep = document.createElement("canvas");
+  prep.width = tw;
+  prep.height = th;
+  prep.getContext("2d")!.drawImage(bg, 0, 0, tw, th);
+
+  const blob = await new Promise<Blob | null>((resolve) =>
+    prep.toBlob((b) => resolve(b), "image/png")
+  );
+  if (!blob) return null;
+
+  const hasWebGpu = typeof navigator !== "undefined" && "gpu" in navigator;
+  const makeCfg = (device: "gpu" | "cpu") => ({
+    model: "isnet_fp16" as const,
+    device,
+    output: { format: "image/png" as const, quality: 0.92 },
+    progress: (key: string, current: number, total: number) => {
+      if (!onProgress) return;
+      if (total > 0) {
+        const pct = Math.min(100, Math.round((current / total) * 100));
+        const stage = key.includes("fetch") ? "Đang tải model AI lần đầu" : "Đang quét chủ thể chi tiết";
+        onProgress(`✨ ${stage} (${pct}%)…`);
+      }
+    },
+  });
+
+  let outBlob: Blob;
+  try {
+    outBlob = await mod.removeBackground(blob, makeCfg(hasWebGpu ? "gpu" : "cpu"));
+  } catch {
+    // Fallback cleanly to CPU WASM if WebGPU adapter is unavailable on older GPUs/Win10
+    onProgress?.("✨ Đang quét chủ thể bằng CPU (WASM)…");
+    outBlob = await mod.removeBackground(blob, makeCfg("cpu"));
+  }
+
+  const url = URL.createObjectURL(outBlob);
+  try {
+    const img = await new Promise<HTMLImageElement | null>((resolve) => {
+      const im = new Image();
+      im.onload = () => resolve(im.naturalWidth > 0 ? im : null);
+      im.onerror = () => resolve(null);
+      im.src = url;
+    });
+    if (!img) return null;
+    const out = document.createElement("canvas");
+    out.width = Math.min(1920, bw);
+    out.height = Math.max(1, Math.round((out.width * bh) / bw));
+    out.getContext("2d")!.drawImage(img, 0, 0, out.width, out.height);
+    return out;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+export async function runAiSegByMode(
+  bg: DrawableBg,
+  mode: DesktopWidgetDepthAiMode,
+  onProgress?: (label: string) => void
+): Promise<HTMLCanvasElement | null> {
+  if (mode === "pro") {
+    return runProAiSeg(bg, onProgress);
+  }
+  onProgress?.(mode === "refined" ? "🎯 Đang chạy AI + Tinh viền sắc nét…" : "⚡ Đang chạy AI Nhanh (MediaPipe)…");
+  const base = await runPersonSeg(bg);
+  if (!base) return null;
+  if (mode === "refined") {
+    return refineCutoutEdges(bg, base);
+  }
+  return base;
 }
 
 export function runPersonSegForStudio(bg: DrawableBg): Promise<HTMLCanvasElement | null> {
@@ -798,8 +992,10 @@ function getForegroundLayer(bg: DrawableBg, tol: number): HTMLCanvasElement | nu
   if (!peopleCache.has(bg)) {
     peopleCache.set(bg, "wait");
     const manualKey = rawKey ? `manual:${rawKey}` : "";
-    const autoCacheKey = rawKey ? `v3:${rawKey}` : "";
+    const modePrefix = activeDepthAiMode === "pro" ? "v3p" : activeDepthAiMode === "refined" ? "v3r" : "v3";
+    const autoCacheKey = rawKey ? `${modePrefix}:${rawKey}` : "";
     const preferManualOnly = override?.mode === "manual";
+    const runMode = activeDepthAiMode;
     mpQueue = mpQueue
       .then(async () => {
         if (manualKey) {
@@ -811,7 +1007,7 @@ function getForegroundLayer(bg: DrawableBg, tol: number): HTMLCanvasElement | nu
           const cached = await loadCachedMaskCanvas(autoCacheKey);
           if (cached) return cached;
         }
-        const seg = await runPersonSeg(bg);
+        const seg = await runAiSegByMode(bg, runMode);
         if (seg && autoCacheKey) {
           try {
             // Persist AI cutout PNG to disk so future boots load in <15ms with 0% CPU/network
@@ -833,12 +1029,15 @@ function getForegroundLayer(bg: DrawableBg, tol: number): HTMLCanvasElement | nu
     return null;
   }
   if (p) {
-    reportDepthStatus(
-      "ai-ok",
+    const modeLabel =
       override?.mode === "manual"
         ? "Đang dùng Mask chỉnh tay (Depth Studio)"
-        : "AI tách chủ thể thành công (đã lưu cache đĩa)"
-    );
+        : activeDepthAiMode === "pro"
+          ? "AI Siêu nét (ISNet) tách chủ thể thành công (đã lưu cache đĩa)"
+          : activeDepthAiMode === "refined"
+            ? "AI Tinh viền tách chủ thể thành công (đã lưu cache đĩa)"
+            : "AI Nhanh tách chủ thể thành công (đã lưu cache đĩa)";
+    reportDepthStatus("ai-ok", modeLabel);
     return p;
   }
   const sky = skyFront(bg, override?.tol ?? tol);

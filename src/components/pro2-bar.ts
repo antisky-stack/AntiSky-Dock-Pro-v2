@@ -129,6 +129,7 @@ export class Pro2Bar {
   private hitRegionTimer = 0;
   private lastHitSig = "";
   private isCenterHovered = false;
+  private pinnedHoverX: number | null = null;
   private centerHoverWatchdog = 0;
   private previewTimer = 0;
   private previewHideTimer = 0;
@@ -188,6 +189,14 @@ export class Pro2Bar {
       }
     });
     void safeListen<{ label: string; open: boolean }>("popup:visibility", ({ label, open }) => {
+      if (!open && label === "preview") {
+        this.previewHwnd = null;
+        this.previewHovered = false;
+        if (!this.centerPill.matches(":hover") && !this.isHoverHeldByOverlay()) {
+          this.resetCenterHover(true);
+        }
+        return;
+      }
       if (!open && this.openPopupKey) {
         if (
           (label === "calendar" && this.openPopupKey === "cal") ||
@@ -195,6 +204,9 @@ export class Pro2Bar {
         ) {
           this.lastClosedPopup = { key: this.openPopupKey, at: Date.now() };
           this.openPopupKey = null;
+          if (!this.centerPill.matches(":hover") && !this.isHoverHeldByOverlay()) {
+            this.resetCenterHover(true);
+          }
         }
       }
     });
@@ -280,9 +292,26 @@ export class Pro2Bar {
     window.addEventListener("resize", () => this.scheduleHitRegionsSync());
   }
 
-  private resetCenterHover(): void {
+  private isHoverHeldByOverlay(): boolean {
+    return (
+      this.previewHwnd !== null ||
+      Boolean(this.openPopupKey && this.openPopupKey.startsWith("folder:"))
+    );
+  }
+
+  private resetCenterHover(force = false): void {
     window.clearTimeout(this.centerHoverWatchdog);
     window.cancelAnimationFrame(this.magRaf);
+    if (!force && this.isHoverHeldByOverlay() && this.pinnedHoverX !== null) {
+      this.tipEl.classList.remove("show");
+      this.applyMagnification(this.pinnedHoverX, true);
+      if (this.isCenterHovered) {
+        this.isCenterHovered = false;
+        this.syncHitRegionsNow();
+      }
+      return;
+    }
+    this.pinnedHoverX = null;
     this.applyMagnification(null);
     if (this.isCenterHovered) {
       this.isCenterHovered = false;
@@ -379,6 +408,18 @@ export class Pro2Bar {
             r: 18,
           });
         }
+      } else if (this.isHoverHeldByOverlay()) {
+        const cr = this.centerPill.getBoundingClientRect();
+        if (cr.width >= 10) {
+          const heldTop = Math.max(0, Math.floor(cr.top - 26));
+          rects.push({
+            x: Math.max(0, Math.floor(cr.left - 24)),
+            y: heldTop,
+            w: Math.ceil(cr.width + 48),
+            h: Math.ceil(cr.bottom - heldTop + 6),
+            r: 18,
+          });
+        }
       }
       const sig = `UNI:${rects.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join("|")}`;
       if (sig === this.lastHitSig) return;
@@ -393,9 +434,14 @@ export class Pro2Bar {
     if (cr.width < 10) return;
 
     // Only expand Center Pill hit region upward while actively hovered for magnification/tooltip;
-    // when idle, keep exact pill bounds so there is ZERO invisible dead zone above the dock!
-    const centerTop = this.isCenterHovered ? 0 : Math.max(0, Math.floor(cr.top - 4));
-    const centerSidePad = this.isCenterHovered ? 48 : 4;
+    // when held by preview/folder overlay, reserve only tight 26px headroom for the lifted icon (zero dead zone!).
+    const heldByOverlay = this.isHoverHeldByOverlay();
+    const centerTop = this.isCenterHovered
+      ? 0
+      : heldByOverlay
+        ? Math.max(0, Math.floor(cr.top - 26))
+        : Math.max(0, Math.floor(cr.top - 4));
+    const centerSidePad = this.isCenterHovered ? 48 : heldByOverlay ? 24 : 4;
 
     const rects = [
       {
@@ -696,10 +742,13 @@ export class Pro2Bar {
       foldersHtml +
       `<span class="pro2-sep"></span>` +
       `<button type="button" class="pro2-app-item pro2-trash-btn" data-p2="trash" data-tip="Recycle Bin">${TRASH_SVG}</button>`;
+    if (this.isHoverHeldByOverlay() && this.pinnedHoverX !== null) {
+      this.applyMagnification(this.pinnedHoverX, true);
+    }
     this.scheduleHitRegionsSync();
   }
 
-  private applyMagnification(clientX: number | null): void {
+  private applyMagnification(clientX: number | null, hideTip = false): void {
     const items = Array.from(this.centerPill.querySelectorAll<HTMLElement>(".pro2-app-item"));
     if (clientX === null) {
       for (const el of items) {
@@ -738,7 +787,7 @@ export class Pro2Bar {
       }
     }
 
-    if (closest && minDist < 42) {
+    if (!hideTip && closest && minDist < 42) {
       const label = closest.dataset.tip || "";
       if (label) {
         const r = closest.getBoundingClientRect();
@@ -757,6 +806,9 @@ export class Pro2Bar {
     this.lastClosedPopup = { key: this.openPopupKey, at: Date.now() };
     this.openPopupKey = null;
     void safeInvoke("hide_window", { label: "contextmenu" });
+    if (!this.centerPill.matches(":hover") && !this.isHoverHeldByOverlay()) {
+      this.resetCenterHover(true);
+    }
   }
 
   private shouldToggleClose(key: string): boolean {
@@ -779,6 +831,9 @@ export class Pro2Bar {
       if (this.previewHovered) return;
       this.previewHwnd = null;
       void hideTabPreview();
+      if (!this.centerPill.matches(":hover") && !this.isHoverHeldByOverlay()) {
+        this.resetCenterHover(true);
+      }
     }, delayMs);
   }
 
@@ -828,12 +883,15 @@ export class Pro2Bar {
       const delay = this.previewHwnd !== null ? 70 : 320;
       this.previewTimer = window.setTimeout(() => {
         const r = btn.getBoundingClientRect();
+        const centerX = Math.round(r.left + r.width / 2);
         this.previewHwnd = targetHwnd;
+        this.pinnedHoverX = centerX;
+        this.tipEl.classList.remove("show");
         if (wins.length > 1) {
           const stableWins = [...wins].sort((a, b) => a.hwnd - b.hwnd).slice(0, 4);
           void showMultiWindowPreview(
             stableWins,
-            Math.round(r.left + r.width / 2),
+            centerX,
             Math.round(r.top),
             this.store.settings.pos
           );
@@ -841,7 +899,7 @@ export class Pro2Bar {
           void showWindowPreview(
             targetHwnd,
             app.title || app.name,
-            Math.round(r.left + r.width / 2),
+            centerX,
             Math.round(r.top),
             this.store.settings.pos
           );
@@ -923,15 +981,22 @@ export class Pro2Bar {
         return;
       }
       if (target.dataset.folderId) {
-        this.resetCenterHover();
         const fKey = `folder:${target.dataset.folderId}`;
-        if (this.shouldToggleClose(fKey)) return;
+        if (this.shouldToggleClose(fKey)) {
+          this.resetCenterHover(true);
+          return;
+        }
         if (this.openPopupKey) this.closeActivePopup();
         const folder = (this.store.settings.appFolders || []).find(
           (f) => f.id === target.dataset.folderId
         );
         if (folder) {
+          const r = target.getBoundingClientRect();
+          const centerX = Math.round(r.left + r.width / 2);
           this.openPopupKey = fKey;
+          this.pinnedHoverX = centerX;
+          this.applyMagnification(centerX, true);
+          this.syncHitRegionsNow();
           const enriched = {
             ...folder,
             mode: "view",
@@ -946,11 +1011,10 @@ export class Pro2Bar {
               };
             }),
           };
-          const r = target.getBoundingClientRect();
           void broadcastSettings(this.store.settings);
           void showFolderPopupWindow(
             enriched,
-            Math.round(r.left + r.width / 2),
+            centerX,
             this.getAnchorTop(this.centerPill),
             this.store.settings.pos
           );
@@ -1035,7 +1099,7 @@ export class Pro2Bar {
           }
         });
       }
-      this.resetCenterHover();
+      this.resetCenterHover(true);
       this.onAppActivated();
     });
 

@@ -1,14 +1,11 @@
-## 🛠️ Sửa lỗi giao diện, Z-order & Cập nhật (v2.3.8)
+## ✨ 3 chế độ AI tách nền Depth Effect & Giữ mượt icon Dock (v2.3.9)
 
-- **Sửa `Alt+S` chụp màn hình không kéo được trên Settings & Dock:** Đưa cửa sổ `snip` lên tầng Z-order cao nhất trong `enforce_z_order` (`["settings", "preview", "contextmenu", "launcher", "island", "snip"]`) để kéo chọn vùng chụp hoạt động 100% trên cả Settings, Dock và Dynamic Island.
-- **Sửa Dynamic Island bị cửa sổ Settings che cắt:** Đặt tầng Z-order của `island` luôn nằm trên `settings`, đồng thời tự chừa khoảng trống `52px` phía trên khi mở cửa sổ Settings.
-- **Sửa popup Wi-Fi bị cắt chữ và nén bẹp thành vạch mỏng khi quét lại nhiều mạng:** Bổ sung `flex-shrink: 0` cho `.p2-wifi-item` và thanh cuộn mượt trong `.p2-wifi-list` để hiển thị rõ ràng kể cả khi có 20+ mạng Wi-Fi.
-- **Sửa khung ghi chú Cập nhật bị cắt giữa câu & lộ ký tự Markdown (`**`):** Luôn hiển thị đầy đủ ghi chú đi kèm bản hiện tại (không bị kẹt chuỗi cắt 600 ký tự cũ) và render chuẩn `**in đậm**` / `` `code` ``.
+### 🧠 Cho phép chọn 3 chế độ AI tách nền (chạy 100% cục bộ trên phần cứng máy)
+- **⚡ AI Nhanh (`fast`):** MediaPipe siêu nhẹ (~0.2s, ~2MB), tối ưu cho máy yếu và chạy slider mượt.
+- **🎯 AI Tinh viền (`refined`):** MediaPipe kết hợp bộ lọc biên **Edge-Aware Refinement** ép biên mask khớp chặt đường viền tương phản thật của ảnh gốc (0 MB tải thêm, sắc nét rõ rệt cho silhouette & chân dung).
+- **✨ AI Siêu nét (`pro`):** Model **ISNet FP16** (`@imgly/background-removal`) lazy-load theo nhu cầu, chạy trực tiếp trên **WebGPU / CPU** máy bạn — tách siêu chi tiết mọi chủ thể (người, anime, áo choàng, tóc mảnh, xe, đồ vật; tải model ~40MB 1 lần duy nhất, tự cache và lưu PNG ra ổ đĩa để các lần sau load `<15ms` với 0% GPU).
+- Có sẵn bộ chọn 3 chế độ ở cả **Cài đặt → Widget Desktop** lẫn trực tiếp trong **Depth Effect Studio** (kèm thanh trạng thái % tiến trình trực tiếp).
 
----
-
-## ✨ Tính năng & bản vá nổi bật đi kèm (v2.3.7)
-
-- **✂️ Depth Effect Studio:** Duyệt ảnh cắt tách nền, xem cùng đồng hồ `10:24` / phủ đỏ vùng cắt lỗi, tô/tẩy bằng cọ có Undo, cắt lại AI / nền trời, tắt Depth từng ảnh và lưu cache `manual:`.
-- **🎛️ Preset & Bộ ảnh riêng cho từng Theme:** Lưu cấu hình riêng và chọn thư mục hoặc từng ảnh cụ thể cho mỗi mẫu trong 16 mẫu đồng hồ.
-- **Ổn định hệ thống:** Fix Settings sau idle, giữ & khôi phục Taskbar Windows từ `taskbar.lock`, thêm **🛡️ Chạy với quyền Admin** + cảnh báo UIPI đầy đủ, đồng bộ Tray Quit, chống Updater ghi đè nhầm `watchdog.exe`, hỗ trợ Wi-Fi Open chưa lưu.
+### 🛠️ Sửa lỗi giật icon Dock khi rê vào Preview hoặc bấm mở Nhóm
+- Giữ ổn định trạng thái phóng đại/nâng icon Dock (`pinnedHoverX`) trong suốt thời gian rê chuột lên **Preview** hoặc mở **Nhóm (Folder)**, ẩn tooltip gọn gàng và chỉ hạ icon mượt mà khi bạn đóng Preview / thoát Nhóm / chọn ứng dụng khác.
+- `preview.rs` phát sự kiện `popup:visibility` khi ẩn Preview (cả đóng tay lẫn auto-hide) để Dock hạ icon đúng nhịp, không bị kẹt hay giật.

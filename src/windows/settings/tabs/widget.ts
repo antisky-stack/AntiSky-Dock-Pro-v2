@@ -196,6 +196,28 @@ export function renderWidgetTab(
           "Bật để chủ thể hình nền nổi lên trên đồng hồ cho bất kỳ mẫu nào (tắt để xuyên nền 0 MB RAM)",
           `<button type="button" class="tgl${depthOn ? " on" : ""}" data-dw-depth-tg="1"><i></i></button>`
         ) +
+        (depthOn
+          ? (() => {
+              const aiMode = S.desktopWidgetDepthAiMode || "fast";
+              const aiDesc =
+                aiMode === "pro"
+                  ? "ISNet (WebGPU/CPU máy bạn) — cắt siêu nét mọi chủ thể (người, anime, áo choàng, xe, đồ vật; tải model ~40MB lần đầu)"
+                  : aiMode === "refined"
+                    ? "MediaPipe + lọc biên Edge-Aware — sắc nét hơn hẳn cho silhouette/chân dung (0 MB tải thêm, ~0.3s)"
+                    : "MediaPipe siêu nhẹ (~0.2s, ~2MB) — nhanh, tiết kiệm RAM/CPU nhất cho slider";
+              return spRow(
+                "🧠",
+                "#38bdf8",
+                "Chế độ AI tách nền (chạy cục bộ trên máy)",
+                aiDesc,
+                `<div class="sp-seg">` +
+                  `<button type="button" class="sb${aiMode === "fast" ? " on" : ""}" data-dw-aimode="fast">⚡ Nhanh</button>` +
+                  `<button type="button" class="sb${aiMode === "refined" ? " on" : ""}" data-dw-aimode="refined">🎯 Tinh viền</button>` +
+                  `<button type="button" class="sb${aiMode === "pro" ? " on" : ""}" data-dw-aimode="pro">✨ Siêu nét</button>` +
+                  `</div>`
+              );
+            })()
+          : "") +
         spRow(
           "✂️",
           "#ff7ab6",

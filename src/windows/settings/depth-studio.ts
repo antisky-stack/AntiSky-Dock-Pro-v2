@@ -1,5 +1,6 @@
 import {
   esc,
+  type DesktopWidgetDepthAiMode,
   type DesktopWidgetImageDepthOverride,
   type DesktopWidgetTheme,
   type DesktopWidgetThemePreset,
@@ -14,7 +15,7 @@ import {
   saveDepthMaskCache,
   type WallpaperMediaItem,
 } from "../../core/tauri-bridge";
-import { computeSkyMaskForStudio, runPersonSegForStudio } from "../desktopwidget/canvas-themes";
+import { computeSkyMaskForStudio, runAiSegByMode } from "../desktopwidget/canvas-themes";
 import { showSettingsToast } from "./toast";
 
 export const THEME_LABELS: Record<DesktopWidgetTheme, string> = {
@@ -285,8 +286,15 @@ async function loadSelectedImageIntoStage(): Promise<void> {
   mc.getContext("2d")!.clearRect(0, 0, mc.width, mc.height);
 
   if (ov?.mode !== "off") {
+    const aiMode: DesktopWidgetDepthAiMode = S.desktopWidgetDepthAiMode || "fast";
+    const modePrefix = aiMode === "pro" ? "v3p" : aiMode === "refined" ? "v3r" : "v3";
     const manualUrl = await loadDepthMaskCache(`manual:${item.cacheKey}`);
-    const aiUrl = manualUrl ? undefined : await loadDepthMaskCache(`v3:${item.cacheKey}`);
+    const aiUrl = manualUrl
+      ? undefined
+      : (await loadDepthMaskCache(`${modePrefix}:${item.cacheKey}`)) ||
+        (modePrefix !== "v3p" ? await loadDepthMaskCache(`v3p:${item.cacheKey}`) : undefined) ||
+        (modePrefix !== "v3r" ? await loadDepthMaskCache(`v3r:${item.cacheKey}`) : undefined) ||
+        (modePrefix !== "v3" ? await loadDepthMaskCache(`v3:${item.cacheKey}`) : undefined);
     const cachedUrl = manualUrl || aiUrl;
     if (cachedUrl) {
       const mImg = await loadImage(cachedUrl);
@@ -460,7 +468,17 @@ function renderDepthTab(S: DockSettings): string {
         `<button type="button" class="sb on" data-ds-save="1">💾 Lưu Mask${maskDirty ? " *" : ""}</button>` +
         `</div>` +
         `<div class="ds-tool-row">` +
-        `<button type="button" class="sb" data-ds-recut-ai="1">🤖 Cắt lại bằng AI</button>` +
+        (() => {
+          const aiMode: DesktopWidgetDepthAiMode = S.desktopWidgetDepthAiMode || "fast";
+          return (
+            `<div class="sp-seg" title="Chọn chế độ AI quét (chạy cục bộ trên GPU/CPU máy)">` +
+            `<button type="button" class="sb${aiMode === "fast" ? " on" : ""}" data-ds-aimode="fast">⚡ Nhanh</button>` +
+            `<button type="button" class="sb${aiMode === "refined" ? " on" : ""}" data-ds-aimode="refined">🎯 Tinh viền</button>` +
+            `<button type="button" class="sb${aiMode === "pro" ? " on" : ""}" data-ds-aimode="pro">✨ Siêu nét</button>` +
+            `</div>`
+          );
+        })() +
+        `<button type="button" class="sb on" data-ds-recut-ai="1">🤖 Cắt lại bằng AI</button>` +
         `<button type="button" class="sb" data-ds-recut-sky="1">🏔️ Cắt theo nền trời</button>` +
         `<label class="ds-slider">Ngưỡng trời <b id="ds-tol-v">${skyTol}</b><input type="range" min="3" max="60" step="1" value="${skyTol}" data-ds-tol="1"></label>` +
         `<button type="button" class="sb wn" data-ds-off="1">🚫 Tắt Depth ảnh này</button>` +
@@ -612,7 +630,7 @@ function bindModalEvents(el: HTMLElement): void {
 
   el.addEventListener("click", (e) => {
     const t = (e.target as HTMLElement | null)?.closest<HTMLElement>(
-      "[data-ds-close],[data-ds-tab],[data-ds-pick],[data-ds-view],[data-ds-tool],[data-ds-undo],[data-ds-save],[data-ds-recut-ai],[data-ds-recut-sky],[data-ds-off],[data-ds-auto],[data-ds-scan],[data-ds-pl-dir],[data-ds-pl-clrdir],[data-ds-pl-all],[data-ds-pl-reset],[data-ds-pl-toggle],[data-ds-pl-exc]"
+      "[data-ds-close],[data-ds-tab],[data-ds-pick],[data-ds-view],[data-ds-tool],[data-ds-undo],[data-ds-save],[data-ds-aimode],[data-ds-recut-ai],[data-ds-recut-sky],[data-ds-off],[data-ds-auto],[data-ds-scan],[data-ds-pl-dir],[data-ds-pl-clrdir],[data-ds-pl-all],[data-ds-pl-reset],[data-ds-pl-toggle],[data-ds-pl-exc]"
     );
     if (!t || !ctxRef) return;
 
@@ -676,31 +694,55 @@ function bindModalEvents(el: HTMLElement): void {
       })();
       return;
     }
+    if (t.dataset.dsAimode) {
+      const nextMode: DesktopWidgetDepthAiMode =
+        t.dataset.dsAimode === "pro"
+          ? "pro"
+          : t.dataset.dsAimode === "refined"
+            ? "refined"
+            : "fast";
+      ctxRef.patchSettings({ desktopWidgetDepthAiMode: nextMode });
+      renderModal();
+      return;
+    }
     if (t.dataset.dsRecutAi) {
       const item = getActiveItem();
       if (!item || !srcImg) return;
+      const aiMode: DesktopWidgetDepthAiMode = ctxRef.getSettings().desktopWidgetDepthAiMode || "fast";
+      const modePrefix = aiMode === "pro" ? "v3p" : aiMode === "refined" ? "v3r" : "v3";
+      const modeName = aiMode === "pro" ? "AI Siêu nét (ISNet)" : aiMode === "refined" ? "AI Tinh viền" : "AI Nhanh";
       void (async () => {
-        busyText = "🤖 Đang chạy AI tách chủ thể…";
-        renderModal();
-        const seg = await runPersonSegForStudio(srcImg!);
-        if (seg) {
-          pushUndo();
-          drawMaskCanvasFromSource(seg);
-          maskDirty = true;
-          try {
-            const dataUrl = seg.toDataURL("image/png");
-            await saveDepthMaskCache(`v3:${item.cacheKey}`, dataUrl);
-            cacheStatusMap.set(item.cacheKey, "ai");
-          } catch {
-            // ignore
+        try {
+          busyText = `🤖 Đang chạy ${modeName}…`;
+          renderModal();
+          const seg = await runAiSegByMode(srcImg!, aiMode, (label) => {
+            busyText = label;
+            const st = modalEl?.querySelector<HTMLElement>(".ds-status");
+            if (st) st.textContent = label;
+          });
+          if (seg) {
+            pushUndo();
+            drawMaskCanvasFromSource(seg);
+            maskDirty = true;
+            try {
+              const dataUrl = seg.toDataURL("image/png");
+              await saveDepthMaskCache(`${modePrefix}:${item.cacheKey}`, dataUrl);
+              cacheStatusMap.set(item.cacheKey, "ai");
+            } catch {
+              // ignore
+            }
+            busyText = "";
+            renderModal();
+            showSettingsToast(`✅ ${modeName} đã cắt xong`, "Bấm 'Lưu Mask' nếu muốn khóa kết quả này");
+          } else {
+            busyText = "";
+            renderModal();
+            showSettingsToast("⚠️ AI không tách được chủ thể", "Thử chế độ '✨ Siêu nét', 'Cắt theo nền trời' hoặc tô tay (+)");
           }
+        } catch (err) {
           busyText = "";
           renderModal();
-          showSettingsToast("🤖 AI đã cắt xong", "Bấm 'Lưu Mask' nếu muốn khóa kết quả này");
-        } else {
-          busyText = "";
-          renderModal();
-          showSettingsToast("⚠️ AI không tách được chủ thể", "Thử 'Cắt theo nền trời' hoặc tô tay bằng cọ (+)");
+          showSettingsToast(`❌ Lỗi ${modeName}`, err instanceof Error ? err.message : String(err));
         }
       })();
       return;

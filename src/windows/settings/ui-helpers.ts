@@ -10,18 +10,16 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.8";
+export const APP_VERSION = "2.3.9";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🛠️ Sửa lỗi giao diện & Z-order (v2.3.8)",
-  "- **Sửa `Alt+S` chụp màn hình không kéo được trên Settings & Dock:** Đưa cửa sổ `snip` lên tầng Z-order cao nhất trong `enforce_z_order`, chụp/kéo mượt trên toàn bộ màn hình kể cả Settings, Dock và Dynamic Island.",
-  "- **Sửa Dynamic Island bị cửa sổ Settings che cắt:** Đặt tầng Z-order của `island` luôn nằm trên `settings`, đồng thời chừa khoảng trống `52px` phía trên khi căn vị trí cửa sổ Settings.",
-  "- **Sửa danh sách Wi-Fi bị cắt chữ & nén bẹp thành vạch mỏng khi quét lại:** Thêm `flex-shrink: 0` cho từng dòng `.p2-wifi-item` và bật cuộn mượt (`overflow-y: auto`) để hiển thị đủ 20+ mạng Wi-Fi không bao giờ vỡ layout.",
-  "- **Sửa khung ghi chú Cập nhật bị cắt giữa câu & lộ ký tự `**`:** Luôn hiển thị đầy đủ ghi chú đi kèm bản cài đặt hiện tại và render định dạng in đậm / code gọn gàng.",
-  "### ✨ Các nâng cấp lớn từ v2.3.7",
-  "- **Depth Effect Studio (`Cài đặt → Widget Desktop → Mở Depth Studio`):** Duyệt ảnh tách nền, xem thử cùng đồng hồ `10:24` / phủ đỏ chỗ cắt lỗi, cọ Tô thêm (+) / Tẩy bớt (-) có Undo, cắt lại AI / nền trời, tắt Depth riêng từng ảnh và lưu cache `manual:`.",
-  "- **Preset & Bộ ảnh riêng cho từng Theme:** Lưu riêng cỡ/vị trí/màu/Depth và chọn thư mục hoặc từng ảnh cụ thể cho từng mẫu trong 16 mẫu đồng hồ.",
-  "- **Fix triệt để Settings sau idle, giữ/khôi phục Taskbar Windows, chạy app Admin (`🛡️ Chạy với quyền Admin` + cảnh báo UIPI đầy đủ), Tray Quit, Updater & Wi-Fi Open.**",
+  "### ✨ 3 chế độ AI tách nền Depth Effect (chạy cục bộ trên phần cứng máy)",
+  "- **⚡ AI Nhanh (`fast`):** MediaPipe siêu nhẹ (~0.2s, ~2MB), tối ưu cho máy yếu & slider nhanh.",
+  "- **🎯 AI Tinh viền (`refined`):** MediaPipe + bộ lọc biên **Edge-Aware** bám chặt viền tương phản thật của ảnh gốc (0 MB tải thêm, sắc nét hơn hẳn cho silhouette & chân dung).",
+  "- **✨ AI Siêu nét (`pro`):** Model **ISNet FP16** (`@imgly/background-removal`) chạy cục bộ trên **WebGPU/CPU** của máy — cắt siêu chi tiết mọi chủ thể (người, anime, áo choàng, tóc mảnh, xe, đồ vật; tải model ~40MB 1 lần duy nhất và lưu cache đĩa `<15ms`).",
+  "- Chọn nhanh cả 3 chế độ ngay trong **Cài đặt → Widget Desktop** lẫn trực tiếp trong **Depth Effect Studio** (có hiển thị % tiến trình tải/quét trực tiếp).",
+  "### 🛠️ Sửa lỗi giật icon Dock khi rê Preview & mở Nhóm",
+  "- **Giữ mượt icon Dock khi rê vào Preview hoặc bấm mở Nhóm (Folder):** Icon được giữ nâng lên ổn định cho đến khi bạn đóng Preview / thoát Nhóm / bấm ứng dụng khác — loại bỏ hoàn toàn hiện tượng icon giật lên xuống liên tục.",
 ].join("\n");
 
 export interface NavGroup {

@@ -416,7 +416,7 @@ cd.addEventListener("click", (e) => {
   }
 
   const t = target?.closest<HTMLElement>(
-    "[data-l],[data-th],[data-pos],[data-wm],[data-mon],[data-ah],[data-t],[data-nt],[data-sc],[data-sv],[data-rtb],[data-pin],[data-add-custom-path],[data-apps-rescan],[data-sc-vis],[data-sc-del],[data-add-macro],[data-as],[data-admin],[data-doom],[data-prof],[data-lowend],[data-desk-ico],[data-pick],[data-gem-eye],[data-gem-fetch],[data-gem-mdl],[data-gem-test],[data-gem-save],[data-dw-th],[data-dw-pos],[data-dw-col],[data-dw-acc],[data-dw-depth-tg],[data-dw-fine-rst],[data-dw-refresh-wp],[data-dw-mm],[data-dw-pick-dir],[data-dw-clr-dir],[data-dw-vloop],[data-dw-vmute],[data-dw-next-slide],[data-dw-spause],[data-dw-fps],[data-dw-open-studio],[data-dw-open-playlist],[data-dw-preset-save],[data-dw-preset-clr],[data-dock-col],[data-ln],[data-snip],[data-exp],[data-imp],[data-ed-go],[data-ed-rst],[data-logs],[data-sreset],[data-upd-chk],[data-upd-go],[data-upd-open],[data-upd-ack],[data-css-save],[data-th-exp],[data-th-imp],[data-fld-add],[data-fld-sel],[data-fld-del],[data-mini-w],[data-mini-mv],[data-isl-test],[data-ra-tg],[data-ra-mv],[data-ra-rst],[data-diag-chk],[data-diag-copy],[data-ram-gc],[data-force-resync]"
+    "[data-l],[data-th],[data-pos],[data-wm],[data-mon],[data-ah],[data-t],[data-nt],[data-sc],[data-sv],[data-rtb],[data-pin],[data-add-custom-path],[data-apps-rescan],[data-sc-vis],[data-sc-del],[data-add-macro],[data-as],[data-admin],[data-doom],[data-prof],[data-lowend],[data-desk-ico],[data-pick],[data-gem-eye],[data-gem-fetch],[data-gem-mdl],[data-gem-test],[data-gem-save],[data-dw-th],[data-dw-pos],[data-dw-col],[data-dw-acc],[data-dw-depth-tg],[data-dw-aimode],[data-dw-fine-rst],[data-dw-refresh-wp],[data-dw-mm],[data-dw-pick-dir],[data-dw-clr-dir],[data-dw-vloop],[data-dw-vmute],[data-dw-next-slide],[data-dw-spause],[data-dw-fps],[data-dw-open-studio],[data-dw-open-playlist],[data-dw-preset-save],[data-dw-preset-clr],[data-dock-col],[data-ln],[data-snip],[data-exp],[data-imp],[data-ed-go],[data-ed-rst],[data-logs],[data-sreset],[data-upd-chk],[data-upd-go],[data-upd-open],[data-upd-ack],[data-css-save],[data-th-exp],[data-th-imp],[data-fld-add],[data-fld-sel],[data-fld-del],[data-mini-w],[data-mini-mv],[data-isl-test],[data-ra-tg],[data-ra-mv],[data-ra-rst],[data-diag-chk],[data-diag-copy],[data-ram-gc],[data-force-resync]"
   );
   if (!t) return;
 
@@ -1062,6 +1062,19 @@ cd.addEventListener("click", (e) => {
     S.desktopWidgetFpsCap = fps;
     drawS();
     void safeEmit("settings:update", { desktopWidgetFpsCap: fps });
+    return;
+  }
+  if (t.dataset.dwAimode) {
+    const mode =
+      t.dataset.dwAimode === "pro"
+        ? "pro"
+        : t.dataset.dwAimode === "refined"
+          ? "refined"
+          : "fast";
+    S.desktopWidgetDepthAiMode = mode;
+    drawS();
+    void safeEmit("settings:update", { desktopWidgetDepthAiMode: mode });
+    void safeEmit("desktopwidget:depth-updated", { mode });
     return;
   }
   if (t.dataset.dwDepthTg) {

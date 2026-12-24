@@ -340,6 +340,10 @@ fn spawn_preview_auto_hide_watcher(app: &AppHandle) {
                     let _ = pv.hide();
                     trim_hidden_window_memory(&app_c, &pv);
                     enforce_z_order(&app_c);
+                    let _ = app_c.emit(
+                        "popup:visibility",
+                        serde_json::json!({ "label": "preview", "open": false }),
+                    );
                     break;
                 }
             }
@@ -359,5 +363,9 @@ pub fn hide_tab_preview(app: AppHandle) -> Result<(), String> {
         trim_hidden_window_memory(&app, &pv);
         enforce_z_order(&app);
     }
+    let _ = app.emit(
+        "popup:visibility",
+        serde_json::json!({ "label": "preview", "open": false }),
+    );
     Ok(())
 }

@@ -500,6 +500,23 @@
   3. **Changelog (`update.ts`):** Luôn dùng `CURRENT_RELEASE_HIGHLIGHTS` cho phiên bản hiện tại (tránh hiện `S.lastUpdateNotes` cũ bị cắt 600 ký tự) và render `**bold**` / `` `code` `` an toàn.
 - **Bất biến cần giữ:** Luôn giữ `"island"` trên `"settings"` và `"snip"` ở cuối cùng (cao nhất) trong `higher_tiers` của `enforce_z_order`; mọi item có `overflow: hidden` trong flex-column cuộn đều phải có `flex-shrink: 0`.
 
+---
+
+## 44. Giữ mượt icon Dock khi rê vào Preview hoặc mở Nhóm (hết giật lên/xuống)
+- **Files:** `src/components/pro2-bar.ts`, `src-tauri/src/commands/windows/preview.rs`.
+- **Nguyên nhân:** Khi di chuột từ icon Dock lên cửa sổ Preview (hoặc bấm mở Nhóm/Folder), Dock bắn `pointerleave` / `mouseleave` / `window.blur` → gọi `resetCenterHover()` làm icon rớt xuống ngay lập tức, gây giật lên/xuống liên tục.
+- **Đã sửa:**
+  - `pro2-bar.ts`: thêm `pinnedHoverX` + `isHoverHeldByOverlay()` (giữ trạng thái phóng đại/nhấc icon mượt khi `previewHwnd !== null` hoặc đang mở `folder:*`, đồng thời ẩn tooltip và giữ vùng hit-region sát `26px` phía trên `centerPill` để không bị cắt đỉnh icon và không tạo vùng chết); chỉ gọi `resetCenterHover(true)` cho icon rớt xuống khi Preview/Folder thực sự đóng hoặc bấm chọn app/popup khác; re-apply `pinnedHoverX` sau `renderCenterPill()` để `apps:sync` không làm nháy.
+  - `preview.rs`: phát `popup:visibility { label: "preview", open: false }` trong cả `hide_tab_preview` và `spawn_preview_auto_hide_watcher` để Dock biết chính xác lúc Preview đóng.
+- **Bất biến cần giữ:** `preview.rs` luôn phát `popup:visibility` khi ẩn Preview; `resetCenterHover(false)` không được hạ icon khi `isHoverHeldByOverlay()` đang bật.
+
+---
+
+## 45. 3 chế độ AI tách nền Depth Effect (`fast` / `refined` / `pro` ISNet WebGPU/CPU) (v2.3.9)
+- **Files:** `package.json`, `src/core/state.ts`, `src/windows/desktopwidget/canvas-themes.ts`, `src/windows/desktopwidget/main.ts`, `src/windows/settings/tabs/widget.ts`, `src/windows/settings/main.ts`, `src/windows/settings/depth-studio.ts`, `src/windows/settings/ui-helpers.ts`, `RELEASE_NOTES.md`.
+- **Đã triển khai:** Thêm `desktopWidgetDepthAiMode: "fast" | "refined" | "pro"` (cache đĩa tách biệt `v3:` / `v3r:` / `v3p:`, luôn xếp dưới `manual:`); `refined` chạy Edge-Aware Alpha Refinement khớp biên ảnh gốc; `pro` lazy-load `@imgly/background-removal` (`isnet_fp16`, ưu tiên WebGPU và tự fallback CPU WASM) hiển thị tiến trình `%` trực tiếp trong Depth Studio.
+- **Bất biến cần giữ:** Luôn giữ `await import("@imgly/background-removal")` lazy để không làm phình bundle khởi động của Dock/Settings; luôn có fallback `device: "cpu"` khi WebGPU không khả dụng.
+
 
 
 

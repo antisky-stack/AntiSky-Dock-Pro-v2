@@ -20,6 +20,7 @@ import {
   renderCanvasTheme,
   renderClassicDepthLayers,
   setCustomBackgroundImage,
+  setDepthAiMode,
   setGalleryImages,
   setImageDepthOverrides,
   setOnWallpaperChanged,
@@ -964,6 +965,7 @@ const settingsSyncReady = safeListen<DockSettings>("settings:sync", (s) => {
       ? raw
       : "aurora";
   latestSettings = s;
+  setDepthAiMode(s.desktopWidgetDepthAiMode);
   setImageDepthOverrides(s.desktopWidgetImageDepth);
   showMusic = s.desktopWidgetShowMusic !== false;
   showSys = Boolean(s.desktopWidgetShowSys);

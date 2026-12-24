@@ -94,6 +94,7 @@ export interface DesktopWidgetThemePreset {
 }
 
 export type DesktopWidgetImageDepthMode = "auto" | "manual" | "sky" | "off";
+export type DesktopWidgetDepthAiMode = "fast" | "refined" | "pro";
 
 export interface DesktopWidgetImageDepthOverride {
   mode: DesktopWidgetImageDepthMode;
@@ -161,6 +162,7 @@ export interface DockSettings {
   desktopWidgetAccent?: string;
   desktopWidgetAvoidDock?: boolean;
   desktopWidgetDepthEffect?: boolean;
+  desktopWidgetDepthAiMode?: DesktopWidgetDepthAiMode;
   desktopWidgetTextScale?: number;
   desktopWidgetBassScale?: number;
   desktopWidgetBarWidth?: number;

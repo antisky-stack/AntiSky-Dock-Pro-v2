@@ -1,7 +1,7 @@
 {
   "name": "antisky-dock-pro-2",
   "private": true,
-  "version": "2.3.8",
+  "version": "2.3.9",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,6 +12,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@imgly/background-removal": "^1.7.0",
     "@tauri-apps/api": "^2.2.0"
   },
   "devDependencies": {
