@@ -10,12 +10,13 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.10";
+export const APP_VERSION = "2.3.11";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### ✨ Hiệu ứng chuyển Full ↔ Màn chính & Đổi màu chữ tức thì (v2.3.10)",
-  "- **Hiệu ứng chuyển thanh Full ↔ Dock màn chính siêu mượt (GPU FLIP Spring Morph):** Thu gọn/tách 3 viên thuốc, bo góc và nổi nhẹ khỏi đáy màn hình ở 60fps bằng Web Animations API (`380ms cubic-bezier(0.16, 1, 0.3, 1)`), giữ `SetWindowRgn` mở đủ khung trong lúc chuyển để không bị xén góc giữa chừng và tự tắt khi bật chế độ máy yếu.",
-  "- **Đổi màu chữ tự động theo từng màn hình & từng ảnh/video tức thì (`<0.3ms`, 0 IPC):** Đọc trực tiếp vùng màu ngay phía sau đồng hồ trên ảnh/video trong bộ nhớ (đúng khung `object-fit: cover`) ngay đúng frame chuyển slide, frame đầu của video (`loadeddata`) và ngay khi hình nền Windows đổi — khắc phục hoàn toàn độ trễ 120–350ms và hỗ trợ chuẩn đa màn hình (`monitorIndex`).",
+  "### 🌈 Chế độ Đổi màu chữ Đa vùng thông minh (v2.3.11)",
+  "- **Tùy chọn `🌈 Đa vùng` trong Cài đặt → Widget Desktop → Màu chữ:** Đo màu & tính tương phản WCAG ≥ 7.0 **độc lập cho 4 vùng** (`Đồng hồ`, `Ngày tháng`, `Tên bài nhạc & thanh tiến độ`, `HUD CPU/RAM/GPU`) trong `<0.5ms` — giải quyết triệt để cảnh ảnh có trời sáng trên đầu nhưng nền tối phía dưới làm chìm chữ.",
+  "- **Tự phát hiện nền loang lổ sáng-tối (`stdDev > 40`):** Tự động bật viền bóng bảo vệ ngược màu chữ (`--halo-*`) chỉ riêng cho vùng bị loang lổ để chữ luôn nổi bật 100% mà không đóng hộp nền thô.",
+  "- Lưu được riêng cho từng mẫu trong 16 mẫu đồng hồ qua tính năng **Preset theo Theme**.",
 ].join("\n");
 
 export interface NavGroup {

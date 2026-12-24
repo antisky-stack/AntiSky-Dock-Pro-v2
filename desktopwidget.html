@@ -129,15 +129,35 @@
     html[data-bg="transparent"] .clock,
     html[data-bg="transparent"] .track {
       text-shadow: none;
-      transition: color 0.45s ease;
+      transition: color 0.35s ease, text-shadow 0.35s ease;
+    }
+    html[data-bg="transparent"] .clock {
+      color: var(--ink-clock, var(--ink));
+      text-shadow: var(--halo-clock, none);
+    }
+    html[data-bg="transparent"] .clock small {
+      color: var(--ink-date, var(--mute));
+      text-shadow: var(--halo-date, none);
+    }
+    html[data-bg="transparent"] .track {
+      color: var(--ink-music, var(--ink));
+      text-shadow: var(--halo-music, none);
+    }
+    html[data-bg="transparent"] .track .ar,
+    html[data-bg="transparent"] .track .tmr {
+      color: var(--mute-music, var(--mute));
+    }
+    html[data-bg="transparent"] .track .pl {
+      color: var(--ink-music, var(--ink));
+      border-color: var(--mute-music, var(--mute));
+    }
+    html[data-bg="transparent"] #sys-hud {
+      color: var(--ink-sys, var(--ink));
+      text-shadow: var(--halo-sys, none);
     }
     html[data-bg="transparent"][data-contrast="dark-ink"] {
       --ink: #0f172a;
       --mute: rgba(15, 23, 42, 0.72);
-    }
-    html[data-bg="transparent"][data-contrast="dark-ink"] .clock,
-    html[data-bg="transparent"][data-contrast="dark-ink"] .track {
-      text-shadow: none;
     }
     html[data-bg="transparent"][data-contrast="dark-ink"] .pl {
       background: rgba(255, 255, 255, 0.36);

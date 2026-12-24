@@ -285,10 +285,11 @@ export function renderWidgetTab(
           "🔤",
           "#ffb454",
           "Màu chữ Đồng hồ & Tên bài",
-          "Tự động Material You theo nền, hoặc chọn màu tùy ý",
+          "Tự động 1 màu, Đa vùng thông minh (tự đổi màu riêng Đồng hồ/Ngày/Nhạc/HUD + bóng bảo vệ nền loang lổ), hoặc chọn màu tùy ý",
           `<div class="sp-sws">` +
             `<div class="sp-seg">` +
             `<button class="sb${!S.desktopWidgetClockCustomColor && (S.desktopWidgetClockColor || "auto") === "auto" ? " on" : ""}" data-dw-col="auto">✨ Tự động</button>` +
+            `<button class="sb${!S.desktopWidgetClockCustomColor && S.desktopWidgetClockColor === "smart" ? " on" : ""}" data-dw-col="smart" title="Đo màu riêng cho 4 vùng (Đồng hồ, Ngày, Nhạc, CPU/RAM) & tự bật bóng bảo vệ khi nền loang lổ sáng-tối">🌈 Đa vùng</button>` +
             `<button class="sb${!S.desktopWidgetClockCustomColor && S.desktopWidgetClockColor === "light" ? " on" : ""}" data-dw-col="light">☀️ Sáng</button>` +
             `<button class="sb${!S.desktopWidgetClockCustomColor && S.desktopWidgetClockColor === "dark" ? " on" : ""}" data-dw-col="dark">🌙 Tối</button>` +
             `</div>` +

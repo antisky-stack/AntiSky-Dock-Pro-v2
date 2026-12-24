@@ -523,7 +523,7 @@ function applyEffectiveThemeParams(targetTheme: WallTheme): void {
   );
 }
 let lastFrameAt = 0;
-let clockColorMode: "auto" | "light" | "dark" = "auto";
+let clockColorMode: "auto" | "smart" | "light" | "dark" = "auto";
 let solidBgMode = false;
 let widgetScale = 1.0;
 let widgetTextScale = 1.0;
@@ -545,6 +545,9 @@ let currentHdCoverUrl: string | null = null;
 let browserTabs: TabItem[] = [];
 let resolvedInkColor = "#eafcff";
 let resolvedMuteColor = "rgba(215, 240, 248, 0.82)";
+let resolvedMusicInkColor = "";
+let resolvedMusicMuteColor = "";
+let resolvedClockHaloColor = "";
 
 window.addEventListener("contextmenu", (e) => e.preventDefault());
 let lastContrast: "light-ink" | "dark-ink" = "light-ink";
@@ -898,6 +901,9 @@ function loop(ts: number): void {
       accentHex: resolveEffectiveAccent(),
       inkColor: resolvedInkColor,
       muteColor: resolvedMuteColor,
+      musicInkColor: resolvedMusicInkColor || resolvedInkColor,
+      musicMuteColor: resolvedMusicMuteColor || resolvedMuteColor,
+      clockHaloColor: resolvedClockHaloColor,
       safeTop: safeTopPx,
       safeBottom: safeBottomPx,
       depthTol,
@@ -1016,12 +1022,14 @@ const settingsSyncReady = safeListen<DockSettings>("settings:sync", (s) => {
     syncedVisibleOnce = false;
   }
   if (widgetClockCustomColor && widgetClockCustomColor.startsWith("#")) {
+    clearMultiZoneVars();
     resolvedInkColor = widgetClockCustomColor;
     resolvedMuteColor = widgetClockCustomColor;
     root.style.setProperty("--ink", widgetClockCustomColor);
     root.style.setProperty("--mute", widgetClockCustomColor);
     syncClassicWaveColors();
   } else if (clockColorMode === "light") {
+    clearMultiZoneVars();
     lastContrast = "light-ink";
     root.dataset.contrast = "light-ink";
     resolvedInkColor = "#eafcff";
@@ -1030,6 +1038,7 @@ const settingsSyncReady = safeListen<DockSettings>("settings:sync", (s) => {
     root.style.removeProperty("--mute");
     syncClassicWaveColors();
   } else if (clockColorMode === "dark") {
+    clearMultiZoneVars();
     lastContrast = "dark-ink";
     root.dataset.contrast = "dark-ink";
     resolvedInkColor = "#0f172a";
@@ -1266,26 +1275,53 @@ function pickHarmoniousAdaptivePalette(
 let contrastSampleCv: HTMLCanvasElement | null = null;
 let contrastSampleCtx: CanvasRenderingContext2D | null = null;
 
-function getClockSampleBox(): { rx: number; ry: number; rw: number; rh: number } {
-  let rx = 0.22;
-  let ry = 0.16;
-  let rw = 0.56;
-  let rh = 0.24;
-  const clk = document.querySelector<HTMLElement>(".clock");
-  if (clk && window.innerWidth > 0 && window.innerHeight > 0) {
-    const r = clk.getBoundingClientRect();
-    if (r.width > 10 && r.height > 10) {
-      rx = Math.max(0, Math.min(0.92, r.left / window.innerWidth));
-      rw = Math.max(0.08, Math.min(1 - rx, r.width / window.innerWidth));
-      ry = Math.max(0, Math.min(0.92, r.top / window.innerHeight));
-      rh = Math.max(0.06, Math.min(1 - ry, r.height / window.innerHeight));
+function getElementSampleBox(
+  el: HTMLElement | null,
+  fallback: { rx: number; ry: number; rw: number; rh: number }
+): { rx: number; ry: number; rw: number; rh: number } {
+  if (el && window.innerWidth > 0 && window.innerHeight > 0) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 10 && r.height > 8) {
+      const rx = Math.max(0, Math.min(0.92, r.left / window.innerWidth));
+      const rw = Math.max(0.08, Math.min(1 - rx, r.width / window.innerWidth));
+      const ry = Math.max(0, Math.min(0.92, r.top / window.innerHeight));
+      const rh = Math.max(0.05, Math.min(1 - ry, r.height / window.innerHeight));
+      return { rx, ry, rw, rh };
     }
   }
-  return { rx, ry, rw, rh };
+  return fallback;
+}
+
+function getClockSampleBox(): { rx: number; ry: number; rw: number; rh: number } {
+  return getElementSampleBox(document.querySelector<HTMLElement>(".clock"), {
+    rx: 0.22,
+    ry: 0.16,
+    rw: 0.56,
+    rh: 0.24,
+  });
+}
+
+function clearMultiZoneVars(): void {
+  for (const v of [
+    "--ink-clock",
+    "--ink-date",
+    "--ink-music",
+    "--mute-music",
+    "--ink-sys",
+    "--halo-clock",
+    "--halo-date",
+    "--halo-music",
+    "--halo-sys",
+  ]) {
+    root.style.removeProperty(v);
+  }
+  resolvedMusicInkColor = "";
+  resolvedMusicMuteColor = "";
+  resolvedClockHaloColor = "";
 }
 
 /**
- * Ultra-fast (<0.3ms) in-memory region color sampler matching `object-fit: cover` crop.
+ * Ultra-fast (<0.3ms) in-memory region color + luminance variance sampler matching `object-fit: cover` crop.
  * Zero IPC, zero GDI BitBlt, 100% per-monitor accurate, works even when covered by other windows!
  */
 function sampleMediaRegionColor(
@@ -1294,7 +1330,7 @@ function sampleMediaRegionColor(
   ry: number,
   rw: number,
   rh: number
-): { r: number; g: number; b: number; lum: number } | null {
+): { r: number; g: number; b: number; lum: number; stdDev: number } | null {
   const sw =
     source instanceof HTMLVideoElement
       ? source.videoWidth
@@ -1338,27 +1374,45 @@ function sampleMediaRegionColor(
     let rSum = 0;
     let gSum = 0;
     let bSum = 0;
+    let lumSum = 0;
+    let lumSqSum = 0;
     const count = 24 * 16;
     for (let i = 0; i < data.length; i += 4) {
-      rSum += data[i];
-      gSum += data[i + 1];
-      bSum += data[i + 2];
+      const r0 = data[i];
+      const g0 = data[i + 1];
+      const b0 = data[i + 2];
+      rSum += r0;
+      gSum += g0;
+      bSum += b0;
+      const l0 = 0.2126 * r0 + 0.7152 * g0 + 0.0722 * b0;
+      lumSum += l0;
+      lumSqSum += l0 * l0;
     }
     const r = Math.round(rSum / count);
     const g = Math.round(gSum / count);
     const b = Math.round(bSum / count);
-    const lum = Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b);
-    return { r, g, b, lum };
+    const meanLum = lumSum / count;
+    const variance = Math.max(0, lumSqSum / count - meanLum * meanLum);
+    return { r, g, b, lum: Math.round(meanLum), stdDev: Math.sqrt(variance) };
   } catch {
     return null;
   }
 }
 
+function buildAdaptiveHalo(isDarkBg: boolean, stdDev: number): string {
+  // High variance (patchy bright+dark background behind the same text) -> soft protective opposite-tone halo
+  if (stdDev <= 40) return "none";
+  return isDarkBg
+    ? "0 2px 14px rgba(0, 0, 0, 0.88), 0 0 3px rgba(0, 0, 0, 0.92)"
+    : "0 1px 12px rgba(255, 255, 255, 0.9), 0 0 3px rgba(255, 255, 255, 0.96)";
+}
+
 function applyContrastSample(
-  sample: { r: number; g: number; b: number; lum: number },
+  sample: { r: number; g: number; b: number; lum: number; stdDev?: number },
   isDiscreteChange = false
 ): void {
-  if (clockColorMode !== "auto" || widgetClockCustomColor) return;
+  if ((clockColorMode !== "auto" && clockColorMode !== "smart") || widgetClockCustomColor) return;
+  clearMultiZoneVars();
   if (isDiscreteChange) {
     // Discrete slide / wallpaper change: switch immediately without sticky mid-tone lag
     lastContrast = sample.lum > 138 ? "dark-ink" : "light-ink";
@@ -1380,9 +1434,77 @@ function sampleAndApplyContrastFromSource(
   source: HTMLImageElement | HTMLCanvasElement | HTMLVideoElement | null,
   isDiscreteChange = true
 ): boolean {
-  if (!source || clockColorMode !== "auto" || widgetClockCustomColor || root.dataset.bg === "solid") {
+  if (
+    !source ||
+    (clockColorMode !== "auto" && clockColorMode !== "smart") ||
+    widgetClockCustomColor ||
+    root.dataset.bg === "solid"
+  ) {
     return false;
   }
+
+  if (clockColorMode === "smart") {
+    const clkBox = getClockSampleBox();
+    const dateBox = getElementSampleBox(document.querySelector<HTMLElement>(".clock small"), {
+      rx: clkBox.rx,
+      ry: Math.min(0.88, clkBox.ry + clkBox.rh + 0.02),
+      rw: clkBox.rw,
+      rh: 0.08,
+    });
+    const musicBox = getElementSampleBox(document.querySelector<HTMLElement>(".track"), {
+      rx: 0.25,
+      ry: 0.68,
+      rw: 0.5,
+      rh: 0.14,
+    });
+    const sysBox = getElementSampleBox(sysHudEl, {
+      rx: 0.72,
+      ry: 0.02,
+      rw: 0.25,
+      rh: 0.06,
+    });
+
+    const sClk = sampleMediaRegionColor(source, clkBox.rx, clkBox.ry, clkBox.rw, clkBox.rh);
+    if (!sClk) return false;
+    const sDate = sampleMediaRegionColor(source, dateBox.rx, dateBox.ry, dateBox.rw, dateBox.rh) || sClk;
+    const sMusic = sampleMediaRegionColor(source, musicBox.rx, musicBox.ry, musicBox.rw, musicBox.rh) || sClk;
+    const sSys = sampleMediaRegionColor(source, sysBox.rx, sysBox.ry, sysBox.rw, sysBox.rh) || sClk;
+
+    const clkDarkBg = sClk.lum <= 138;
+    const dateDarkBg = sDate.lum <= 138;
+    const musicDarkBg = sMusic.lum <= 138;
+    const sysDarkBg = sSys.lum <= 138;
+
+    const pClk = pickHarmoniousAdaptivePalette([sClk.r, sClk.g, sClk.b], clkDarkBg);
+    const pDate = pickHarmoniousAdaptivePalette([sDate.r, sDate.g, sDate.b], dateDarkBg);
+    const pMusic = pickHarmoniousAdaptivePalette([sMusic.r, sMusic.g, sMusic.b], musicDarkBg);
+    const pSys = pickHarmoniousAdaptivePalette([sSys.r, sSys.g, sSys.b], sysDarkBg);
+
+    lastContrast = clkDarkBg ? "light-ink" : "dark-ink";
+    root.dataset.contrast = lastContrast;
+    resolvedInkColor = pClk.ink;
+    resolvedMuteColor = pDate.mute;
+    resolvedMusicInkColor = pMusic.ink;
+    resolvedMusicMuteColor = pMusic.mute;
+    resolvedClockHaloColor =
+      sClk.stdDev > 40 ? (clkDarkBg ? "rgba(0,0,0,0.85)" : "rgba(255,255,255,0.88)") : "";
+
+    root.style.setProperty("--ink", pClk.ink);
+    root.style.setProperty("--mute", pDate.mute);
+    root.style.setProperty("--ink-clock", pClk.ink);
+    root.style.setProperty("--ink-date", pDate.mute);
+    root.style.setProperty("--ink-music", pMusic.ink);
+    root.style.setProperty("--mute-music", pMusic.mute);
+    root.style.setProperty("--ink-sys", pSys.ink);
+
+    root.style.setProperty("--halo-clock", buildAdaptiveHalo(clkDarkBg, sClk.stdDev));
+    root.style.setProperty("--halo-date", buildAdaptiveHalo(dateDarkBg, sDate.stdDev));
+    root.style.setProperty("--halo-music", buildAdaptiveHalo(musicDarkBg, sMusic.stdDev));
+    root.style.setProperty("--halo-sys", buildAdaptiveHalo(sysDarkBg, sSys.stdDev));
+    syncClassicWaveColors();
+    return true;
+  }
+
   const { rx, ry, rw, rh } = getClockSampleBox();
   const sample = sampleMediaRegionColor(source, rx, ry, rw, rh);
   if (!sample) return false;
@@ -1399,10 +1521,13 @@ if (bgVideoEl) {
 }
 
 async function refreshWallpaperContrast(): Promise<void> {
-  if (clockColorMode !== "auto" || widgetClockCustomColor) return;
+  if ((clockColorMode !== "auto" && clockColorMode !== "smart") || widgetClockCustomColor) {
+    clearMultiZoneVars();
+    return;
+  }
   if (document.hidden || gameFullscreen || hasMaximizedWindow || root.dataset.bg === "solid") return;
 
-  // 1. Instant <0.3ms in-memory sampling from active slide / video / loaded wallpaper (0 IPC!)
+  // 1. Instant <0.5ms in-memory sampling from active slide / video / loaded wallpaper (0 IPC!)
   if (mediaMode === "folder" && currentSlideKind === "video" && bgVideoEl && bgVideoEl.readyState >= 2) {
     if (sampleAndApplyContrastFromSource(bgVideoEl, false)) return;
   }

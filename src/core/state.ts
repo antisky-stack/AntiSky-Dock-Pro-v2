@@ -84,7 +84,7 @@ export interface DesktopWidgetThemePreset {
   posX?: number;
   posY?: number;
   opacity?: number;
-  clockColor?: "auto" | "light" | "dark";
+  clockColor?: "auto" | "smart" | "light" | "dark";
   clockCustomColor?: string;
   accent?: string;
   depthEffect?: boolean;
@@ -157,7 +157,7 @@ export interface DockSettings {
   desktopWidget?: boolean;
   desktopWidgetTheme?: DesktopWidgetTheme;
   desktopWidgetThemeBg?: boolean;
-  desktopWidgetClockColor?: "auto" | "light" | "dark";
+  desktopWidgetClockColor?: "auto" | "smart" | "light" | "dark";
   desktopWidgetClockCustomColor?: string;
   desktopWidgetAccent?: string;
   desktopWidgetAvoidDock?: boolean;

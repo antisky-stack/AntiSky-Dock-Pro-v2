@@ -74,6 +74,9 @@ export interface CanvasRenderContext {
   accentHex: string; // "" = theme default
   inkColor: string;
   muteColor: string;
+  musicInkColor?: string;
+  musicMuteColor?: string;
+  clockHaloColor?: string;
   safeTop: number;
   safeBottom: number;
   depthTol: number;

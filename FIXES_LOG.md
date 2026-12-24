@@ -536,6 +536,13 @@
   - Truyền `monitorIndex` (`resolvedMonIdx`) vào `get_desktop_region_color` cho nhánh fallback GDI để chính xác 100% trên cấu hình đa màn hình.
 - **Bất biến cần giữ:** Luôn ưu tiên đọc màu từ ảnh/video đã nạp trong bộ nhớ trước khi fallback GDI; mọi lời gọi `getDesktopRegionColor` phải truyền `resolvedMonIdx`.
 
+---
+
+## 48. Chế độ Đổi màu chữ Đa vùng thông minh (`smart`) + Bóng bảo vệ nền loang lổ (v2.3.11)
+- **Files:** `src/core/state.ts`, `desktopwidget.html`, `src/windows/desktopwidget/main.ts`, `src/windows/desktopwidget/canvas-themes.ts`, `src/windows/settings/tabs/widget.ts`, `src/windows/settings/ui-helpers.ts`, `RELEASE_NOTES.md`.
+- **Đã triển khai:** Thêm chế độ `clockColor = "smart"` (`🌈 Đa vùng`) đo riêng 4 vùng (`--ink-clock`, `--ink-date`, `--ink-music`/`--mute-music`, `--ink-sys`) + tính độ lệch chuẩn độ sáng `stdDev` để tự bật bóng bảo vệ `--halo-*` khi vùng nền loang lổ (`stdDev > 40`); tự xóa biến đa vùng khi chuyển về `auto`/`light`/`dark`/màu tùy chọn.
+- **Bất biến cần giữ:** Luôn gọi `clearMultiZoneVars()` khi rời chế độ `"smart"` để không dính màu vùng cũ sang chế độ màu cố định.
+
 
 
 
