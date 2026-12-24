@@ -372,6 +372,12 @@ export function setVideoBackgroundActive(active: boolean): void {
   invalidateClassicDepthCache();
 }
 
+export function getLoadedWallpaperImage(): DrawableBg | null {
+  if (isDrawableReady(customBgImg)) return customBgImg;
+  if (isDrawableReady(wpImg)) return wpImg;
+  return null;
+}
+
 function getActiveWallpaperBg(): DrawableBg {
   if (isDrawableReady(customBgImg)) {
     return customBgImg;

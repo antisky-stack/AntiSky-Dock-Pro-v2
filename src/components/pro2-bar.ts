@@ -130,6 +130,8 @@ export class Pro2Bar {
   private lastHitSig = "";
   private isCenterHovered = false;
   private pinnedHoverX: number | null = null;
+  private morphingUntil = 0;
+  private morphTimer = 0;
   private centerHoverWatchdog = 0;
   private previewTimer = 0;
   private previewHideTimer = 0;
@@ -331,7 +333,120 @@ export class Pro2Bar {
   public scheduleHitRegionsSync(): void {
     if (!isTauri()) return;
     window.clearTimeout(this.hitRegionTimer);
-    this.hitRegionTimer = window.setTimeout(() => this.syncHitRegionsNow(), 80);
+    const delay = Date.now() < this.morphingUntil ? Math.max(80, this.morphingUntil - Date.now() + 16) : 80;
+    this.hitRegionTimer = window.setTimeout(() => this.syncHitRegionsNow(), delay);
+  }
+
+  /**
+   * GPU-accelerated FLIP Spring Morph between Full-Width Maximized Taskbar and Floating Home Dock.
+   * Keeps Win32 `SetWindowRgn` safely open during the morph so corners never clip mid-flight,
+   * then tightens hit-regions cleanly once the animation settles.
+   */
+  public animateMaximizedMorph(toMaximized: boolean, skipAnim = false): void {
+    const shell = document.querySelector<HTMLElement>("#shell");
+    if (!shell) return;
+    const currentlyMax = shell.classList.contains("pro2-maximized");
+    if (currentlyMax === toMaximized) return;
+
+    const isUnified = this.root.classList.contains("pro2-unified");
+    const targets: HTMLElement[] = isUnified
+      ? [this.root]
+      : [this.leftPill, this.centerPill, this.rightPill];
+
+    if (skipAnim) {
+      window.clearTimeout(this.morphTimer);
+      this.morphingUntil = 0;
+      for (const el of targets) {
+        el.getAnimations().forEach((a) => a.cancel());
+      }
+      shell.classList.toggle("pro2-maximized", toMaximized);
+      this.lastHitSig = "";
+      this.syncHitRegionsNow();
+      return;
+    }
+
+    // 1. FIRST: measure current visual rects (canceling any prior morph first for smooth reversal)
+    const firstRects = targets.map((el) => {
+      const r = el.getBoundingClientRect();
+      el.getAnimations().forEach((a) => a.cancel());
+      return r;
+    });
+
+    // 2. LAST: commit target layout state
+    shell.classList.toggle("pro2-maximized", toMaximized);
+    const lastRects = targets.map((el) => el.getBoundingClientRect());
+
+    const duration = toMaximized ? 260 : 380;
+    const easing = toMaximized
+      ? "cubic-bezier(0.22, 1, 0.36, 1)"
+      : "cubic-bezier(0.16, 1, 0.3, 1)";
+
+    // Keep Win32 hit-region covering the full morph envelope so rounded corners never clip mid-flight
+    if (isTauri()) {
+      const vw = Math.ceil(window.innerWidth);
+      const vh = Math.ceil(window.innerHeight);
+      const minTop = Math.min(
+        ...firstRects.map((r) => r.top),
+        ...lastRects.map((r) => r.top)
+      );
+      const envTop = Math.max(0, Math.floor(minTop - 16));
+      const envH = Math.max(52, vh - envTop);
+      this.morphingUntil = Date.now() + duration + 30;
+      this.lastHitSig = `MORPH:${vw}x${vh}:${envTop}`;
+      void setDockHitRegions([{ x: 0, y: envTop, w: vw, h: envH, r: 0 }]);
+    }
+
+    // 3. INVERT & PLAY on GPU compositor thread
+    for (let i = 0; i < targets.length; i++) {
+      const el = targets[i];
+      const f = firstRects[i];
+      const l = lastRects[i];
+      if (!f || !l || f.width < 10 || l.width < 10 || f.height < 10 || l.height < 10) continue;
+      const dx = f.left + f.width / 2 - (l.left + l.width / 2);
+      const dy = f.bottom - l.bottom;
+      const sx = Math.max(0.72, Math.min(1.38, f.width / l.width));
+      const sy = Math.max(0.72, Math.min(1.38, f.height / l.height));
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) {
+        continue;
+      }
+      el.animate(
+        [
+          {
+            transformOrigin: "center bottom",
+            transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`,
+            opacity: toMaximized ? 0.96 : 0.92,
+          },
+          {
+            transformOrigin: "center bottom",
+            transform: "translate3d(0, 0, 0) scale(1, 1)",
+            opacity: 1,
+          },
+        ],
+        { duration, easing, fill: "none" }
+      );
+    }
+
+    // Subtle micro-spring on Dock app icons when expanding back from compact 36px maximized bar
+    if (!toMaximized) {
+      const icons = this.centerPill.querySelectorAll<HTMLElement>(".pro2-app-item");
+      icons.forEach((ico) => {
+        if (ico.style.transform) return;
+        ico.animate(
+          [
+            { transform: "scale(0.86)", opacity: 0.94 },
+            { transform: "scale(1)", opacity: 1 },
+          ],
+          { duration: 340, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "none" }
+        );
+      });
+    }
+
+    window.clearTimeout(this.morphTimer);
+    this.morphTimer = window.setTimeout(() => {
+      this.morphingUntil = 0;
+      this.lastHitSig = "";
+      this.syncHitRegionsNow();
+    }, duration + 35);
   }
 
   private getAnchorTop(pill: HTMLElement): number {
@@ -364,6 +479,7 @@ export class Pro2Bar {
 
   public syncHitRegionsNow(): void {
     if (!isTauri()) return;
+    if (Date.now() < this.morphingUntil) return;
     const shell = document.querySelector<HTMLElement>("#shell");
     if (!shell?.classList.contains("pro2-active")) return;
 

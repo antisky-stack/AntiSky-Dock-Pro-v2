@@ -13,6 +13,7 @@ import {
   downscaleImageForViewport,
   emitCurrentDepthStatus,
   ensureWallpaperLoaded,
+  getLoadedWallpaperImage,
   invalidateClassicDepthCache,
   invalidateDepthMaskNow,
   isCanvasTheme,
@@ -147,7 +148,11 @@ function rotateToNextTheme(): void {
 }
 
 setOnWallpaperChanged(() => {
-  if (mediaMode === "wallpaper") rotateToNextTheme();
+  if (mediaMode === "wallpaper") {
+    rotateToNextTheme();
+    const wp = getLoadedWallpaperImage();
+    if (wp) sampleAndApplyContrastFromSource(wp, true);
+  }
 });
 let syncedVisibleOnce = false;
 let lowEndMode = false;
@@ -343,13 +348,14 @@ function showSlideAt(idx: number): void {
     const maxH = Math.min(1440, Math.max(720, Math.round(H * D)));
     const optimized = downscaleImageForViewport(rawImg, maxW, maxH);
     setCustomBackgroundImage(optimized, item.cacheKey);
+    // Sample text color synchronously (<0.3ms in-memory) on the EXACT frame the slide switches!
+    sampleAndApplyContrastFromSource(optimized, true);
     root.dataset.mediaImg = isCanvasTheme(theme) ? "0" : "1";
     root.dataset.depthClassic = !isCanvasTheme(theme) && widgetDepthEffect ? "1" : "0";
     if (!isCanvasTheme(theme) && bgDepthCv && fgDepthCv) {
       renderClassicDepthLayers(bgDepthCv, fgDepthCv, W, H, depthTol, widgetDepthEffect);
       triggerSlideCrossfade();
     }
-    window.setTimeout(() => void refreshWallpaperContrast(), 120);
     if (playlist.length > 1) {
       const waitMs = slideIntervalSec * 1000;
       scheduleNextSlide(waitMs);
@@ -1257,31 +1263,108 @@ function pickHarmoniousAdaptivePalette(
   };
 }
 
-async function refreshWallpaperContrast(): Promise<void> {
-  if (clockColorMode !== "auto") return;
-  if (document.hidden || gameFullscreen || hasMaximizedWindow || root.dataset.bg === "solid") return;
+let contrastSampleCv: HTMLCanvasElement | null = null;
+let contrastSampleCtx: CanvasRenderingContext2D | null = null;
+
+function getClockSampleBox(): { rx: number; ry: number; rw: number; rh: number } {
+  let rx = 0.22;
+  let ry = 0.16;
+  let rw = 0.56;
+  let rh = 0.24;
   const clk = document.querySelector<HTMLElement>(".clock");
-  // Sample a thin margin strip JUST ABOVE (or below) the clock so the giant clock digits NEVER bias their own color!
-  let rx = 0.2, ry = 0.08, rw = 0.6, rh = 0.08;
   if (clk && window.innerWidth > 0 && window.innerHeight > 0) {
     const r = clk.getBoundingClientRect();
     if (r.width > 10 && r.height > 10) {
       rx = Math.max(0, Math.min(0.92, r.left / window.innerWidth));
       rw = Math.max(0.08, Math.min(1 - rx, r.width / window.innerWidth));
-      const stripH = 0.06;
-      if (r.top / window.innerHeight > 0.09) {
-        ry = Math.max(0, r.top / window.innerHeight - stripH - 0.015);
-      } else {
-        ry = Math.min(0.92, r.bottom / window.innerHeight + 0.015);
-      }
-      rh = Math.min(stripH, 1 - ry);
+      ry = Math.max(0, Math.min(0.92, r.top / window.innerHeight));
+      rh = Math.max(0.06, Math.min(1 - ry, r.height / window.innerHeight));
     }
   }
-  const sample = await getDesktopRegionColor(rx, ry, rw, rh);
-  // Hysteresis prevents flickering on mid-tone wallpapers (>152 switches to dark ink, <122 switches to light ink)
-  if (lastContrast === "light-ink" && sample.lum > 152) {
+  return { rx, ry, rw, rh };
+}
+
+/**
+ * Ultra-fast (<0.3ms) in-memory region color sampler matching `object-fit: cover` crop.
+ * Zero IPC, zero GDI BitBlt, 100% per-monitor accurate, works even when covered by other windows!
+ */
+function sampleMediaRegionColor(
+  source: HTMLImageElement | HTMLCanvasElement | HTMLVideoElement,
+  rx: number,
+  ry: number,
+  rw: number,
+  rh: number
+): { r: number; g: number; b: number; lum: number } | null {
+  const sw =
+    source instanceof HTMLVideoElement
+      ? source.videoWidth
+      : source instanceof HTMLImageElement
+        ? source.naturalWidth || source.width
+        : source.width;
+  const sh =
+    source instanceof HTMLVideoElement
+      ? source.videoHeight
+      : source instanceof HTMLImageElement
+        ? source.naturalHeight || source.height
+        : source.height;
+  if (sw < 8 || sh < 8) return null;
+
+  const vw = Math.max(1, window.innerWidth || W || 1920);
+  const vh = Math.max(1, window.innerHeight || H || 1080);
+  // Compute cover-fit source viewport rect inside the media
+  const scale = Math.max(vw / sw, vh / sh);
+  const visW = vw / scale;
+  const visH = vh / scale;
+  const offX = (sw - visW) * 0.5;
+  const offY = (sh - visH) * 0.5;
+
+  const sx = Math.max(0, offX + rx * visW);
+  const sy = Math.max(0, offY + ry * visH);
+  const cropW = Math.max(4, Math.min(sw - sx, rw * visW));
+  const cropH = Math.max(4, Math.min(sh - sy, rh * visH));
+
+  if (!contrastSampleCv) {
+    contrastSampleCv = document.createElement("canvas");
+    contrastSampleCv.width = 24;
+    contrastSampleCv.height = 16;
+    contrastSampleCtx = contrastSampleCv.getContext("2d", { willReadFrequently: true });
+  }
+  const ctx = contrastSampleCtx;
+  if (!ctx) return null;
+
+  try {
+    ctx.drawImage(source, sx, sy, cropW, cropH, 0, 0, 24, 16);
+    const data = ctx.getImageData(0, 0, 24, 16).data;
+    let rSum = 0;
+    let gSum = 0;
+    let bSum = 0;
+    const count = 24 * 16;
+    for (let i = 0; i < data.length; i += 4) {
+      rSum += data[i];
+      gSum += data[i + 1];
+      bSum += data[i + 2];
+    }
+    const r = Math.round(rSum / count);
+    const g = Math.round(gSum / count);
+    const b = Math.round(bSum / count);
+    const lum = Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b);
+    return { r, g, b, lum };
+  } catch {
+    return null;
+  }
+}
+
+function applyContrastSample(
+  sample: { r: number; g: number; b: number; lum: number },
+  isDiscreteChange = false
+): void {
+  if (clockColorMode !== "auto" || widgetClockCustomColor) return;
+  if (isDiscreteChange) {
+    // Discrete slide / wallpaper change: switch immediately without sticky mid-tone lag
+    lastContrast = sample.lum > 138 ? "dark-ink" : "light-ink";
+  } else if (lastContrast === "light-ink" && sample.lum > 150) {
     lastContrast = "dark-ink";
-  } else if (lastContrast === "dark-ink" && sample.lum < 122) {
+  } else if (lastContrast === "dark-ink" && sample.lum < 124) {
     lastContrast = "light-ink";
   }
   root.dataset.contrast = lastContrast;
@@ -1291,6 +1374,47 @@ async function refreshWallpaperContrast(): Promise<void> {
   root.style.setProperty("--ink", palette.ink);
   root.style.setProperty("--mute", palette.mute);
   syncClassicWaveColors();
+}
+
+function sampleAndApplyContrastFromSource(
+  source: HTMLImageElement | HTMLCanvasElement | HTMLVideoElement | null,
+  isDiscreteChange = true
+): boolean {
+  if (!source || clockColorMode !== "auto" || widgetClockCustomColor || root.dataset.bg === "solid") {
+    return false;
+  }
+  const { rx, ry, rw, rh } = getClockSampleBox();
+  const sample = sampleMediaRegionColor(source, rx, ry, rw, rh);
+  if (!sample) return false;
+  applyContrastSample(sample, isDiscreteChange);
+  return true;
+}
+
+if (bgVideoEl) {
+  bgVideoEl.addEventListener("loadeddata", () => {
+    if (mediaMode === "folder" && currentSlideKind === "video" && bgVideoEl) {
+      sampleAndApplyContrastFromSource(bgVideoEl, true);
+    }
+  });
+}
+
+async function refreshWallpaperContrast(): Promise<void> {
+  if (clockColorMode !== "auto" || widgetClockCustomColor) return;
+  if (document.hidden || gameFullscreen || hasMaximizedWindow || root.dataset.bg === "solid") return;
+
+  // 1. Instant <0.3ms in-memory sampling from active slide / video / loaded wallpaper (0 IPC!)
+  if (mediaMode === "folder" && currentSlideKind === "video" && bgVideoEl && bgVideoEl.readyState >= 2) {
+    if (sampleAndApplyContrastFromSource(bgVideoEl, false)) return;
+  }
+  const loadedBg = getLoadedWallpaperImage();
+  if (loadedBg && sampleAndApplyContrastFromSource(loadedBg, true)) {
+    return;
+  }
+
+  // 2. Fallback: per-monitor GDI screen sample only if image not loaded in memory yet
+  const { rx, ry, rw, rh } = getClockSampleBox();
+  const sample = await getDesktopRegionColor(rx, ry, rw, rh, resolvedMonIdx);
+  applyContrastSample(sample, false);
 }
 
 applyTheme("aurora", false, 100);

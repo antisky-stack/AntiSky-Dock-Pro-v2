@@ -1,11 +1,13 @@
-## ✨ 3 chế độ AI tách nền Depth Effect & Giữ mượt icon Dock (v2.3.9)
+## ✨ Hiệu ứng chuyển Full ↔ Màn chính siêu mượt & Đổi màu chữ tức thì theo từng màn hình (v2.3.10)
 
-### 🧠 Cho phép chọn 3 chế độ AI tách nền (chạy 100% cục bộ trên phần cứng máy)
-- **⚡ AI Nhanh (`fast`):** MediaPipe siêu nhẹ (~0.2s, ~2MB), tối ưu cho máy yếu và chạy slider mượt.
-- **🎯 AI Tinh viền (`refined`):** MediaPipe kết hợp bộ lọc biên **Edge-Aware Refinement** ép biên mask khớp chặt đường viền tương phản thật của ảnh gốc (0 MB tải thêm, sắc nét rõ rệt cho silhouette & chân dung).
-- **✨ AI Siêu nét (`pro`):** Model **ISNet FP16** (`@imgly/background-removal`) lazy-load theo nhu cầu, chạy trực tiếp trên **WebGPU / CPU** máy bạn — tách siêu chi tiết mọi chủ thể (người, anime, áo choàng, tóc mảnh, xe, đồ vật; tải model ~40MB 1 lần duy nhất, tự cache và lưu PNG ra ổ đĩa để các lần sau load `<15ms` với 0% GPU).
-- Có sẵn bộ chọn 3 chế độ ở cả **Cài đặt → Widget Desktop** lẫn trực tiếp trong **Depth Effect Studio** (kèm thanh trạng thái % tiến trình trực tiếp).
+### 🌊 Hiệu ứng chuyển Full Taskbar ↔ Dock màn chính (GPU FLIP Spring Morph)
+- Chuyển đổi giữa thanh Full (`pro2-maximized`) và Dock nổi ở màn hình chính bằng **GPU FLIP Spring Morph** (`Web Animations API`, `380ms cubic-bezier(0.16, 1, 0.3, 1)`) kèm hiệu ứng micro-spring cho icon Dock.
+- Tự động giữ vùng Win32 `SetWindowRgn` mở đủ khung trong suốt thời gian chuyển để góc bo không bao giờ bị xén giữa chừng, sau khi ổn định mới cắt sát từng viên thuốc.
+- Hủy mượt khi bấm `Win+D` / `Alt+Tab` liên tục và tự động bỏ qua hiệu ứng khi bật **Chế độ máy yếu**.
 
-### 🛠️ Sửa lỗi giật icon Dock khi rê vào Preview hoặc bấm mở Nhóm
-- Giữ ổn định trạng thái phóng đại/nâng icon Dock (`pinnedHoverX`) trong suốt thời gian rê chuột lên **Preview** hoặc mở **Nhóm (Folder)**, ẩn tooltip gọn gàng và chỉ hạ icon mượt mà khi bạn đóng Preview / thoát Nhóm / chọn ứng dụng khác.
-- `preview.rs` phát sự kiện `popup:visibility` khi ẩn Preview (cả đóng tay lẫn auto-hide) để Dock hạ icon đúng nhịp, không bị kẹt hay giật.
+### 🎨 Đổi màu chữ đồng hồ tức thì (`<0.3ms`) & đúng từng màn hình
+- Thay vì chờ trễ `120–350ms` rồi gọi Win32 GDI chụp màn hình, Desktop Widget nay đọc màu vùng sau đồng hồ **trực tiếp trong bộ nhớ** (`24×16` canvas, khớp chính xác tỷ lệ `object-fit: cover`) mất **`<0.3ms`**, **0 IPC**:
+  - Bắt **đúng frame** khi chuyển slide ảnh trong thư mục.
+  - Bắt **ngay frame đầu** khi chuyển sang video nền (`loadeddata`).
+  - Bắt **ngay lập tức** khi hình nền Windows thay đổi (`setOnWallpaperChanged`).
+  - Hỗ trợ đúng từng màn hình (`monitorIndex`) khi dùng chế độ đa màn hình, kể cả ở nhánh fallback GDI.

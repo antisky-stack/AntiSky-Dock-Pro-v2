@@ -116,12 +116,13 @@
   user-select: none;
   background: transparent;
   border-top: 1px solid transparent;
-  will-change: transform, border-radius, background;
+  will-change: transform, border-radius, background, opacity;
   transition:
-    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-    border-radius 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-    background 0.2s ease,
-    border-color 0.2s ease;
+    transform 0.34s cubic-bezier(0.16, 1, 0.3, 1),
+    border-radius 0.34s cubic-bezier(0.16, 1, 0.3, 1),
+    background 0.3s ease,
+    border-color 0.3s ease,
+    box-shadow 0.3s ease;
 }
 
 .dock-shell.pro2-active > .pro2-bar {
@@ -490,9 +491,10 @@
   padding: 0 12px;
   pointer-events: auto;
   transition:
-    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-    border-radius 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-    background 0.2s ease;
+    transform 0.32s cubic-bezier(0.16, 1, 0.3, 1),
+    border-radius 0.32s cubic-bezier(0.16, 1, 0.3, 1),
+    background 0.28s ease,
+    border-color 0.28s ease;
 }
 
 .dock-shell.pro2-active.pro2-maximized .pro2-center-wrap {
@@ -502,11 +504,11 @@
 }
 
 .dock-shell.pro2-active.pro2-maximized .pro2-pill {
-  background: transparent !important;
-  border-color: transparent !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  border-radius: 0 !important;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  border-radius: 0;
   height: 44px;
 }
 

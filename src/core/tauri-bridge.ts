@@ -819,12 +819,14 @@ export function getDesktopRegionColor(
   rx?: number,
   ry?: number,
   rw?: number,
-  rh?: number
+  rh?: number,
+  monitorIndex?: number
 ): Promise<DesktopRegionColor> {
   return safeInvoke<DesktopRegionColor>("get_desktop_region_color", {
     rx: rx ?? null,
     ry: ry ?? null,
     rw: rw ?? null,
     rh: rh ?? null,
+    monitorIndex: typeof monitorIndex === "number" && monitorIndex >= 0 ? monitorIndex : null,
   }).then((v) => v ?? { r: 18, g: 22, b: 32, lum: 22 });
 }

@@ -125,17 +125,14 @@ let lastHideDesktopIcons: boolean | null = null;
 let lastDesktopWidgetSig = "";
 let hasHydratedBoot = false;
 let pendingSettingsRequest = false;
+let hasInitialMaximizedSync = false;
 
 function applyMaximizedVisual(maximized: boolean): void {
   const isMax = Boolean(maximized);
   document.documentElement.classList.toggle("has-max-win", isMax && Boolean(store.settings.adaptiveGlass));
-  const changed = shell.classList.contains("pro2-maximized") !== isMax;
-  shell.classList.toggle("pro2-maximized", isMax);
-  if (isMax) {
-    pro2Bar.syncHitRegionsNow();
-  } else if (changed) {
-    pro2Bar.scheduleHitRegionsSync();
-  }
+  const skipAnim = !hasInitialMaximizedSync || Boolean(store.settings.lowEndMode);
+  hasInitialMaximizedSync = true;
+  pro2Bar.animateMaximizedMorph(isMax, skipAnim);
 }
 
 async function syncRuntimeStateFromOS(): Promise<void> {

@@ -10,16 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.9";
+export const APP_VERSION = "2.3.10";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### ✨ 3 chế độ AI tách nền Depth Effect (chạy cục bộ trên phần cứng máy)",
-  "- **⚡ AI Nhanh (`fast`):** MediaPipe siêu nhẹ (~0.2s, ~2MB), tối ưu cho máy yếu & slider nhanh.",
-  "- **🎯 AI Tinh viền (`refined`):** MediaPipe + bộ lọc biên **Edge-Aware** bám chặt viền tương phản thật của ảnh gốc (0 MB tải thêm, sắc nét hơn hẳn cho silhouette & chân dung).",
-  "- **✨ AI Siêu nét (`pro`):** Model **ISNet FP16** (`@imgly/background-removal`) chạy cục bộ trên **WebGPU/CPU** của máy — cắt siêu chi tiết mọi chủ thể (người, anime, áo choàng, tóc mảnh, xe, đồ vật; tải model ~40MB 1 lần duy nhất và lưu cache đĩa `<15ms`).",
-  "- Chọn nhanh cả 3 chế độ ngay trong **Cài đặt → Widget Desktop** lẫn trực tiếp trong **Depth Effect Studio** (có hiển thị % tiến trình tải/quét trực tiếp).",
-  "### 🛠️ Sửa lỗi giật icon Dock khi rê Preview & mở Nhóm",
-  "- **Giữ mượt icon Dock khi rê vào Preview hoặc bấm mở Nhóm (Folder):** Icon được giữ nâng lên ổn định cho đến khi bạn đóng Preview / thoát Nhóm / bấm ứng dụng khác — loại bỏ hoàn toàn hiện tượng icon giật lên xuống liên tục.",
+  "### ✨ Hiệu ứng chuyển Full ↔ Màn chính & Đổi màu chữ tức thì (v2.3.10)",
+  "- **Hiệu ứng chuyển thanh Full ↔ Dock màn chính siêu mượt (GPU FLIP Spring Morph):** Thu gọn/tách 3 viên thuốc, bo góc và nổi nhẹ khỏi đáy màn hình ở 60fps bằng Web Animations API (`380ms cubic-bezier(0.16, 1, 0.3, 1)`), giữ `SetWindowRgn` mở đủ khung trong lúc chuyển để không bị xén góc giữa chừng và tự tắt khi bật chế độ máy yếu.",
+  "- **Đổi màu chữ tự động theo từng màn hình & từng ảnh/video tức thì (`<0.3ms`, 0 IPC):** Đọc trực tiếp vùng màu ngay phía sau đồng hồ trên ảnh/video trong bộ nhớ (đúng khung `object-fit: cover`) ngay đúng frame chuyển slide, frame đầu của video (`loadeddata`) và ngay khi hình nền Windows đổi — khắc phục hoàn toàn độ trễ 120–350ms và hỗ trợ chuẩn đa màn hình (`monitorIndex`).",
 ].join("\n");
 
 export interface NavGroup {

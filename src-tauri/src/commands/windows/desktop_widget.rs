@@ -175,8 +175,9 @@ pub fn get_desktop_region_color(
     ry: Option<f64>,
     rw: Option<f64>,
     rh: Option<f64>,
+    monitor_index: Option<usize>,
 ) -> DesktopRegionColor {
-    let mon_idx = ACTIVE_MONITOR_IDX.load(Ordering::SeqCst);
+    let mon_idx = monitor_index.unwrap_or_else(|| ACTIVE_MONITOR_IDX.load(Ordering::SeqCst));
     let m = get_monitor_metrics_by_index(&app, mon_idx);
     let fx = rx.unwrap_or(0.2).clamp(0.0, 0.95);
     let fy = ry.unwrap_or(0.15).clamp(0.0, 0.95);

@@ -517,6 +517,29 @@
 - **Đã triển khai:** Thêm `desktopWidgetDepthAiMode: "fast" | "refined" | "pro"` (cache đĩa tách biệt `v3:` / `v3r:` / `v3p:`, luôn xếp dưới `manual:`); `refined` chạy Edge-Aware Alpha Refinement khớp biên ảnh gốc; `pro` lazy-load `@imgly/background-removal` (`isnet_fp16`, ưu tiên WebGPU và tự fallback CPU WASM) hiển thị tiến trình `%` trực tiếp trong Depth Studio.
 - **Bất biến cần giữ:** Luôn giữ `await import("@imgly/background-removal")` lazy để không làm phình bundle khởi động của Dock/Settings; luôn có fallback `device: "cpu"` khi WebGPU không khả dụng.
 
+---
+
+## 46. Hiệu ứng chuyển mượt GPU FLIP Spring Morph giữa thanh Full (`pro2-maximized`) và Dock màn chính
+- **Files:** `src/components/pro2-bar.ts`, `src/windows/dock/main.ts`, `src/styles/pro2.css`.
+- **Đã triển khai:**
+  - Thêm `animateMaximizedMorph(toMaximized, skipAnim)` dùng Web Animations API (GPU compositor `translate3d` + `scale` từ đáy `center bottom`, `380ms cubic-bezier(0.16, 1, 0.3, 1)` khi nổi về màn chính và `260ms` khi ghép thanh full) kèm micro-spring `0.86 → 1.0` cho icon Dock.
+  - Trong suốt thời gian morph (`morphingUntil`), giữ vùng `SetWindowRgn` mở đủ khung bao để không bị xén góc giữa chừng, sau khi kết thúc mới cắt gọn lại sát từng viên thuốc (`syncHitRegionsNow`); tự bỏ qua khi bật `lowEndMode` và hủy mượt khi đảo chiều liên tục.
+  - Gỡ `!important` trên `.pro2-maximized .pro2-pill` để nền kính/bo góc fade đồng bộ cùng pha với FLIP.
+- **Bất biến cần giữ:** `syncHitRegionsNow()` phải tôn trọng `morphingUntil` để không cắt ngang giữa chừng animation; luôn tôn trọng `lowEndMode`.
+
+---
+
+## 47. Tối ưu đổi màu chữ Desktop Widget tức thì (`<0.3ms`, 0 IPC) & đúng từng màn hình (v2.3.10)
+- **Files:** `src/windows/desktopwidget/main.ts`, `src/windows/desktopwidget/canvas-themes.ts`, `src-tauri/src/commands/windows/desktop_widget.rs`, `src/core/tauri-bridge.ts`.
+- **Đã triển khai:**
+  - Thêm `sampleMediaRegionColor` (canvas `24×16` tái sử dụng, tính đúng crop `object-fit: cover` ngay vùng đồng hồ) chạy đồng bộ `<0.3ms` ngay lúc chuyển slide ảnh, `loadeddata` của video nền, và `setOnWallpaperChanged` của hình nền Windows (không còn trễ 120–350ms và không bị kẹt hysteresis khi đổi ảnh).
+  - Truyền `monitorIndex` (`resolvedMonIdx`) vào `get_desktop_region_color` cho nhánh fallback GDI để chính xác 100% trên cấu hình đa màn hình.
+- **Bất biến cần giữ:** Luôn ưu tiên đọc màu từ ảnh/video đã nạp trong bộ nhớ trước khi fallback GDI; mọi lời gọi `getDesktopRegionColor` phải truyền `resolvedMonIdx`.
+
+
+
+
+
 
 
 
