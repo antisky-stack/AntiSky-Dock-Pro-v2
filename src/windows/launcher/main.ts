@@ -809,7 +809,10 @@ void safeListen("window:switched", () => {
   }
 });
 
-void safeListen<DockSettings>("settings:sync", (s) => {
+let receivedSettingsSync = false;
+
+const settingsSyncReady = safeListen<DockSettings>("settings:sync", (s) => {
+  receivedSettingsSync = true;
   applyThemeTokens(s);
   geminiApiKey = (s.geminiApiKey || "").trim();
   geminiModel = s.geminiModel || "gemini-2.5-flash";
@@ -862,5 +865,10 @@ void safeListen("launcher:opened", () => {
   inp.focus();
 });
 
-void safeEmit("settings:request");
+void settingsSyncReady.then(() => {
+  void safeEmit("settings:request");
+  window.setTimeout(() => {
+    if (!receivedSettingsSync) void safeEmit("settings:request");
+  }, 350);
+});
 buildResults();

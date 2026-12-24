@@ -33,6 +33,7 @@ import {
   getDockApps,
   getQuickToggles,
   invokeSystrayIcon,
+  launchAppAsAdmin,
   listBrightnessMonitors,
   listInstalledApps,
   listWifiNetworks,
@@ -166,6 +167,9 @@ function renderMenu(app: DockAppEntry): void {
   }
 
   html += `<button class="ctxw-row" data-new="${esc(app.path)}"><b>＋</b><span>Mở cửa sổ mới</span></button>`;
+  if (app.path) {
+    html += `<button class="ctxw-row" data-run-admin="${esc(app.path)}" data-name="${esc(app.name)}"><b>🛡️</b><span>Chạy với quyền Admin</span></button>`;
+  }
   html += `<button class="ctxw-row" data-pin="${esc(app.id)}" data-name="${esc(app.name)}" data-path="${esc(app.path)}" data-pinned="${app.pinned ? "1" : "0"}"><b>📌</b><span>${app.pinned ? "Bỏ ghim khỏi Dock" : "Ghim lên Dock"}</span></button>`;
 
   if (wins.length > 0) {
@@ -1365,7 +1369,17 @@ ctx.addEventListener("click", (e) => {
 
   const focusOne = target.closest<HTMLElement>("[data-focus]");
   if (focusOne?.dataset.focus) {
-    void activateApp(Number(focusOne.dataset.focus), "", true);
+    void activateApp(Number(focusOne.dataset.focus), "", true).then((err) => {
+      if (err && err.includes("UIPI_ADMIN")) {
+        void pushNotification(
+          {
+            title: "🔒 Ứng dụng cần quyền Admin",
+            body: "Cửa sổ này đang chạy quyền Admin — hãy bật 'Khởi động lại Admin' trong Cài đặt → Hệ thống & Game.",
+          },
+          currentPos
+        );
+      }
+    });
     closeMenu();
     return;
   }
@@ -1457,10 +1471,34 @@ ctx.addEventListener("click", (e) => {
     return;
   }
 
+  const runAdmin = target.closest<HTMLElement>("[data-run-admin]");
+  if (runAdmin?.dataset.runAdmin) {
+    const appName = runAdmin.dataset.name || "Ứng dụng";
+    void launchAppAsAdmin(runAdmin.dataset.runAdmin).then((err) => {
+      if (err) {
+        void pushNotification({ title: `🛡️ ${appName}`, body: err }, currentPos);
+      }
+    });
+    closeMenu();
+    return;
+  }
+
   const newWin = target.closest<HTMLElement>("[data-new]");
   if (newWin?.dataset.new) {
     const runHwnd = newWin.dataset.hwnd ? Number(newWin.dataset.hwnd) : null;
-    void activateApp(runHwnd && Number.isFinite(runHwnd) ? runHwnd : null, newWin.dataset.new, Boolean(runHwnd));
+    void activateApp(runHwnd && Number.isFinite(runHwnd) ? runHwnd : null, newWin.dataset.new, Boolean(runHwnd)).then(
+      (err) => {
+        if (err && err.includes("UIPI_ADMIN")) {
+          void pushNotification(
+            {
+              title: "🔒 Ứng dụng cần quyền Admin",
+              body: "Cửa sổ này đang chạy quyền Admin — hãy bật 'Khởi động lại Admin' trong Cài đặt → Hệ thống & Game.",
+            },
+            currentPos
+          );
+        }
+      }
+    );
     closeMenu();
     return;
   }

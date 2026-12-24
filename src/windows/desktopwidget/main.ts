@@ -14,12 +14,14 @@ import {
   emitCurrentDepthStatus,
   ensureWallpaperLoaded,
   invalidateClassicDepthCache,
+  invalidateDepthMaskNow,
   isCanvasTheme,
   pushLiveSpectrum,
   renderCanvasTheme,
   renderClassicDepthLayers,
   setCustomBackgroundImage,
   setGalleryImages,
+  setImageDepthOverrides,
   setOnWallpaperChanged,
   setVideoBackgroundActive,
 } from "./canvas-themes";
@@ -128,6 +130,7 @@ function rotateToNextTheme(): void {
     nextIdx = (curIdx + 1) % ALL_THEMES.length;
   }
   const nextTheme = ALL_THEMES[nextIdx];
+  applyEffectiveThemeParams(nextTheme);
   applyTheme(nextTheme, solidBgMode, currentOpacityPct);
   const isCanvas = isCanvasTheme(nextTheme);
   if (currentSlideKind === "video") {
@@ -154,8 +157,10 @@ const myMonitorIdx = urlMonParam !== null && !Number.isNaN(Number(urlMonParam)) 
 let resolvedMonIdx = myMonitorIdx >= 0 ? myMonitorIdx : 0;
 
 // Folder Slideshow (Images + Videos) state
+let latestSettings: DockSettings | null = null;
 let mediaMode: "wallpaper" | "folder" = "wallpaper";
 let activeFolderPath = "";
+let activePlaylistSig = "";
 let playlist: WallpaperMediaItem[] = [];
 let playlistIdx = -1;
 let videoLoopsTarget = 1; // 0 = infinite loop; >= 1 = switch to next slide after N loops
@@ -429,19 +434,37 @@ async function preloadFolderGallery(items: WallpaperMediaItem[]): Promise<void> 
   }
 }
 
-async function syncFolderPlaylist(folder: string, forceReload = false): Promise<void> {
+async function syncFolderPlaylist(
+  folder: string,
+  forceReload = false,
+  selectedMedia?: string[],
+  excludedMedia?: string[]
+): Promise<void> {
   const clean = folder.trim();
+  const selList = Array.isArray(selectedMedia) ? selectedMedia.map((p) => p.toLowerCase()) : [];
+  const excList = Array.isArray(excludedMedia) ? excludedMedia.map((p) => p.toLowerCase()) : [];
+  const nextSig = `${clean}|sel:${selList.join(",")}|exc:${excList.join(",")}`;
   if (mediaMode !== "folder" || !clean) {
     activeFolderPath = "";
+    activePlaylistSig = "";
     playlist = [];
     playlistIdx = -1;
     stopFolderPlayback();
     return;
   }
-  if (!forceReload && clean === activeFolderPath && playlist.length > 0) return;
+  if (!forceReload && nextSig === activePlaylistSig && playlist.length > 0) return;
   activeFolderPath = clean;
-  const items = await listWallpaperFolderMedia(clean);
-  if (mediaMode !== "folder" || activeFolderPath !== clean) return;
+  activePlaylistSig = nextSig;
+  const rawItems = await listWallpaperFolderMedia(clean);
+  if (mediaMode !== "folder" || activePlaylistSig !== nextSig) return;
+  const excSet = new Set(excList);
+  const nonExcluded = rawItems.filter((it) => !excSet.has(it.path.toLowerCase()));
+  let items = nonExcluded;
+  if (selList.length > 0) {
+    const selSet = new Set(selList);
+    const filtered = nonExcluded.filter((it) => selSet.has(it.path.toLowerCase()));
+    if (filtered.length > 0) items = filtered;
+  }
   playlist = items;
   playlistIdx = -1;
   hasShownFirstSlide = false;
@@ -451,6 +474,46 @@ async function syncFolderPlaylist(folder: string, forceReload = false): Promise<
   }
   showSlideAt(shuffleMode ? Math.floor(Math.random() * playlist.length) : 0);
   void preloadFolderGallery(playlist);
+}
+
+function applyEffectiveThemeParams(targetTheme: WallTheme): void {
+  const s = latestSettings;
+  if (!s) return;
+  const preset = s.desktopWidgetThemePresets?.[targetTheme];
+  currentOpacityPct = preset?.opacity ?? s.desktopWidgetOpacity ?? 100;
+  clockColorMode = preset?.clockColor ?? s.desktopWidgetClockColor ?? "auto";
+  widgetClockCustomColor = (preset?.clockCustomColor ?? s.desktopWidgetClockCustomColor ?? "").trim();
+  widgetScale = Math.max(0.5, Math.min(1.5, (preset?.scale ?? s.desktopWidgetScale ?? 100) / 100));
+  widgetTextScale = Math.max(0.7, Math.min(1.4, (s.desktopWidgetTextScale ?? 100) / 100));
+  widgetBassScale = Math.max(0.4, Math.min(2.0, (s.desktopWidgetBassScale ?? 100) / 100));
+  widgetBarWidthScale = Math.max(0.5, Math.min(2.0, (s.desktopWidgetBarWidth ?? 100) / 100));
+  widgetPosOffX = Math.max(-0.4, Math.min(0.4, (preset?.posX ?? s.desktopWidgetPosX ?? 0) / 100));
+  widgetPosOffY = Math.max(-0.35, Math.min(0.35, (preset?.posY ?? s.desktopWidgetPosY ?? 0) / 100));
+  widgetDepthEffect =
+    preset?.depthEffect !== undefined
+      ? Boolean(preset.depthEffect)
+      : s.desktopWidgetDepthEffect !== undefined
+        ? Boolean(s.desktopWidgetDepthEffect)
+        : targetTheme === "depth" || targetTheme === "frame";
+  widgetAccent = (preset?.accent ?? s.desktopWidgetAccent ?? "").trim();
+  depthTol = Math.max(3, Math.min(60, preset?.depthTol ?? s.desktopWidgetDepthTol ?? 8));
+
+  root.style.setProperty("--dw-scale", String(widgetScale));
+  root.style.setProperty("--dw-text-scale", String(widgetTextScale));
+  root.style.setProperty("--dw-off-x", `${(widgetPosOffX * 100).toFixed(1)}vw`);
+  root.style.setProperty("--dw-off-y", `${(widgetPosOffY * 100).toFixed(1)}vh`);
+
+  const baseFolder =
+    (s.desktopWidgetMediaFolders && s.desktopWidgetMediaFolders[resolvedMonIdx]) ||
+    s.desktopWidgetMediaFolder ||
+    "";
+  const effectiveFolder = (preset?.mediaFolder || "").trim() || baseFolder;
+  void syncFolderPlaylist(
+    effectiveFolder,
+    false,
+    preset?.selectedMedia,
+    s.desktopWidgetExcludedMedia
+  );
 }
 let lastFrameAt = 0;
 let clockColorMode: "auto" | "light" | "dark" = "auto";
@@ -878,7 +941,7 @@ function loop(ts: number): void {
 
 let receivedSettingsSync = false;
 
-void safeListen<DockSettings>("settings:sync", (s) => {
+const settingsSyncReady = safeListen<DockSettings>("settings:sync", (s) => {
   receivedSettingsSync = true;
   const raw = s.desktopWidgetTheme as string | undefined;
   const valid: WallTheme =
@@ -900,13 +963,14 @@ void safeListen<DockSettings>("settings:sync", (s) => {
     raw === "collage"
       ? raw
       : "aurora";
+  latestSettings = s;
+  setImageDepthOverrides(s.desktopWidgetImageDepth);
   showMusic = s.desktopWidgetShowMusic !== false;
   showSys = Boolean(s.desktopWidgetShowSys);
   lowEndMode = Boolean(s.lowEndMode);
   smartPauseEnabled = s.desktopWidgetSmartPause !== false;
   fpsCap = s.desktopWidgetFpsCap === 60 ? 60 : 30;
   autoRotateTheme = Boolean(s.desktopWidgetAutoRotateTheme);
-  currentOpacityPct = s.desktopWidgetOpacity ?? 100;
   resolvedMonIdx = myMonitorIdx >= 0 ? myMonitorIdx : s.monitorIndex || 0;
   mediaMode = s.desktopWidgetMediaMode === "folder" ? "folder" : "wallpaper";
   videoLoopsTarget = Math.max(0, Math.min(10, Math.round(s.desktopWidgetVideoLoops ?? 1)));
@@ -917,29 +981,8 @@ void safeListen<DockSettings>("settings:sync", (s) => {
     bgVideoEl.muted = videoMuted;
     bgVideoEl.loop = videoLoopsTarget === 0 || playlist.length === 1;
   }
-  const monFolder =
-    (s.desktopWidgetMediaFolders && s.desktopWidgetMediaFolders[resolvedMonIdx]) ||
-    s.desktopWidgetMediaFolder ||
-    "";
-  void syncFolderPlaylist(monFolder);
+  applyEffectiveThemeParams(valid);
   updatePauseState();
-  clockColorMode = s.desktopWidgetClockColor || "auto";
-  widgetClockCustomColor = (s.desktopWidgetClockCustomColor || "").trim();
-  widgetScale = Math.max(0.5, Math.min(1.5, (s.desktopWidgetScale ?? 100) / 100));
-  widgetTextScale = Math.max(0.7, Math.min(1.4, (s.desktopWidgetTextScale ?? 100) / 100));
-  widgetBassScale = Math.max(0.4, Math.min(2.0, (s.desktopWidgetBassScale ?? 100) / 100));
-  widgetBarWidthScale = Math.max(0.5, Math.min(2.0, (s.desktopWidgetBarWidth ?? 100) / 100));
-  widgetPosOffX = Math.max(-0.4, Math.min(0.4, (s.desktopWidgetPosX ?? 0) / 100));
-  widgetPosOffY = Math.max(-0.35, Math.min(0.35, (s.desktopWidgetPosY ?? 0) / 100));
-  widgetDepthEffect =
-    s.desktopWidgetDepthEffect !== undefined
-      ? Boolean(s.desktopWidgetDepthEffect)
-      : valid === "depth" || valid === "frame";
-  widgetAccent = (s.desktopWidgetAccent || "").trim();
-  root.style.setProperty("--dw-scale", String(widgetScale));
-  root.style.setProperty("--dw-text-scale", String(widgetTextScale));
-  root.style.setProperty("--dw-off-x", `${(widgetPosOffX * 100).toFixed(1)}vw`);
-  root.style.setProperty("--dw-off-y", `${(widgetPosOffY * 100).toFixed(1)}vh`);
 
   // Avoid Dock overlap: reserve clean padding above bottom dock (or below top dock)
   const avoidDock = s.desktopWidgetAvoidDock !== false;
@@ -948,12 +991,11 @@ void safeListen<DockSettings>("settings:sync", (s) => {
   safeTopPx = avoidDock && s.pos === "top" ? dockClearance : 0;
   root.style.setProperty("--dw-safe-bottom", `${safeBottomPx}px`);
   root.style.setProperty("--dw-safe-top", `${safeTopPx}px`);
-  depthTol = Math.max(3, Math.min(60, s.desktopWidgetDepthTol ?? 8));
   depthX = Math.max(0.1, Math.min(0.9, (s.desktopWidgetDepthX ?? 50) / 100));
   depthY = Math.max(0.15, Math.min(0.8, (s.desktopWidgetDepthY ?? 45) / 100));
   trackEl.classList.toggle("hidden", !showMusic);
   sysHudEl.classList.toggle("on", showSys);
-  applyTheme(valid, Boolean(s.desktopWidgetThemeBg), s.desktopWidgetOpacity ?? 100);
+  applyTheme(valid, Boolean(s.desktopWidgetThemeBg), currentOpacityPct);
   if (s.desktopWidget && !s.off && !syncedVisibleOnce) {
     syncedVisibleOnce = true;
     void syncDesktopWidget(
@@ -1091,6 +1133,13 @@ void safeListen("desktopwidget:next-slide", () => {
 
 void safeListen("desktopwidget:depth-status-request", () => {
   emitCurrentDepthStatus();
+});
+
+void safeListen("desktopwidget:depth-updated", () => {
+  invalidateDepthMaskNow();
+  if (!isCanvasTheme(theme) && bgDepthCv && fgDepthCv && currentSlideKind !== "video") {
+    renderClassicDepthLayers(bgDepthCv, fgDepthCv, W, H, depthTol, widgetDepthEffect);
+  }
 });
 
 void safeListen<SysStatsPayload>("sysinfo:sync", (st) => {
@@ -1244,12 +1293,14 @@ async function refreshWallpaperContrast(): Promise<void> {
 
 applyTheme("aurora", false, 100);
 rafId = requestAnimationFrame(loop);
-void safeEmit("settings:request");
-for (const delay of [450, 1200, 2600]) {
-  window.setTimeout(() => {
-    if (!receivedSettingsSync) void safeEmit("settings:request");
-  }, delay);
-}
+void settingsSyncReady.then(() => {
+  void safeEmit("settings:request");
+  for (const delay of [450, 1200, 2600]) {
+    window.setTimeout(() => {
+      if (!receivedSettingsSync) void safeEmit("settings:request");
+    }, delay);
+  }
+});
 window.setTimeout(() => void refreshWallpaperContrast(), 800);
 // Zero idle GDI polling: contrast now updates event-driven on wallpaper/slide/theme change.
 // Only check wallpaper hash periodically if user explicitly turned on Auto-Rotate Theme.

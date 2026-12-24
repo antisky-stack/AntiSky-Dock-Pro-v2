@@ -563,10 +563,11 @@ pub fn sync_dock_geometry(
 
     if !want_appbar {
         win::appbar::remove_appbar();
-        if was_pinned
-            && !replace_enabled
-            && !crate::core::state::HIDE_TASKBAR_ONLY.load(Ordering::SeqCst)
-            && win::taskbar::is_taskbar_hidden()
+        let hide_tb_only = crate::core::state::HIDE_TASKBAR_ONLY.load(Ordering::SeqCst);
+        if !replace_enabled
+            && !hide_tb_only
+            && ((was_pinned && win::taskbar::is_taskbar_hidden())
+                || win::taskbar::has_stale_taskbar_lock())
         {
             win::taskbar::restore_windows_taskbar();
         }

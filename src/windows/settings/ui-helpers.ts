@@ -10,13 +10,17 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.6";
+export const APP_VERSION = "2.3.7";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "- Bổ sung 3 mẫu hình nền nhạc mới (nâng tổng số lên 16 mẫu): Cuộn phim (Filmstrip), Giọt nhạc (Water Ripple) và Chồng ảnh (Polaroid Collage).",
-  "- Cuộn phim & Chồng ảnh tự động nạp nhiều ảnh từ thư mục hình nền (tối đa 12 ảnh được downscale nhẹ RAM) để mỗi khung phim / tấm ảnh hiển thị một bức ảnh khác nhau.",
-  "- Khắc phục triệt để lỗi không quét được mạng Wi-Fi bằng Native Win32 wlanapi.dll (WlanScan + WlanGetAvailableNetworkList), hỗ trợ Windows 10 & Windows 11 24H2.",
-  "- Khắc phục lỗi cửa sổ Cài đặt tự reset về mặc định sau khi bị tự giải phóng RAM lúc ẩn quá 5 phút.",
+  "### ✨ Tính năng mới",
+  "- Depth Effect Studio (Cài đặt → Widget Desktop → Mở Depth Studio): duyệt danh sách ảnh đã cắt tách nền, xem thử cùng đồng hồ 10:24 hoặc phủ đỏ vùng cắt để thấy chỗ lỗi, dùng cọ Tô thêm (+) / Tẩy bớt (-) có Undo, cắt lại bằng AI / nền trời, tắt Depth riêng từng ảnh và lưu thẳng vào cache đĩa manual:.",
+  "- Cấu hình riêng & Bộ ảnh riêng cho từng Theme: lưu riêng kích thước, vị trí X/Y, độ mờ, màu chữ, màu nhấn, Depth Effect và chọn thư mục hoặc từng ảnh cụ thể cho mỗi mẫu trong 16 mẫu đồng hồ (tự ăn khi bật Tự đổi mẫu).",
+  "### 🛠️ Sửa lỗi triệt để",
+  "- Khóa triệt để lỗi Settings/cửa sổ phụ mất sync hoặc tắt công tắc sau khi ẩn lâu (chặn click trước hydrate, đồng bộ await safeListen trên launcher/island/desktopwidget, giữ ấm launcher & preview).",
+  "- Sửa triệt để lỗi giữ/khôi phục Taskbar Windows (khôi phục đúng trạng thái gốc từ taskbar.lock sau tắt máy đột ngột, không tự ẩn Taskbar khi replaceTaskbar tắt, tự phục hồi AppBar ngay khi thoát game fullscreen).",
+  "- Hoàn thiện bật app Administrator: thêm mục '🛡️ Chạy với quyền Admin' trong menu chuột phải icon Dock và hiển thị cảnh báo UIPI_ADMIN đầy đủ ở mọi điểm click/lăn chuột.",
+  "- Vá 4 kẽ hở bổ sung: thoát từ Tray dùng chung quit_dock_app (flush state + nhả mutex), Updater loại trừ watchdog.exe, Wi-Fi hỗ trợ mạng Open chưa lưu, và Watchdog cứu hộ cả cạnh dưới.",
 ].join("\n");
 
 export interface NavGroup {

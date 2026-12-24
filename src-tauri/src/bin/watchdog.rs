@@ -19,8 +19,8 @@ fn main() {
     };
     use windows::Win32::UI::Shell::{SHAppBarMessage, ABM_REMOVE, ABM_SETSTATE, APPBARDATA};
     use windows::Win32::UI::WindowsAndMessaging::{
-        FindWindowExW, FindWindowW, ShowWindow, SystemParametersInfoW, SPIF_SENDCHANGE,
-        SPI_SETWORKAREA, SW_SHOW,
+        FindWindowExW, FindWindowW, GetWindowRect, IsWindowVisible, ShowWindow,
+        SystemParametersInfoW, SPIF_SENDCHANGE, SPI_SETWORKAREA, SW_SHOW,
     };
 
     let args: Vec<String> = std::env::args().collect();
@@ -120,13 +120,28 @@ fn main() {
             if GetMonitorInfoW(hmon, &mut info).as_bool() {
                 let mon = info.rcMonitor;
                 let wrk = info.rcWork;
-                // If left/right/top still has a phantom strip reserved, reset work area cleanly
-                if wrk.left > mon.left || wrk.right < mon.right || wrk.top > mon.top {
+                // Measure real Windows Taskbar height at bottom (if visible) so we don't overlap it
+                let mut tb_bottom_h: i32 = 0;
+                if let Ok(tb_hwnd) = FindWindowW(w!("Shell_TrayWnd"), None) {
+                    if !tb_hwnd.0.is_null() && IsWindowVisible(tb_hwnd).as_bool() {
+                        let mut tb_rc = RECT::default();
+                        if GetWindowRect(tb_hwnd, &mut tb_rc).is_ok()
+                            && tb_rc.bottom >= mon.bottom - 4
+                            && tb_rc.top > mon.top
+                        {
+                            tb_bottom_h = (mon.bottom - tb_rc.top).clamp(0, 120);
+                        }
+                    }
+                }
+                let expected_bottom = mon.bottom - tb_bottom_h;
+                let bottom_stuck = wrk.bottom < expected_bottom - 8;
+                // If left/right/top/bottom still has a phantom strip reserved, reset work area cleanly
+                if wrk.left > mon.left || wrk.right < mon.right || wrk.top > mon.top || bottom_stuck {
                     let mut target = RECT {
                         left: mon.left,
                         top: mon.top,
                         right: mon.right,
-                        bottom: wrk.bottom,
+                        bottom: if bottom_stuck { expected_bottom } else { wrk.bottom },
                     };
                     let _ = SystemParametersInfoW(
                         SPI_SETWORKAREA,

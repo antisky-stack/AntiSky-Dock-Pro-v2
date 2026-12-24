@@ -1,4 +1,5 @@
 import { esc, type DockSettings, type MonitorInfo } from "../../../core/state";
+import { THEME_LABELS } from "../depth-studio";
 import { spRow, spTg } from "../ui-helpers";
 
 export interface DepthStatusInfo {
@@ -124,6 +125,31 @@ export function renderWidgetTab(
         `<button type="button" class="sp-lp${curDw === "ripple" ? " on" : ""}" data-dw-th="ripple"><div class="sp-pv ripple"><b>10:24</b></div>Giọt nhạc</button>` +
         `<button type="button" class="sp-lp${curDw === "collage" ? " on" : ""}" data-dw-th="collage"><div class="sp-pv collage"><b>10:24</b></div>Chồng ảnh</button>` +
         `</div>` +
+        (() => {
+          const curPreset = S.desktopWidgetThemePresets?.[curDw];
+          const hasPreset = Boolean(curPreset && Object.keys(curPreset).length > 0);
+          const selCount = curPreset?.selectedMedia?.length || 0;
+          const presetDesc = hasPreset
+            ? `Đang có cấu hình riêng${curPreset?.mediaFolder ? " · Thư mục riêng" : ""}${selCount > 0 ? ` · ${selCount} ảnh riêng` : ""}`
+            : "Đang dùng thông số & danh sách ảnh chung (lưu riêng để mỗi mẫu có vị trí/màu/ảnh riêng khi tự đổi theme)";
+          return (
+            `<section class="sp-card"><h3>Cấu hình riêng cho mẫu: ${esc(THEME_LABELS[curDw] || curDw)}</h3>` +
+            spRow(
+              "🎛️",
+              "#38bdf8",
+              `Preset & Bộ ảnh riêng (${THEME_LABELS[curDw] || curDw})`,
+              presetDesc,
+              `<div class="rw-acts">` +
+                `<button type="button" class="sb on" data-dw-preset-save="1" title="Lưu cỡ đồng hồ, vị trí X/Y, độ mờ, màu chữ, màu nhấn & Depth hiện tại làm preset riêng cho mẫu này">💾 Lưu cho mẫu này</button>` +
+                `<button type="button" class="sb" data-dw-open-playlist="1">🖼️ Chọn ảnh riêng</button>` +
+                (hasPreset
+                  ? `<button type="button" class="sb" data-dw-preset-clr="1" title="Xóa cấu hình riêng của mẫu này">↺ Xóa riêng</button>`
+                  : "") +
+                `</div>`
+            ) +
+            `</section>`
+          );
+        })() +
         `<h3 class="sp-sec">Nền động Thư mục (Ảnh + Video Slider) & Tối ưu GPU</h3><section class="sp-card"><h3>Nguồn hình nền & Đa màn hình</h3>` +
         spRow(
           "🎬",
@@ -169,6 +195,18 @@ export function renderWidgetTab(
           "Bật Depth Effect (AI tách người / núi đè lên đồng hồ)",
           "Bật để chủ thể hình nền nổi lên trên đồng hồ cho bất kỳ mẫu nào (tắt để xuyên nền 0 MB RAM)",
           `<button type="button" class="tgl${depthOn ? " on" : ""}" data-dw-depth-tg="1"><i></i></button>`
+        ) +
+        spRow(
+          "✂️",
+          "#ff7ab6",
+          "Depth Effect Studio — Duyệt & Sửa vùng cắt lỗi",
+          (() => {
+            const ovCount = Object.keys(S.desktopWidgetImageDepth || {}).length;
+            return ovCount > 0
+              ? `Đã tùy chỉnh riêng ${ovCount} ảnh · Xem phủ đỏ chỗ cắt, tô/tẩy bằng cọ, cắt lại hoặc tắt từng ảnh`
+              : "Xem trước lớp cắt đè lên đồng hồ 10:24, phủ đỏ tìm chỗ lỗi, tô/tẩy cọ & lưu thẳng cache đĩa";
+          })(),
+          `<button type="button" class="sb on" data-dw-open-studio="1">✂️ Mở Depth Studio</button>`
         ) +
         (depthOn && depthStatus
           ? `<div style="margin:0 18px 10px;padding:7px 12px;border-radius:10px;font-size:11.5px;display:flex;align-items:center;gap:8px;background:${

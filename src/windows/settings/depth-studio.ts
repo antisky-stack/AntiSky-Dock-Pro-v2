@@ -1,0 +1,839 @@
+import {
+  esc,
+  type DesktopWidgetImageDepthOverride,
+  type DesktopWidgetTheme,
+  type DesktopWidgetThemePreset,
+  type DockSettings,
+} from "../../core/state";
+import {
+  getCurrentWallpaperDataUrl,
+  listWallpaperFolderMedia,
+  loadDepthMaskCache,
+  pickWallpaperFolder,
+  safeEmit,
+  saveDepthMaskCache,
+  type WallpaperMediaItem,
+} from "../../core/tauri-bridge";
+import { computeSkyMaskForStudio, runPersonSegForStudio } from "../desktopwidget/canvas-themes";
+import { showSettingsToast } from "./toast";
+
+export const THEME_LABELS: Record<DesktopWidgetTheme, string> = {
+  aurora: "Aurora",
+  ring: "Vòng sáng",
+  corner: "Góc sáng",
+  stack: "Xếp dọc",
+  ribbon: "Dải lụa",
+  edge: "Cạnh dọc",
+  depth: "Chiều sâu",
+  frame: "Khung nổi",
+  flip: "Lật số",
+  vertical: "Cột dọc",
+  dial: "Vòng số",
+  hud: "HUD Sci-Fi",
+  polaroid: "Polaroid",
+  film: "Cuộn phim",
+  ripple: "Giọt nhạc",
+  collage: "Chồng ảnh",
+};
+
+export type StudioMode = "depth" | "playlist";
+type PreviewView = "clock" | "overlay" | "cutout";
+type BrushTool = "add" | "erase";
+
+interface StudioContext {
+  getSettings: () => DockSettings;
+  patchSettings: (patch: Partial<DockSettings>) => void;
+}
+
+let modalEl: HTMLElement | null = null;
+let ctxRef: StudioContext | null = null;
+let studioTab: StudioMode = "depth";
+let targetTheme: DesktopWidgetTheme = "depth";
+
+let folderItems: WallpaperMediaItem[] = [];
+let activeFolder = "";
+let selectedIdx = 0;
+let previewView: PreviewView = "clock";
+let brushTool: BrushTool = "add";
+let brushSize = 32;
+let skyTol = 12;
+let busyText = "";
+let maskDirty = false;
+let cacheStatusMap = new Map<string, "manual" | "ai" | "none">();
+
+// Working canvases for the currently selected image
+let srcImg: HTMLImageElement | null = null;
+let maskCanvas: HTMLCanvasElement | null = null;
+let undoStack: ImageData[] = [];
+let isPainting = false;
+let lastPt: { x: number; y: number } | null = null;
+
+function getEffectiveBaseFolder(S: DockSettings): string {
+  return (
+    (S.desktopWidgetMediaFolders && S.desktopWidgetMediaFolders[0]) ||
+    S.desktopWidgetMediaFolder ||
+    ""
+  ).trim();
+}
+
+function getEffectiveThemeFolder(S: DockSettings, th: DesktopWidgetTheme): string {
+  return (S.desktopWidgetThemePresets?.[th]?.mediaFolder || "").trim() || getEffectiveBaseFolder(S);
+}
+
+function loadImage(url: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img.naturalWidth > 0 ? img : null);
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
+function createSizedCanvas(w: number, h: number): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, w);
+  c.height = Math.max(1, h);
+  return c;
+}
+
+function ensureMaskCanvas(): HTMLCanvasElement | null {
+  if (!srcImg) return null;
+  if (!maskCanvas || maskCanvas.width !== srcImg.naturalWidth || maskCanvas.height !== srcImg.naturalHeight) {
+    maskCanvas = createSizedCanvas(srcImg.naturalWidth, srcImg.naturalHeight);
+  }
+  return maskCanvas;
+}
+
+function pushUndo(): void {
+  if (!maskCanvas) return;
+  const g = maskCanvas.getContext("2d", { willReadFrequently: true });
+  if (!g) return;
+  undoStack.push(g.getImageData(0, 0, maskCanvas.width, maskCanvas.height));
+  if (undoStack.length > 16) undoStack.shift();
+}
+
+function popUndo(): void {
+  if (!maskCanvas || !undoStack.length) return;
+  const snap = undoStack.pop()!;
+  const g = maskCanvas.getContext("2d");
+  if (g) {
+    g.putImageData(snap, 0, 0);
+    maskDirty = true;
+    renderStageCanvas();
+  }
+}
+
+function drawMaskCanvasFromSource(src: HTMLCanvasElement | HTMLImageElement): void {
+  const mc = ensureMaskCanvas();
+  if (!mc) return;
+  const g = mc.getContext("2d")!;
+  g.clearRect(0, 0, mc.width, mc.height);
+  g.drawImage(src, 0, 0, mc.width, mc.height);
+}
+
+function renderStageCanvas(): void {
+  const cv = modalEl?.querySelector<HTMLCanvasElement>("#ds-stage-cv");
+  if (!cv || !srcImg) return;
+  const wrap = cv.parentElement;
+  const maxW = Math.max(320, (wrap?.clientWidth || 640) - 16);
+  const maxH = Math.max(220, (wrap?.clientHeight || 380) - 16);
+  const ratio = Math.min(maxW / srcImg.naturalWidth, maxH / srcImg.naturalHeight, 1);
+  const w = Math.max(1, Math.round(srcImg.naturalWidth * ratio));
+  const h = Math.max(1, Math.round(srcImg.naturalHeight * ratio));
+  if (cv.width !== w || cv.height !== h) {
+    cv.width = w;
+    cv.height = h;
+  }
+  const g = cv.getContext("2d")!;
+  g.clearRect(0, 0, w, h);
+
+  if (previewView === "cutout") {
+    // Checkerboard background
+    const sz = 14;
+    for (let y = 0; y < h; y += sz) {
+      for (let x = 0; x < w; x += sz) {
+        g.fillStyle = ((x / sz + y / sz) & 1) === 0 ? "#1f2430" : "#2c3342";
+        g.fillRect(x, y, sz, sz);
+      }
+    }
+    if (maskCanvas) {
+      g.drawImage(maskCanvas, 0, 0, w, h);
+    }
+    return;
+  }
+
+  // Draw original image
+  g.drawImage(srcImg, 0, 0, w, h);
+
+  if (previewView === "clock") {
+    // Sample live clock behind foreground mask so user immediately sees Depth Effect quality
+    g.save();
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    const fontSize = Math.round(Math.min(w * 0.22, h * 0.36));
+    g.font = `800 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
+    g.fillStyle = "rgba(255,255,255,0.92)";
+    g.shadowColor = "rgba(0,0,0,0.42)";
+    g.shadowBlur = 18;
+    g.fillText("10:24", w * 0.5, h * 0.38);
+    g.restore();
+
+    if (maskCanvas) {
+      g.drawImage(maskCanvas, 0, 0, w, h);
+    }
+  } else if (previewView === "overlay" && maskCanvas) {
+    // Tint foreground mask in translucent red so errors stand out immediately
+    const tint = createSizedCanvas(w, h);
+    const tg = tint.getContext("2d")!;
+    tg.drawImage(maskCanvas, 0, 0, w, h);
+    tg.globalCompositeOperation = "source-in";
+    tg.fillStyle = "rgba(255, 64, 96, 0.58)";
+    tg.fillRect(0, 0, w, h);
+    g.drawImage(tint, 0, 0);
+  }
+}
+
+function paintBrushAt(clientX: number, clientY: number, isStart: boolean): void {
+  const cv = modalEl?.querySelector<HTMLCanvasElement>("#ds-stage-cv");
+  const mc = ensureMaskCanvas();
+  if (!cv || !mc || !srcImg) return;
+  const r = cv.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return;
+
+  const sx = ((clientX - r.left) / r.width) * mc.width;
+  const sy = ((clientY - r.top) / r.height) * mc.height;
+  const radius = Math.max(4, (brushSize / r.width) * mc.width);
+
+  const mg = mc.getContext("2d")!;
+  const from = isStart || !lastPt ? { x: sx, y: sy } : lastPt;
+  const dx = sx - from.x;
+  const dy = sy - from.y;
+  const dist = Math.hypot(dx, dy);
+  const steps = Math.max(1, Math.ceil(dist / Math.max(2, radius * 0.35)));
+
+  mg.save();
+  if (brushTool === "erase") {
+    mg.globalCompositeOperation = "destination-out";
+    mg.fillStyle = "rgba(0,0,0,1)";
+    for (let i = 0; i <= steps; i++) {
+      const px = from.x + (dx * i) / steps;
+      const py = from.y + (dy * i) / steps;
+      mg.beginPath();
+      mg.arc(px, py, radius, 0, Math.PI * 2);
+      mg.fill();
+    }
+  } else {
+    // Paint foreground pixels back from original image
+    mg.globalCompositeOperation = "source-over";
+    for (let i = 0; i <= steps; i++) {
+      const px = from.x + (dx * i) / steps;
+      const py = from.y + (dy * i) / steps;
+      mg.save();
+      mg.beginPath();
+      mg.arc(px, py, radius, 0, Math.PI * 2);
+      mg.clip();
+      mg.drawImage(srcImg, 0, 0, mc.width, mc.height);
+      mg.restore();
+    }
+  }
+  mg.restore();
+
+  lastPt = { x: sx, y: sy };
+  maskDirty = true;
+  renderStageCanvas();
+}
+
+function getImageItems(): WallpaperMediaItem[] {
+  return folderItems.filter((it) => it.kind === "image");
+}
+
+function getActiveItem(): WallpaperMediaItem | null {
+  const imgs = getImageItems();
+  if (!imgs.length) return null;
+  if (selectedIdx < 0 || selectedIdx >= imgs.length) selectedIdx = 0;
+  return imgs[selectedIdx];
+}
+
+async function loadSelectedImageIntoStage(): Promise<void> {
+  const item = getActiveItem();
+  srcImg = null;
+  maskCanvas = null;
+  undoStack = [];
+  maskDirty = false;
+  if (!item || !ctxRef) {
+    renderModal();
+    return;
+  }
+
+  busyText = "⏳ Đang tải ảnh & mask hiện có…";
+  renderModal();
+
+  const img = await loadImage(item.url);
+  srcImg = img;
+  if (!img) {
+    busyText = "❌ Không tải được ảnh này";
+    renderModal();
+    return;
+  }
+
+  const S = ctxRef.getSettings();
+  const ov = S.desktopWidgetImageDepth?.[item.cacheKey];
+  skyTol = ov?.tol ?? S.desktopWidgetDepthTol ?? 12;
+
+  const mc = ensureMaskCanvas()!;
+  mc.getContext("2d")!.clearRect(0, 0, mc.width, mc.height);
+
+  if (ov?.mode !== "off") {
+    const manualUrl = await loadDepthMaskCache(`manual:${item.cacheKey}`);
+    const aiUrl = manualUrl ? undefined : await loadDepthMaskCache(`v3:${item.cacheKey}`);
+    const cachedUrl = manualUrl || aiUrl;
+    if (cachedUrl) {
+      const mImg = await loadImage(cachedUrl);
+      if (mImg) drawMaskCanvasFromSource(mImg);
+      cacheStatusMap.set(item.cacheKey, manualUrl ? "manual" : "ai");
+    } else if (ov?.mode === "sky") {
+      const sky = computeSkyMaskForStudio(img, skyTol);
+      if (sky) drawMaskCanvasFromSource(sky);
+    } else {
+      cacheStatusMap.set(item.cacheKey, "none");
+    }
+  }
+
+  busyText = "";
+  renderModal();
+  renderStageCanvas();
+}
+
+async function scanCacheStatuses(): Promise<void> {
+  const imgs = getImageItems();
+  busyText = `⏳ Đang kiểm tra cache ${imgs.length} ảnh…`;
+  renderModal();
+  for (const it of imgs) {
+    const m = await loadDepthMaskCache(`manual:${it.cacheKey}`);
+    if (m) {
+      cacheStatusMap.set(it.cacheKey, "manual");
+      continue;
+    }
+    const a = await loadDepthMaskCache(`v3:${it.cacheKey}`);
+    cacheStatusMap.set(it.cacheKey, a ? "ai" : "none");
+  }
+  busyText = "";
+  renderModal();
+  renderStageCanvas();
+}
+
+async function loadFolderItems(): Promise<void> {
+  if (!ctxRef) return;
+  const S = ctxRef.getSettings();
+  const dir = studioTab === "playlist" ? getEffectiveThemeFolder(S, targetTheme) : getEffectiveBaseFolder(S);
+  activeFolder = dir;
+  if (dir) {
+    folderItems = await listWallpaperFolderMedia(dir);
+  } else {
+    // Fallback: let user review current Windows wallpaper even if folder mode is off!
+    const wp = await getCurrentWallpaperDataUrl();
+    if (wp?.dataUrl) {
+      folderItems = [
+        {
+          path: "windows-wallpaper",
+          name: "Hình nền Windows hiện tại",
+          kind: "image",
+          url: wp.dataUrl,
+          cacheKey: wp.key,
+        },
+      ];
+    } else {
+      folderItems = [];
+    }
+  }
+  selectedIdx = 0;
+  if (studioTab === "depth") {
+    await loadSelectedImageIntoStage();
+  } else {
+    renderModal();
+  }
+}
+
+function updateImageDepthOverride(cacheKey: string, next: DesktopWidgetImageDepthOverride | null): void {
+  if (!ctxRef) return;
+  const S = ctxRef.getSettings();
+  const map: Record<string, DesktopWidgetImageDepthOverride> = { ...(S.desktopWidgetImageDepth || {}) };
+  if (next === null) {
+    delete map[cacheKey];
+  } else {
+    map[cacheKey] = next;
+  }
+  ctxRef.patchSettings({ desktopWidgetImageDepth: map });
+  void safeEmit("desktopwidget:depth-updated", { cacheKey });
+}
+
+function updateThemePreset(
+  th: DesktopWidgetTheme,
+  updater: (prev: DesktopWidgetThemePreset) => DesktopWidgetThemePreset | null
+): void {
+  if (!ctxRef) return;
+  const S = ctxRef.getSettings();
+  const presets = { ...(S.desktopWidgetThemePresets || {}) };
+  const updated = updater({ ...(presets[th] || {}) });
+  if (updated === null) {
+    delete presets[th];
+  } else {
+    presets[th] = updated;
+  }
+  ctxRef.patchSettings({ desktopWidgetThemePresets: presets });
+}
+
+function renderDepthTab(S: DockSettings): string {
+  const imgs = getImageItems();
+  const cur = getActiveItem();
+  const ov = cur ? S.desktopWidgetImageDepth?.[cur.cacheKey] : undefined;
+  const modeBadge =
+    ov?.mode === "off"
+      ? "🚫 Đã tắt Depth cho ảnh này"
+      : ov?.mode === "manual"
+        ? "✏️ Mask chỉnh tay"
+        : ov?.mode === "sky"
+          ? `🏔️ Tách nền trời (tol=${ov.tol ?? skyTol})`
+          : cur && cacheStatusMap.get(cur.cacheKey) === "ai"
+            ? "✅ Đã có AI Cache"
+            : "🤖 Tự động";
+
+  return (
+    `<div class="ds-layout">` +
+    `<aside class="ds-list">` +
+    `<div class="ds-list-top">` +
+    `<b>Ảnh (${imgs.length})</b>` +
+    `<button type="button" class="sb" data-ds-scan="1" title="Quét trạng thái cache trên đĩa">⚡ Quét</button>` +
+    `</div>` +
+    `<div class="ds-thumbs">` +
+    (imgs.length
+      ? imgs
+          .map((it, idx) => {
+            const iov = S.desktopWidgetImageDepth?.[it.cacheKey];
+            const cst = cacheStatusMap.get(it.cacheKey);
+            const tag =
+              iov?.mode === "off"
+                ? "🚫"
+                : iov?.mode === "manual" || cst === "manual"
+                  ? "✏️"
+                  : iov?.mode === "sky"
+                    ? "🏔️"
+                    : cst === "ai"
+                      ? "✅"
+                      : "🤖";
+            return (
+              `<button type="button" class="ds-thumb${idx === selectedIdx ? " on" : ""}" data-ds-pick="${idx}" title="${esc(it.name)}">` +
+              `<img src="${esc(it.url)}" loading="lazy" alt="" />` +
+              `<span class="ds-tag">${tag}</span>` +
+              `<small>${esc(it.name)}</small>` +
+              `</button>`
+            );
+          })
+          .join("")
+      : `<div class="ds-empty">Chưa có ảnh nào.<br/>Hãy chọn Thư mục Ảnh+Video ở tab Widget Desktop.</div>`) +
+    `</div>` +
+    `</aside>` +
+    `<section class="ds-main">` +
+    `<div class="ds-toolbar">` +
+    `<div class="sp-seg">` +
+    `<button type="button" class="sb${previewView === "clock" ? " on" : ""}" data-ds-view="clock">🕒 Với đồng hồ</button>` +
+    `<button type="button" class="sb${previewView === "overlay" ? " on" : ""}" data-ds-view="overlay">🔴 Phủ đỏ chỗ cắt</button>` +
+    `<button type="button" class="sb${previewView === "cutout" ? " on" : ""}" data-ds-view="cutout">🏁 Chỉ chủ thể</button>` +
+    `</div>` +
+    `<span class="ds-status">${esc(busyText || modeBadge)}</span>` +
+    `</div>` +
+    `<div class="ds-stage">` +
+    (cur
+      ? `<canvas id="ds-stage-cv"></canvas>`
+      : `<div class="ds-empty">Chọn một ảnh bên trái để kiểm tra & sửa vùng tách nền.</div>`) +
+    `</div>` +
+    (cur
+      ? `<div class="ds-tools">` +
+        `<div class="ds-tool-row">` +
+        `<div class="sp-seg">` +
+        `<button type="button" class="sb${brushTool === "add" ? " on" : ""}" data-ds-tool="add">🖌️ Tô thêm (+)</button>` +
+        `<button type="button" class="sb${brushTool === "erase" ? " on" : ""}" data-ds-tool="erase">🧹 Tẩy bớt (-)</button>` +
+        `</div>` +
+        `<label class="ds-slider">Cỡ cọ <b id="ds-bsz-v">${brushSize}px</b><input type="range" min="8" max="90" step="2" value="${brushSize}" data-ds-bsz="1"></label>` +
+        `<button type="button" class="sb" data-ds-undo="1"${undoStack.length ? "" : " disabled"}>↩️ Hoàn tác (${undoStack.length})</button>` +
+        `<button type="button" class="sb on" data-ds-save="1">💾 Lưu Mask${maskDirty ? " *" : ""}</button>` +
+        `</div>` +
+        `<div class="ds-tool-row">` +
+        `<button type="button" class="sb" data-ds-recut-ai="1">🤖 Cắt lại bằng AI</button>` +
+        `<button type="button" class="sb" data-ds-recut-sky="1">🏔️ Cắt theo nền trời</button>` +
+        `<label class="ds-slider">Ngưỡng trời <b id="ds-tol-v">${skyTol}</b><input type="range" min="3" max="60" step="1" value="${skyTol}" data-ds-tol="1"></label>` +
+        `<button type="button" class="sb wn" data-ds-off="1">🚫 Tắt Depth ảnh này</button>` +
+        `<button type="button" class="sb" data-ds-auto="1">↺ Tự động</button>` +
+        `</div>` +
+        `</div>`
+      : "") +
+    `</section>` +
+    `</div>`
+  );
+}
+
+function renderPlaylistTab(S: DockSettings): string {
+  const preset = S.desktopWidgetThemePresets?.[targetTheme] || {};
+  const selectedSet = new Set((preset.selectedMedia || []).map((p) => p.toLowerCase()));
+  const excludedSet = new Set((S.desktopWidgetExcludedMedia || []).map((p) => p.toLowerCase()));
+  const themeFolder = (preset.mediaFolder || "").trim();
+  const effectiveFolder = getEffectiveThemeFolder(S, targetTheme);
+
+  return (
+    `<div class="ds-pl">` +
+    `<div class="ds-pl-bar">` +
+    `<label class="ds-pl-th">Mẫu đồng hồ:` +
+    `<select data-ds-pl-th="1">` +
+    (Object.keys(THEME_LABELS) as DesktopWidgetTheme[])
+      .map(
+        (id) =>
+          `<option value="${id}"${id === targetTheme ? " selected" : ""}>${esc(THEME_LABELS[id])}${S.desktopWidgetThemePresets?.[id]?.selectedMedia?.length || S.desktopWidgetThemePresets?.[id]?.mediaFolder ? " ★" : ""}</option>`
+      )
+      .join("") +
+    `</select></label>` +
+    `<div class="ds-pl-acts">` +
+    `<button type="button" class="sb on" data-ds-pl-dir="1">📂 Thư mục riêng</button>` +
+    (themeFolder ? `<button type="button" class="sb" data-ds-pl-clrdir="1">✕ Dùng thư mục chung</button>` : "") +
+    `<button type="button" class="sb" data-ds-pl-all="1">✓ Chọn hết</button>` +
+    `<button type="button" class="sb" data-ds-pl-reset="1">↺ Mặc định (tất cả)</button>` +
+    `</div>` +
+    `</div>` +
+    `<div class="ds-pl-sub">` +
+    `<span>Nguồn: <b>${esc(effectiveFolder || "Chưa chọn thư mục")}</b>${themeFolder ? " (Thư mục riêng của mẫu này)" : " (Thư mục chung)"}</span>` +
+    `<span>${selectedSet.size > 0 ? `Đã chọn riêng <b>${selectedSet.size}</b> / ${folderItems.length} file` : `Đang dùng toàn bộ <b>${folderItems.length}</b> file (trừ ${excludedSet.size} file bị loại)`}</span>` +
+    `</div>` +
+    `<div class="ds-pl-grid">` +
+    (folderItems.length
+      ? folderItems
+          .map((it) => {
+            const lower = it.path.toLowerCase();
+            const isSel = selectedSet.has(lower);
+            const isExc = excludedSet.has(lower);
+            return (
+              `<div class="ds-pl-card${isSel ? " sel" : ""}${isExc ? " exc" : ""}">` +
+              `<button type="button" class="ds-pl-pick" data-ds-pl-toggle="${esc(it.path)}" title="${esc(it.name)}">` +
+              (it.kind === "video"
+                ? `<div class="ds-pl-vid">🎬 VIDEO</div>`
+                : `<img src="${esc(it.url)}" loading="lazy" alt="" />`) +
+              `<span class="ds-pl-chk">${isSel ? "✓" : ""}</span>` +
+              `<small>${esc(it.name)}</small>` +
+              `</button>` +
+              `<button type="button" class="ds-pl-exc" data-ds-pl-exc="${esc(it.path)}" title="${isExc ? "Bỏ ẩn (hiện lại trong mọi slide)" : "Ẩn file này khỏi tất cả slide"}">${isExc ? "👁️" : "🚫"}</button>` +
+              `</div>`
+            );
+          })
+          .join("")
+      : `<div class="ds-empty">Hãy chọn thư mục Ảnh + Video để lọc ảnh riêng cho từng mẫu đồng hồ.</div>`) +
+    `</div>` +
+    `</div>`
+  );
+}
+
+function renderModal(): void {
+  if (!modalEl || !ctxRef) return;
+  const S = ctxRef.getSettings();
+  modalEl.innerHTML =
+    `<div class="ds-backdrop" data-ds-close="1"></div>` +
+    `<div class="ds-dialog">` +
+    `<header class="ds-head">` +
+    `<div class="ds-title"><span>✂️</span><b>Depth Effect Studio &amp; Bộ ảnh theo Theme</b></div>` +
+    `<div class="sp-seg">` +
+    `<button type="button" class="sb${studioTab === "depth" ? " on" : ""}" data-ds-tab="depth">✂️ Duyệt &amp; Sửa tách nền</button>` +
+    `<button type="button" class="sb${studioTab === "playlist" ? " on" : ""}" data-ds-tab="playlist">🖼️ Chọn ảnh cho từng Theme</button>` +
+    `</div>` +
+    `<button type="button" class="set-x" data-ds-close="1" title="Đóng">✕</button>` +
+    `</header>` +
+    `<div class="ds-body">` +
+    (studioTab === "depth" ? renderDepthTab(S) : renderPlaylistTab(S)) +
+    `</div>` +
+    `</div>`;
+
+  if (studioTab === "depth" && srcImg) {
+    window.requestAnimationFrame(() => renderStageCanvas());
+  }
+}
+
+function bindModalEvents(el: HTMLElement): void {
+  el.addEventListener("pointerdown", (e) => {
+    const cv = (e.target as HTMLElement | null)?.closest<HTMLCanvasElement>("#ds-stage-cv");
+    if (!cv || studioTab !== "depth" || !srcImg) return;
+    e.preventDefault();
+    pushUndo();
+    isPainting = true;
+    lastPt = null;
+    cv.setPointerCapture(e.pointerId);
+    paintBrushAt(e.clientX, e.clientY, true);
+  });
+
+  el.addEventListener("pointermove", (e) => {
+    if (!isPainting) return;
+    paintBrushAt(e.clientX, e.clientY, false);
+  });
+
+  const endPaint = () => {
+    isPainting = false;
+    lastPt = null;
+  };
+  el.addEventListener("pointerup", endPaint);
+  el.addEventListener("pointercancel", endPaint);
+
+  el.addEventListener("input", (e) => {
+    const inp = e.target as HTMLInputElement | null;
+    if (!inp) return;
+    if (inp.dataset.dsBsz) {
+      brushSize = Math.max(8, Math.min(90, Number(inp.value) || 32));
+      const lbl = el.querySelector("#ds-bsz-v");
+      if (lbl) lbl.textContent = `${brushSize}px`;
+      return;
+    }
+    if (inp.dataset.dsTol) {
+      skyTol = Math.max(3, Math.min(60, Number(inp.value) || 12));
+      const lbl = el.querySelector("#ds-tol-v");
+      if (lbl) lbl.textContent = `${skyTol}`;
+      if (srcImg) {
+        const sky = computeSkyMaskForStudio(srcImg, skyTol);
+        if (sky) {
+          drawMaskCanvasFromSource(sky);
+          maskDirty = true;
+          renderStageCanvas();
+        }
+      }
+    }
+  });
+
+  el.addEventListener("change", (e) => {
+    const sel = (e.target as HTMLElement | null)?.closest<HTMLSelectElement>("[data-ds-pl-th]");
+    if (sel?.value) {
+      targetTheme = sel.value as DesktopWidgetTheme;
+      void loadFolderItems();
+    }
+  });
+
+  el.addEventListener("click", (e) => {
+    const t = (e.target as HTMLElement | null)?.closest<HTMLElement>(
+      "[data-ds-close],[data-ds-tab],[data-ds-pick],[data-ds-view],[data-ds-tool],[data-ds-undo],[data-ds-save],[data-ds-recut-ai],[data-ds-recut-sky],[data-ds-off],[data-ds-auto],[data-ds-scan],[data-ds-pl-dir],[data-ds-pl-clrdir],[data-ds-pl-all],[data-ds-pl-reset],[data-ds-pl-toggle],[data-ds-pl-exc]"
+    );
+    if (!t || !ctxRef) return;
+
+    if (t.dataset.dsClose) {
+      closeDepthStudio();
+      return;
+    }
+    if (t.dataset.dsTab) {
+      studioTab = t.dataset.dsTab === "playlist" ? "playlist" : "depth";
+      void loadFolderItems();
+      return;
+    }
+    if (t.dataset.dsScan) {
+      void scanCacheStatuses();
+      return;
+    }
+    if (t.dataset.dsPick !== undefined) {
+      selectedIdx = Number(t.dataset.dsPick) || 0;
+      void loadSelectedImageIntoStage();
+      return;
+    }
+    if (t.dataset.dsView) {
+      previewView = t.dataset.dsView as PreviewView;
+      renderModal();
+      return;
+    }
+    if (t.dataset.dsTool) {
+      brushTool = t.dataset.dsTool === "erase" ? "erase" : "add";
+      renderModal();
+      return;
+    }
+    if (t.dataset.dsUndo) {
+      popUndo();
+      renderModal();
+      return;
+    }
+    if (t.dataset.dsSave) {
+      const item = getActiveItem();
+      if (!item || !maskCanvas) return;
+      void (async () => {
+        try {
+          busyText = "💾 Đang lưu mask vào đĩa…";
+          renderModal();
+          const dataUrl = maskCanvas!.toDataURL("image/png");
+          await saveDepthMaskCache(`manual:${item.cacheKey}`, dataUrl);
+          cacheStatusMap.set(item.cacheKey, "manual");
+          updateImageDepthOverride(item.cacheKey, {
+            mode: "manual",
+            tol: skyTol,
+            updatedAt: Date.now(),
+          });
+          maskDirty = false;
+          busyText = "";
+          renderModal();
+          showSettingsToast("💾 Đã lưu Mask chỉnh tay", item.name);
+        } catch (err) {
+          busyText = "";
+          renderModal();
+          showSettingsToast("❌ Lưu Mask thất bại", String(err));
+        }
+      })();
+      return;
+    }
+    if (t.dataset.dsRecutAi) {
+      const item = getActiveItem();
+      if (!item || !srcImg) return;
+      void (async () => {
+        busyText = "🤖 Đang chạy AI tách chủ thể…";
+        renderModal();
+        const seg = await runPersonSegForStudio(srcImg!);
+        if (seg) {
+          pushUndo();
+          drawMaskCanvasFromSource(seg);
+          maskDirty = true;
+          try {
+            const dataUrl = seg.toDataURL("image/png");
+            await saveDepthMaskCache(`v3:${item.cacheKey}`, dataUrl);
+            cacheStatusMap.set(item.cacheKey, "ai");
+          } catch {
+            // ignore
+          }
+          busyText = "";
+          renderModal();
+          showSettingsToast("🤖 AI đã cắt xong", "Bấm 'Lưu Mask' nếu muốn khóa kết quả này");
+        } else {
+          busyText = "";
+          renderModal();
+          showSettingsToast("⚠️ AI không tách được chủ thể", "Thử 'Cắt theo nền trời' hoặc tô tay bằng cọ (+)");
+        }
+      })();
+      return;
+    }
+    if (t.dataset.dsRecutSky) {
+      const item = getActiveItem();
+      if (!item || !srcImg) return;
+      const sky = computeSkyMaskForStudio(srcImg, skyTol);
+      if (sky) {
+        pushUndo();
+        drawMaskCanvasFromSource(sky);
+        maskDirty = true;
+        updateImageDepthOverride(item.cacheKey, { mode: "sky", tol: skyTol, updatedAt: Date.now() });
+        renderModal();
+        showSettingsToast("🏔️ Đã áp dụng cắt theo nền trời", `Ngưỡng ${skyTol} · Có thể tô/tẩy thêm rồi bấm Lưu Mask`);
+      } else {
+        showSettingsToast("⚠️ Không tách được nền trời", "Thử kéo tăng thanh 'Ngưỡng trời' hoặc dùng cọ tô tay");
+      }
+      return;
+    }
+    if (t.dataset.dsOff) {
+      const item = getActiveItem();
+      if (!item) return;
+      updateImageDepthOverride(item.cacheKey, { mode: "off", updatedAt: Date.now() });
+      if (maskCanvas) {
+        maskCanvas.getContext("2d")!.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+      }
+      maskDirty = false;
+      renderModal();
+      showSettingsToast("🚫 Đã tắt Depth cho ảnh này", item.name);
+      return;
+    }
+    if (t.dataset.dsAuto) {
+      const item = getActiveItem();
+      if (!item) return;
+      updateImageDepthOverride(item.cacheKey, null);
+      showSettingsToast("↺ Đã khôi phục chế độ Tự động", item.name);
+      void loadSelectedImageIntoStage();
+      return;
+    }
+
+    // Playlist tab actions
+    if (t.dataset.dsPlDir) {
+      void pickWallpaperFolder().then((folder) => {
+        if (!folder) return;
+        updateThemePreset(targetTheme, (prev) => ({
+          ...prev,
+          mediaFolder: folder,
+          selectedMedia: [],
+        }));
+        void loadFolderItems();
+      });
+      return;
+    }
+    if (t.dataset.dsPlClrdir) {
+      updateThemePreset(targetTheme, (prev) => {
+        const next = { ...prev };
+        delete next.mediaFolder;
+        delete next.selectedMedia;
+        return Object.keys(next).length ? next : null;
+      });
+      void loadFolderItems();
+      return;
+    }
+    if (t.dataset.dsPlAll) {
+      const allPaths = folderItems.map((it) => it.path);
+      updateThemePreset(targetTheme, (prev) => ({ ...prev, selectedMedia: allPaths }));
+      renderModal();
+      return;
+    }
+    if (t.dataset.dsPlReset) {
+      updateThemePreset(targetTheme, (prev) => {
+        const next = { ...prev };
+        delete next.selectedMedia;
+        return Object.keys(next).length ? next : null;
+      });
+      renderModal();
+      return;
+    }
+    if (t.dataset.dsPlToggle) {
+      const p = t.dataset.dsPlToggle;
+      const lower = p.toLowerCase();
+      updateThemePreset(targetTheme, (prev) => {
+        const cur = prev.selectedMedia || [];
+        const exists = cur.some((x) => x.toLowerCase() === lower);
+        const nextSel = exists ? cur.filter((x) => x.toLowerCase() !== lower) : [...cur, p];
+        return { ...prev, selectedMedia: nextSel };
+      });
+      renderModal();
+      return;
+    }
+    if (t.dataset.dsPlExc) {
+      const p = t.dataset.dsPlExc;
+      const lower = p.toLowerCase();
+      const S = ctxRef.getSettings();
+      const cur = S.desktopWidgetExcludedMedia || [];
+      const exists = cur.some((x) => x.toLowerCase() === lower);
+      const nextExc = exists ? cur.filter((x) => x.toLowerCase() !== lower) : [...cur, p];
+      ctxRef.patchSettings({ desktopWidgetExcludedMedia: nextExc });
+      renderModal();
+    }
+  });
+}
+
+export function openDepthStudio(
+  ctx: StudioContext,
+  initialTab: StudioMode = "depth",
+  initialTheme?: DesktopWidgetTheme
+): void {
+  ctxRef = ctx;
+  studioTab = initialTab;
+  targetTheme = initialTheme || ctx.getSettings().desktopWidgetTheme || "depth";
+  if (!modalEl) {
+    modalEl = document.createElement("div");
+    modalEl.className = "ds-root";
+    bindModalEvents(modalEl);
+    document.body.appendChild(modalEl);
+  }
+  modalEl.classList.add("open");
+  renderModal();
+  void loadFolderItems();
+}
+
+export function closeDepthStudio(): void {
+  if (!modalEl) return;
+  modalEl.classList.remove("open");
+  srcImg = null;
+  maskCanvas = null;
+  undoStack = [];
+  isPainting = false;
+  lastPt = null;
+}
+
+export function isDepthStudioOpen(): boolean {
+  return Boolean(modalEl?.classList.contains("open"));
+}

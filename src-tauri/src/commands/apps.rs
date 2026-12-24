@@ -134,3 +134,10 @@ pub async fn open_files_with_app(app_path: String, files: Vec<String>) -> Result
     .await
     .map_err(|e| e.to_string())?
 }
+
+#[tauri::command]
+pub async fn launch_app_as_admin(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || win::windows_tracker::launch_app_as_admin(&path))
+        .await
+        .map_err(|e| e.to_string())?
+}

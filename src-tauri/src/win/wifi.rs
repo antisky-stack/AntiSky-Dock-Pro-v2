@@ -397,9 +397,32 @@ pub fn connect_wifi_network(ssid: &str, password: Option<&str>) -> Result<(), St
         return Err("Tên mạng Wi-Fi không hợp lệ".into());
     }
 
-    if let Some(pw) = password.map(str::trim).filter(|s| !s.is_empty()) {
+    let pw_opt = password.map(str::trim).filter(|s| !s.is_empty());
+    let need_open_profile = pw_opt.is_none() && !parse_saved_profiles().contains(clean_ssid);
+    if pw_opt.is_some() || need_open_profile {
         let ssid_xml = escape_xml(clean_ssid);
-        let pw_xml = escape_xml(pw);
+        let security_xml = if let Some(pw) = pw_opt {
+            let pw_xml = escape_xml(pw);
+            format!(
+                r#"      <authEncryption>
+        <authentication>WPA2PSK</authentication>
+        <encryption>AES</encryption>
+        <useOneX>false</useOneX>
+      </authEncryption>
+      <sharedKey>
+        <keyType>passPhrase</keyType>
+        <protected>false</protected>
+        <keyMaterial>{pw_xml}</keyMaterial>
+      </sharedKey>"#
+            )
+        } else {
+            r#"      <authEncryption>
+        <authentication>open</authentication>
+        <encryption>none</encryption>
+        <useOneX>false</useOneX>
+      </authEncryption>"#
+                .to_string()
+        };
         let xml = format!(
             r#"<?xml version="1.0"?>
 <WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">
@@ -413,16 +436,7 @@ pub fn connect_wifi_network(ssid: &str, password: Option<&str>) -> Result<(), St
   <connectionMode>auto</connectionMode>
   <MSM>
     <security>
-      <authEncryption>
-        <authentication>WPA2PSK</authentication>
-        <encryption>AES</encryption>
-        <useOneX>false</useOneX>
-      </authEncryption>
-      <sharedKey>
-        <keyType>passPhrase</keyType>
-        <protected>false</protected>
-        <keyMaterial>{pw_xml}</keyMaterial>
-      </sharedKey>
+{security_xml}
     </security>
   </MSM>
 </WLANProfile>"#

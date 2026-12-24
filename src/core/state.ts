@@ -79,6 +79,28 @@ export type DesktopWidgetTheme =
   | "ripple"
   | "collage";
 
+export interface DesktopWidgetThemePreset {
+  scale?: number;
+  posX?: number;
+  posY?: number;
+  opacity?: number;
+  clockColor?: "auto" | "light" | "dark";
+  clockCustomColor?: string;
+  accent?: string;
+  depthEffect?: boolean;
+  depthTol?: number;
+  mediaFolder?: string;
+  selectedMedia?: string[];
+}
+
+export type DesktopWidgetImageDepthMode = "auto" | "manual" | "sky" | "off";
+
+export interface DesktopWidgetImageDepthOverride {
+  mode: DesktopWidgetImageDepthMode;
+  tol?: number;
+  updatedAt?: number;
+}
+
 export type LayoutPresetId = "minimal" | "pro" | "dashboard";
 
 export interface DockSettings {
@@ -163,6 +185,9 @@ export interface DockSettings {
   desktopWidgetSmartPause?: boolean;
   desktopWidgetFpsCap?: 30 | 60;
   desktopWidgetAutoRotateTheme?: boolean;
+  desktopWidgetThemePresets?: Partial<Record<DesktopWidgetTheme, DesktopWidgetThemePreset>>;
+  desktopWidgetExcludedMedia?: string[];
+  desktopWidgetImageDepth?: Record<string, DesktopWidgetImageDepthOverride>;
   activeProfile?: "work" | "game";
   preGameDesktopWidget?: boolean;
   preGameDynamicIsland?: boolean;

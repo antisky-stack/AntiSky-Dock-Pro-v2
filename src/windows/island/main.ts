@@ -740,7 +740,7 @@ void safeListen<{ action?: "start" | "toggle" | "stop"; minutes?: number; label?
 
 let receivedSettingsSync = false;
 
-void safeListen<DockSettings>("settings:sync", (next) => {
+const settingsSyncReady = safeListen<DockSettings>("settings:sync", (next) => {
   receivedSettingsSync = true;
   settings = { ...next };
   applyThemeTokens(settings);
@@ -834,10 +834,12 @@ void getMediaState().then((m) => {
   }
 });
 
-void safeEmit("settings:request");
-for (const delay of [450, 1200, 2600]) {
-  window.setTimeout(() => {
-    if (!receivedSettingsSync) void safeEmit("settings:request");
-  }, delay);
-}
+void settingsSyncReady.then(() => {
+  void safeEmit("settings:request");
+  for (const delay of [450, 1200, 2600]) {
+    window.setTimeout(() => {
+      if (!receivedSettingsSync) void safeEmit("settings:request");
+    }, delay);
+  }
+});
 render();

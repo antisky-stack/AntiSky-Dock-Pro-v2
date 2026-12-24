@@ -67,6 +67,7 @@ import { renderShortcutsTab } from "./tabs/shortcuts";
 import { renderAppsTab } from "./tabs/apps";
 import { renderAiTab } from "./tabs/ai";
 import { renderUpdateTab } from "./tabs/update";
+import { closeDepthStudio, isDepthStudioOpen, openDepthStudio, THEME_LABELS } from "./depth-studio";
 
 const cd = document.querySelector<HTMLElement>("#cd")!;
 let S: DockSettings = { ...DEFAULT_SETTINGS };
@@ -393,6 +394,11 @@ cd.addEventListener("click", (e) => {
     return;
   }
 
+  // Prevent mutating controls from emitting patches built on DEFAULT_SETTINGS before state hydrates
+  if (!hasHydratedState) {
+    return;
+  }
+
   const mtypeBtn = target?.closest<HTMLElement>("[data-mtype]");
   if (mtypeBtn?.dataset.mtype) {
     macroTypeSelected = mtypeBtn.dataset.mtype as MacroType;
@@ -410,7 +416,7 @@ cd.addEventListener("click", (e) => {
   }
 
   const t = target?.closest<HTMLElement>(
-    "[data-l],[data-th],[data-pos],[data-wm],[data-mon],[data-ah],[data-t],[data-nt],[data-sc],[data-sv],[data-rtb],[data-pin],[data-add-custom-path],[data-apps-rescan],[data-sc-vis],[data-sc-del],[data-add-macro],[data-as],[data-admin],[data-doom],[data-prof],[data-lowend],[data-desk-ico],[data-pick],[data-gem-eye],[data-gem-fetch],[data-gem-mdl],[data-gem-test],[data-gem-save],[data-dw-th],[data-dw-pos],[data-dw-col],[data-dw-acc],[data-dw-depth-tg],[data-dw-fine-rst],[data-dw-refresh-wp],[data-dw-mm],[data-dw-pick-dir],[data-dw-clr-dir],[data-dw-vloop],[data-dw-vmute],[data-dw-next-slide],[data-dw-spause],[data-dw-fps],[data-dock-col],[data-ln],[data-snip],[data-exp],[data-imp],[data-ed-go],[data-ed-rst],[data-logs],[data-sreset],[data-upd-chk],[data-upd-go],[data-upd-open],[data-upd-ack],[data-css-save],[data-th-exp],[data-th-imp],[data-fld-add],[data-fld-sel],[data-fld-del],[data-mini-w],[data-mini-mv],[data-isl-test],[data-ra-tg],[data-ra-mv],[data-ra-rst],[data-diag-chk],[data-diag-copy],[data-ram-gc],[data-force-resync]"
+    "[data-l],[data-th],[data-pos],[data-wm],[data-mon],[data-ah],[data-t],[data-nt],[data-sc],[data-sv],[data-rtb],[data-pin],[data-add-custom-path],[data-apps-rescan],[data-sc-vis],[data-sc-del],[data-add-macro],[data-as],[data-admin],[data-doom],[data-prof],[data-lowend],[data-desk-ico],[data-pick],[data-gem-eye],[data-gem-fetch],[data-gem-mdl],[data-gem-test],[data-gem-save],[data-dw-th],[data-dw-pos],[data-dw-col],[data-dw-acc],[data-dw-depth-tg],[data-dw-fine-rst],[data-dw-refresh-wp],[data-dw-mm],[data-dw-pick-dir],[data-dw-clr-dir],[data-dw-vloop],[data-dw-vmute],[data-dw-next-slide],[data-dw-spause],[data-dw-fps],[data-dw-open-studio],[data-dw-open-playlist],[data-dw-preset-save],[data-dw-preset-clr],[data-dock-col],[data-ln],[data-snip],[data-exp],[data-imp],[data-ed-go],[data-ed-rst],[data-logs],[data-sreset],[data-upd-chk],[data-upd-go],[data-upd-open],[data-upd-ack],[data-css-save],[data-th-exp],[data-th-imp],[data-fld-add],[data-fld-sel],[data-fld-del],[data-mini-w],[data-mini-mv],[data-isl-test],[data-ra-tg],[data-ra-mv],[data-ra-rst],[data-diag-chk],[data-diag-copy],[data-ram-gc],[data-force-resync]"
   );
   if (!t) return;
 
@@ -1095,6 +1101,74 @@ cd.addEventListener("click", (e) => {
     void safeEmit("desktopwidget:refresh-wallpaper", {});
     return;
   }
+  if (t.dataset.dwOpenStudio) {
+    openDepthStudio(
+      {
+        getSettings: () => S,
+        patchSettings: (patch) => {
+          Object.assign(S, patch);
+          drawS();
+          void safeEmit("settings:update", patch);
+        },
+      },
+      "depth",
+      S.desktopWidgetTheme || "depth"
+    );
+    return;
+  }
+  if (t.dataset.dwOpenPlaylist) {
+    openDepthStudio(
+      {
+        getSettings: () => S,
+        patchSettings: (patch) => {
+          Object.assign(S, patch);
+          drawS();
+          void safeEmit("settings:update", patch);
+        },
+      },
+      "playlist",
+      S.desktopWidgetTheme || "aurora"
+    );
+    return;
+  }
+  if (t.dataset.dwPresetSave) {
+    const th = S.desktopWidgetTheme || "aurora";
+    const existing = S.desktopWidgetThemePresets?.[th] || {};
+    const curDepth =
+      S.desktopWidgetDepthEffect !== undefined
+        ? Boolean(S.desktopWidgetDepthEffect)
+        : th === "depth" || th === "frame";
+    const nextPresets = {
+      ...(S.desktopWidgetThemePresets || {}),
+      [th]: {
+        ...existing,
+        scale: S.desktopWidgetScale ?? 100,
+        posX: S.desktopWidgetPosX ?? 0,
+        posY: S.desktopWidgetPosY ?? 0,
+        opacity: S.desktopWidgetOpacity ?? 100,
+        clockColor: S.desktopWidgetClockColor || "auto",
+        clockCustomColor: S.desktopWidgetClockCustomColor || "",
+        accent: S.desktopWidgetAccent || "",
+        depthEffect: curDepth,
+        depthTol: S.desktopWidgetDepthTol ?? 8,
+      },
+    };
+    S.desktopWidgetThemePresets = nextPresets;
+    drawS();
+    void safeEmit("settings:update", { desktopWidgetThemePresets: nextPresets });
+    showSettingsToast("💾 Đã lưu cấu hình riêng", `Mẫu ${THEME_LABELS[th] || th}`);
+    return;
+  }
+  if (t.dataset.dwPresetClr) {
+    const th = S.desktopWidgetTheme || "aurora";
+    const nextPresets = { ...(S.desktopWidgetThemePresets || {}) };
+    delete nextPresets[th];
+    S.desktopWidgetThemePresets = nextPresets;
+    drawS();
+    void safeEmit("settings:update", { desktopWidgetThemePresets: nextPresets });
+    showSettingsToast("↺ Đã xóa cấu hình riêng", `Mẫu ${THEME_LABELS[th] || th} trở về dùng chung`);
+    return;
+  }
   if (t.dataset.dwTh) {
     const next = t.dataset.dwTh as NonNullable<DockSettings["desktopWidgetTheme"]>;
     S.desktopWidgetTheme = next;
@@ -1400,6 +1474,10 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "Escape") {
+    if (isDepthStudioOpen()) {
+      closeDepthStudio();
+      return;
+    }
     void toggleSettingsWindow(false);
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && activeTab === "apps") {
     e.preventDefault();
@@ -1428,6 +1506,7 @@ window.addEventListener("pointerup", () => {
   }
 });
 
+let hasHydratedState = false;
 let hasSyncedSettings = false;
 let settingsReadySent = false;
 
@@ -1438,6 +1517,7 @@ function markSettingsReady(): void {
 }
 
 const settingsSyncListenerReady = safeListen<DockSettings>("settings:sync", (next) => {
+  hasHydratedState = true;
   hasSyncedSettings = true;
   const prevFoldersSig = JSON.stringify(S.appFolders || []);
   const nextFoldersSig = JSON.stringify(next.appFolders || []);
@@ -1527,6 +1607,7 @@ async function bootSettingsWindow(): Promise<void> {
   try {
     const persisted = await loadAppState();
     if (persisted?.settings && !hasSyncedSettings) {
+      hasHydratedState = true;
       S = migrateSettings(persisted.settings);
       applyThemeTokens(S);
       if (Array.isArray(persisted.shortcuts)) {
@@ -1545,14 +1626,17 @@ async function bootSettingsWindow(): Promise<void> {
   void safeEmit("settings:request");
   void safeEmit("desktopwidget:depth-status-request");
 
-  // 3. Safety retries in case Dock was busy during first request
+  // 3. Safety retries in case Dock was busy during first request; never flash DEFAULT_SETTINGS at 260ms
+  window.setTimeout(() => {
+    if (!hasSyncedSettings) void safeEmit("settings:request");
+  }, 220);
+  window.setTimeout(() => {
+    if (!hasSyncedSettings) void safeEmit("settings:request");
+  }, 650);
   window.setTimeout(() => {
     if (!hasSyncedSettings) void safeEmit("settings:request");
     markSettingsReady();
-  }, 260);
-  window.setTimeout(() => {
-    if (!hasSyncedSettings) void safeEmit("settings:request");
-  }, 850);
+  }, 1100);
 }
 
 drawS();

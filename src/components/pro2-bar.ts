@@ -882,7 +882,17 @@ export class Pro2Bar {
               }
             : a
         );
-        void activateApp(nextWin.hwnd, app.path, true);
+        void activateApp(nextWin.hwnd, app.path, true).then((err) => {
+          if (err && err.includes("UIPI_ADMIN")) {
+            void pushNotification(
+              {
+                title: `🔒 ${app.name} cần quyền Admin`,
+                body: "Ứng dụng này đang chạy quyền Admin nên Windows chặn bật từ Dock thường — hãy bật 'Khởi động lại Admin' trong Cài đặt → Hệ thống & Game.",
+              },
+              this.store.settings.pos
+            );
+          }
+        });
         if (this.previewHwnd !== null) {
           const r = btn.getBoundingClientRect();
           this.previewHwnd = nextWin.hwnd;
@@ -976,7 +986,17 @@ export class Pro2Bar {
           }
         }
         if (entry.phase === "open") {
-          void activateApp(entry.order[entry.idx], app.path, true);
+          void activateApp(entry.order[entry.idx], app.path, true).then((err) => {
+            if (err && err.includes("UIPI_ADMIN")) {
+              void pushNotification(
+                {
+                  title: `🔒 ${app.name} cần quyền Admin`,
+                  body: "Ứng dụng này đang chạy quyền Admin nên Windows chặn bật từ Dock thường — hãy bật 'Khởi động lại Admin' trong Cài đặt → Hệ thống & Game.",
+                },
+                this.store.settings.pos
+              );
+            }
+          });
           entry.idx += 1;
           if (entry.idx >= entry.order.length) {
             entry.phase = "close";

@@ -67,7 +67,14 @@ pv.addEventListener("click", (e) => {
   }
   const focusEl = target.closest<HTMLElement>("[data-pv-focus]");
   if (focusEl?.dataset.pvFocus) {
-    void activateApp(Number(focusEl.dataset.pvFocus), "", true);
+    void activateApp(Number(focusEl.dataset.pvFocus), "", true).then((err) => {
+      if (err && err.includes("UIPI_ADMIN")) {
+        void safeEmit("app:ctx-toast", {
+          title: "🔒 Ứng dụng cần quyền Admin",
+          body: "Cửa sổ này đang chạy quyền Admin — hãy bật 'Khởi động lại Admin' trong Cài đặt → Hệ thống & Game.",
+        });
+      }
+    });
     void hideTabPreview();
   }
 });
@@ -94,7 +101,14 @@ pv.addEventListener(
       windows: wins.map((w, i) => ({ ...w, active: i === nextIdx })),
     };
     renderPreview(lastData);
-    void activateApp(targetWin.hwnd, "", true);
+    void activateApp(targetWin.hwnd, "", true).then((err) => {
+      if (err && err.includes("UIPI_ADMIN")) {
+        void safeEmit("app:ctx-toast", {
+          title: "🔒 Ứng dụng cần quyền Admin",
+          body: "Cửa sổ này đang chạy quyền Admin — hãy bật 'Khởi động lại Admin' trong Cài đặt → Hệ thống & Game.",
+        });
+      }
+    });
   },
   { passive: false }
 );

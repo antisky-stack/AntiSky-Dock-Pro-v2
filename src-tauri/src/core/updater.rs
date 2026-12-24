@@ -133,7 +133,7 @@ pub fn check_github_update(repo_opt: Option<&str>) -> Result<UpdateCheckResult, 
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .chars()
-        .take(600)
+        .take(2400)
         .collect::<String>();
 
     let published_at = json
@@ -335,7 +335,7 @@ pub fn install_github_update(
         for ($try = 0; $try -lt 15; $try++) {{\r\n\
           try {{\r\n\
             Copy-Item -Path '{payload_dir_ps}\\*' -Destination '{install_dir_ps}' -Recurse -Force -ErrorAction Stop\r\n\
-            $newExe = Get-ChildItem -Path '{payload_dir_ps}' -Filter '*.exe' | Select-Object -First 1\r\n\
+            $newExe = Get-ChildItem -Path '{payload_dir_ps}' -Filter '*.exe' | Where-Object {{ $_.Name -notlike '*watchdog*' }} | Select-Object -First 1\r\n\
             if ($newExe -and ($newExe.Name -ne '{exe_name}')) {{\r\n\
               Copy-Item -Path $newExe.FullName -Destination '{exe_path_ps}' -Force -ErrorAction Stop\r\n\
             }}\r\n\

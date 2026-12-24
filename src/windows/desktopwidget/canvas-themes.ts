@@ -1,3 +1,4 @@
+import { type DesktopWidgetImageDepthOverride } from "../../core/state";
 import { getCurrentWallpaperDataUrl, loadDepthMaskCache, safeEmit, saveDepthMaskCache } from "../../core/tauri-bridge";
 
 export interface DepthStatusPayload {
@@ -736,27 +737,86 @@ async function loadCachedMaskCanvas(cacheKey: string): Promise<HTMLCanvasElement
   });
 }
 
+let imageDepthOverrides: Record<string, DesktopWidgetImageDepthOverride> = {};
+let imageDepthOverridesSig = "";
+
+export function setImageDepthOverrides(
+  map: Record<string, DesktopWidgetImageDepthOverride> | undefined
+): void {
+  const next = map || {};
+  const sig = JSON.stringify(next);
+  if (sig === imageDepthOverridesSig) return;
+  imageDepthOverridesSig = sig;
+  imageDepthOverrides = next;
+  invalidateDepthMaskNow();
+}
+
+export function invalidateDepthMaskNow(): void {
+  if (customBgImg) peopleCache.delete(customBgImg);
+  if (wpImg) peopleCache.delete(wpImg);
+  fgImgRef = null;
+  fgKey = -1;
+  fgCanvasCache = null;
+  invalidateClassicDepthCache();
+}
+
+export function computeSkyMaskForStudio(bg: DrawableBg, tol: number): HTMLCanvasElement | null {
+  fgImgRef = null;
+  fgKey = -1;
+  fgCanvasCache = null;
+  return skyFront(bg, tol);
+}
+
+export function runPersonSegForStudio(bg: DrawableBg): Promise<HTMLCanvasElement | null> {
+  return runPersonSeg(bg);
+}
+
 function getForegroundLayer(bg: DrawableBg, tol: number): HTMLCanvasElement | null {
+  const rawKey =
+    bg === customBgImg && customBgKey
+      ? customBgKey
+      : bg === wpImg && wpKey
+        ? wpKey
+        : "";
+  const override = rawKey ? imageDepthOverrides[rawKey] : undefined;
+
+  if (override?.mode === "off") {
+    reportDepthStatus("off", "Đã tắt Depth Effect riêng cho ảnh này (Depth Studio)");
+    return null;
+  }
+
+  if (override?.mode === "sky") {
+    const sky = skyFront(bg, override.tol ?? tol);
+    if (sky) {
+      reportDepthStatus("sky-ok", `Tách nền trời riêng (ngưỡng ${override.tol ?? tol} · Depth Studio)`);
+      return sky;
+    }
+    reportDepthStatus("skipped-complex", "Ảnh không đủ tương phản nền trời ở ngưỡng đã chọn");
+    return null;
+  }
+
   if (!peopleCache.has(bg)) {
     peopleCache.set(bg, "wait");
-    const cacheKey =
-      bg === customBgImg && customBgKey
-        ? `v3:${customBgKey}`
-        : bg === wpImg && wpKey
-          ? `v3:${wpKey}`
-          : "";
+    const manualKey = rawKey ? `manual:${rawKey}` : "";
+    const autoCacheKey = rawKey ? `v3:${rawKey}` : "";
+    const preferManualOnly = override?.mode === "manual";
     mpQueue = mpQueue
       .then(async () => {
-        if (cacheKey) {
-          const cached = await loadCachedMaskCanvas(cacheKey);
+        if (manualKey) {
+          const manualCanvas = await loadCachedMaskCanvas(manualKey);
+          if (manualCanvas) return manualCanvas;
+        }
+        if (preferManualOnly) return null;
+        if (autoCacheKey) {
+          const cached = await loadCachedMaskCanvas(autoCacheKey);
           if (cached) return cached;
         }
         const seg = await runPersonSeg(bg);
-        if (seg && cacheKey) {
+        if (seg && autoCacheKey) {
           try {
             // Persist AI cutout PNG to disk so future boots load in <15ms with 0% CPU/network
             const dataUrl = seg.toDataURL("image/png");
-            void saveDepthMaskCache(cacheKey, dataUrl);
+            void saveDepthMaskCache(autoCacheKey, dataUrl);
           } catch {
             // ignore canvas encode errors
           }
@@ -773,10 +833,15 @@ function getForegroundLayer(bg: DrawableBg, tol: number): HTMLCanvasElement | nu
     return null;
   }
   if (p) {
-    reportDepthStatus("ai-ok", "AI tách chủ thể thành công (đã lưu cache đĩa)");
+    reportDepthStatus(
+      "ai-ok",
+      override?.mode === "manual"
+        ? "Đang dùng Mask chỉnh tay (Depth Studio)"
+        : "AI tách chủ thể thành công (đã lưu cache đĩa)"
+    );
     return p;
   }
-  const sky = skyFront(bg, tol);
+  const sky = skyFront(bg, override?.tol ?? tol);
   if (sky) {
     reportDepthStatus("sky-ok", "Đã tách chủ thể theo nền trời / chân trời");
     return sky;

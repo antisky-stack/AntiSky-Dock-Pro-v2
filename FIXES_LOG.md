@@ -469,6 +469,27 @@
   2. **Settings tự mất / tắt sạch công tắc sau khi auto-destroy:** Khi `settings` bị hủy giải phóng RAM rồi mở lại, `settings/main.ts` khởi tạo `S = { ...DEFAULT_SETTINGS }` (tất cả công tắc OFF) và bắn `safeEmit("settings:request")` **ngay trước khi `safeListen("settings:sync")` đăng ký xong qua IPC**, làm gói `settings:sync` trả về từ Dock bị rớt mất! Đã sửa: nạp thẳng `loadAppState()` từ `state.json` trước khi render, `await settingsSyncListenerReady` rồi mới bắn `settings:request` kèm 2 nhịp retry (`260ms`/`850ms`) và chờ có dữ liệu thật mới gọi `show_settings_ready`.
 - **Bất biến cần giữ:** Mọi cửa sổ phụ lazy-create/auto-destroy (`settings`, `island`, `desktopwidget`) bắt buộc `await safeListen("settings:sync", ...)` trước khi gọi `safeEmit("settings:request")`.
 
+---
+
+## 41. Khóa triệt để lỗi Settings/cửa sổ phụ mất sync sau idle, kẹt Taskbar từ `taskbar.lock` & hoàn thiện bật app Admin / UIPI
+- **Files:** `src/windows/settings/main.ts`, `src/windows/launcher/main.ts`, `src/windows/island/main.ts`, `src/windows/desktopwidget/main.ts`, `src-tauri/src/workers/mod.rs`, `src-tauri/src/win/taskbar.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/core/window_manager.rs`, `src-tauri/src/win/windows_tracker.rs`, `src-tauri/src/commands/apps.rs`, `src-tauri/src/commands/windows/popups.rs`, `src/core/tauri-bridge.ts`, `src/components/pro2-bar.ts`, `src/windows/contextmenu/main.ts`, `src/windows/preview/main.ts`.
+- **Đã sửa:**
+  1. **Settings & cửa sổ phụ sau idle:** Chặn mutating click trong `settings/main.ts` trước khi `hasHydratedState = true`, nâng fallback `markSettingsReady()` lên `1100ms` (không nháy `DEFAULT_SETTINGS` ở `260ms`); chuyển `launcher`, `island`, `desktopwidget` sang `await safeListen("settings:sync")` trước khi `settings:request`; bỏ `launcher` & `preview` khỏi danh sách `ram-gc` auto-destroy ở `workers/mod.rs` để giữ đúng bất biến #12/#39.
+  2. **Giữ & khôi phục Taskbar an toàn:** Tách `load_preserved_taskbar_state_on_startup()` + `has_stale_taskbar_lock()` trong `taskbar.rs` (gọi lúc boot ở `lib.rs`): đọc lại `ORIGINAL_TASKBAR_STATE` từ `taskbar.lock` sau tắt máy đột ngột để không bao giờ ghi đè bằng `ABS_AUTOHIDE`; `is_taskbar_hidden()` chỉ theo `TASKBAR_HIDDEN` trong RAM để file lock cũ không tự ẩn Taskbar mỗi 500ms khi `replaceTaskbar` đang TẮT; `sync_dock_geometry` tự gọi `restore_windows_taskbar()` 1 lần nếu còn lock cũ lúc `replaceTaskbar = false`; và worker `fullscreen` chủ động re-apply `preserve_hidden_taskbar_now()` + `set_appbar()` ngay khi thoát game fullscreen (kèm pass 240ms).
+  3. **Bật app Administrator & UIPI đồng bộ mọi điểm click:** Thêm `launch_app_as_admin` (`ShellExecuteW("runas")`) + mục **🛡️ Chạy với quyền Admin** trong menu chuột phải icon Dock (`contextmenu/main.ts`, `popups.rs`), ghi log nếu `shell_execute_via_explorer` fallback về `ShellExecuteW`, và bắt lỗi `UIPI_ADMIN` hiện thông báo rõ ràng ở toàn bộ điểm click/lăn chuột (`pro2-bar.ts` đa cửa sổ, `preview/main.ts`, `contextmenu/main.ts`).
+  4. **Vá 4 kẽ hở bổ sung (`lib.rs`, `system.rs`, `updater.rs`, `wifi.rs`, `watchdog.rs`):** Menu Tray `"quit"` dùng chung `quit_dock_app` (flush `state.json` + nhả `INSTANCE_MUTEX_HANDLE` + fallback `process::exit(0)`); script cập nhật loại trừ `*watchdog*` khi tìm `.exe` mới; `connect_wifi_network` tạo profile `open/none` cho Wi-Fi không mật khẩu chưa lưu; `watchdog.rs` phục hồi cả `rcWork.bottom` nếu AppBar cạnh dưới bị kẹt sau crash.
+- **Bất biến cần giữ:** Không bao giờ dùng `taskbar.lock` tồn tại để trả `true` cho `is_taskbar_hidden()`; luôn gọi `load_preserved_taskbar_state_on_startup()` lúc boot trước khi `hide_windows_taskbar()` chạy; mọi đường `activateApp` đều phải xử lý lỗi `UIPI_ADMIN`.
+
+---
+
+## 42. Depth Effect Studio (duyệt & sửa mask bằng cọ) + Cấu hình & Bộ ảnh riêng cho từng Theme (v2.3.7)
+- **Files:** `src/core/state.ts`, `src/windows/desktopwidget/canvas-themes.ts`, `src/windows/desktopwidget/main.ts`, `src/windows/settings/depth-studio.ts`, `src/windows/settings/tabs/widget.ts`, `src/windows/settings/main.ts`, `src/styles/settings-pro.css`, `src/windows/settings/ui-helpers.ts`, `RELEASE_NOTES.md`, `.github/workflows/release.yml`, `src-tauri/src/core/updater.rs`.
+- **Đã triển khai:**
+  1. **Per-Theme Presets & Playlists:** Thêm `desktopWidgetThemePresets` (cỡ, X/Y, opacity, màu, Depth, `mediaFolder`, `selectedMedia` riêng từng mẫu) và `desktopWidgetExcludedMedia`; `desktopwidget/main.ts` tự áp dụng khi đổi mẫu hoặc khi `rotateToNextTheme()`.
+  2. **Depth Effect Studio:** Modal duyệt ảnh trong thư mục/hình nền Windows với 3 chế độ xem (đồng hồ 10:24, phủ đỏ chỗ cắt, chỉ chủ thể), cọ Tô thêm (+) / Tẩy bớt (-) + Undo 16 bước, cắt lại AI / nền trời, tắt Depth riêng từng ảnh và lưu PNG vào `manual:<cacheKey>` trên đĩa (ưu tiên cao hơn `v3:<cacheKey>`).
+  3. **Release notes chi tiết tự động:** Dùng `RELEASE_NOTES.md` cho `body_path` trong `.github/workflows/release.yml` và nâng giới hạn đọc `notes` trong `updater.rs` lên 2400 ký tự để tab Cập nhật hiển thị đầy đủ nội dung thay vì chỉ 1 đường link.
+- **Bất biến cần giữ:** Luôn cập nhật `RELEASE_NOTES.md` và `CURRENT_RELEASE_HIGHLIGHTS` trước khi gắn tag release; mask `manual:<cacheKey>` phải luôn ưu tiên trước `v3:<cacheKey>` trong `getForegroundLayer`.
+
 
 
 

@@ -44,12 +44,12 @@ pub fn show_app_context_popup(
         return Ok(());
     };
 
-    // Estimate height cleanly based on window list & action items
+    // Estimate height cleanly based on window list & action items (including Run as Admin row)
     let win_rows = entry.windows.len().min(6) as u32;
-    let base_h: u32 = 136 + if win_rows > 0 { win_rows * 32 + 44 } else { 0 };
+    let base_h: u32 = 172 + if win_rows > 0 { win_rows * 32 + 44 } else { 0 };
     let mon_idx = ACTIVE_MONITOR_IDX.load(Ordering::SeqCst);
     let m = get_monitor_metrics_by_index(&app, mon_idx);
-    let size = clamp_popup_size(m, 256.0, base_h.min(360) as f64);
+    let size = clamp_popup_size(m, 256.0, base_h.min(396) as f64);
 
     let _ = ctx.set_size(size);
     if let Some(target_pos) =

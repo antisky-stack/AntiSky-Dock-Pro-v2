@@ -627,6 +627,39 @@ pub fn spawn_all_workers(app: AppHandle) {
                     enforce_z_order(&app_ui);
                 });
                 let _ = app.emit("dock:fullscreen-state", false);
+                // Immediately restore AppBar & keep Windows Taskbar hidden when exiting fullscreen games
+                let rep_cfg = crate::core::state::get_replace_cfg();
+                if rep_cfg.enabled && !is_dock_off() {
+                    win::taskbar::preserve_hidden_taskbar_now();
+                    if let Some(dock_w) = app.get_webview_window("dock") {
+                        if let Ok(raw) = dock_w.hwnd() {
+                            let bar_logical = if rep_cfg.thickness <= 64.0 {
+                                rep_cfg.thickness.clamp(40.0, 64.0)
+                            } else {
+                                48.0
+                            };
+                            let phys_thick = (bar_logical * m.scale).round() as i32;
+                            let edge_enum = win::appbar::AppBarEdge::from_str(&rep_cfg.edge);
+                            let raw_isize = raw.0 as isize;
+                            win::appbar::set_appbar(raw_isize, edge_enum, m.x, m.y, m.w, m.h, phys_thick);
+                            let app_re = app.clone();
+                            std::thread::spawn(move || {
+                                std::thread::sleep(Duration::from_millis(240));
+                                if crate::core::state::get_replace_cfg().enabled
+                                    && !GAME_FULLSCREEN_ACTIVE.load(Ordering::SeqCst)
+                                    && !is_dock_off()
+                                {
+                                    win::taskbar::preserve_hidden_taskbar_now();
+                                    win::appbar::set_appbar(raw_isize, edge_enum, m.x, m.y, m.w, m.h, phys_thick);
+                                    let app_ui = app_re.clone();
+                                    let _ = app_re.run_on_main_thread(move || {
+                                        enforce_z_order(&app_ui);
+                                    });
+                                }
+                            });
+                        }
+                    }
+                }
                 // Immediately refresh media state on game exit so Dock & Island show the latest track without delay
                 let fresh_media = win::media::get_media_state();
                 let _ = app.emit("media:sync", &fresh_media);
@@ -645,7 +678,9 @@ pub fn spawn_all_workers(app: AppHandle) {
         let mut tray_prune_tick = 0u32;
         spawn_safe_loop("ram-gc", move || {
             let now = std::time::Instant::now();
-            for lbl in ["settings", "launcher", "preview", "snip", "videoplayer"] {
+            // Keep interactive fast-response windows ("dock", "launcher", "contextmenu", "preview") warm;
+            // only auto-reclaim heavy infrequent windows after 3 minutes hidden.
+            for lbl in ["settings", "snip", "videoplayer"] {
                 if let Some(w) = app.get_webview_window(lbl) {
                     if w.is_visible().unwrap_or(false) {
                         hidden_since.remove(lbl);

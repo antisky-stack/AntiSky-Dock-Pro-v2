@@ -124,6 +124,7 @@ pub fn run() {
 
     log_info("boot", "Starting antiSky dock pro 2 v2.0.0");
     win::appbar::cleanup_stale_appbar_on_startup();
+    win::taskbar::load_preserved_taskbar_state_on_startup();
     std::thread::spawn(win::autostart::sync_autostart_path_on_boot);
 
     let app = tauri::Builder::default()
@@ -297,12 +298,7 @@ pub fn run() {
                         let _ = commands::dock::restore_system_taskbar(app.clone());
                     }
                     "quit" => {
-                        win::appbar::remove_appbar();
-                        // Only restore Taskbar if antiSky Dock itself hid it (respect external tools like Taskbar Eliminator.exe)
-                        if win::taskbar::is_taskbar_hidden() {
-                            win::taskbar::restore_windows_taskbar();
-                        }
-                        app.exit(0);
+                        commands::system::quit_dock_app(app.clone());
                     }
                     _ => {}
                 })
@@ -351,6 +347,7 @@ pub fn run() {
             commands::apps::close_app_window,
             commands::apps::minimize_app_window,
             commands::apps::open_files_with_app,
+            commands::apps::launch_app_as_admin,
             commands::media::get_media_state,
             commands::media::media_control,
             commands::media::get_audio_state,

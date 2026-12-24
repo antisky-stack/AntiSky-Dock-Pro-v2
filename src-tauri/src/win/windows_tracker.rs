@@ -1028,8 +1028,14 @@ pub fn launch_unelevated_or_default(path: &str, params: Option<&str>) {
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
-    if crate::commands::system::is_running_as_admin() && shell_execute_via_explorer(path, params) {
-        return;
+    if crate::commands::system::is_running_as_admin() {
+        if shell_execute_via_explorer(path, params) {
+            return;
+        }
+        crate::core::logger::log_error(
+            "launch",
+            &format!("Explorer COM unelevated launch failed for '{path}', falling back to ShellExecuteW"),
+        );
     }
 
     let wide_app: Vec<u16> = OsStr::new(path).encode_wide().chain(Some(0)).collect();
@@ -1116,6 +1122,50 @@ fn shell_execute_via_explorer(path: &str, params: Option<&str>) -> bool {
         }
         launched
     }
+}
+
+/// Explicitly launches `path` with elevated Administrator privileges (`ShellExecuteW` with `"runas"`).
+#[cfg(target_os = "windows")]
+pub fn launch_app_as_admin(path: &str) -> Result<(), String> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::{w, PCWSTR};
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY, SW_SHOWNORMAL};
+
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("Đường dẫn ứng dụng trống".into());
+    }
+    let clean = trimmed.strip_prefix(r"\\?\").unwrap_or(trimmed);
+    let wide_app: Vec<u16> = OsStr::new(clean).encode_wide().chain(Some(0)).collect();
+    let wide_dir: Option<Vec<u16>> = Path::new(clean)
+        .parent()
+        .filter(|p| p.is_dir())
+        .map(|p| OsStr::new(p).encode_wide().chain(Some(0)).collect());
+
+    unsafe {
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+        let res = ShellExecuteW(
+            None,
+            w!("runas"),
+            PCWSTR(wide_app.as_ptr()),
+            PCWSTR::null(),
+            wide_dir
+                .as_ref()
+                .map_or(PCWSTR::null(), |v| PCWSTR(v.as_ptr())),
+            SW_SHOWNORMAL,
+        );
+        if (res.0 as isize) <= 32 {
+            return Err("Đã hủy hoặc không thể mở với quyền Admin (UAC)".into());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn launch_app_as_admin(_path: &str) -> Result<(), String> {
+    Err("Only supported on Windows".into())
 }
 
 /// Launches `app_path` with one or more dropped file paths passed as quoted command-line arguments.

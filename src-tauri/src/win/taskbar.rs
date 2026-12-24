@@ -19,12 +19,31 @@ fn clear_taskbar_lock() {
 }
 
 static TASKBAR_HIDDEN: AtomicBool = AtomicBool::new(false);
+// Set when a stale `taskbar.lock` from a previous unclean shutdown is detected at startup
+static HAD_STALE_TASKBAR_LOCK: AtomicBool = AtomicBool::new(false);
 // Stores the user's original Windows Taskbar ABM_GETSTATE before antiSky Dock hid it
 // (u32::MAX = not yet captured)
 static ORIGINAL_TASKBAR_STATE: AtomicU32 = AtomicU32::new(u32::MAX);
 
+/// Loads any preserved `ORIGINAL_TASKBAR_STATE` from a stale `taskbar.lock` left by a previous
+/// crash or abrupt Windows shutdown, so we NEVER overwrite the user's true original taskbar state
+/// with `ABS_AUTOHIDE` on the next boot, and never silently re-hide Taskbar if `replaceTaskbar` is OFF.
+pub fn load_preserved_taskbar_state_on_startup() {
+    let path = taskbar_lock_path();
+    if let Ok(content) = std::fs::read_to_string(&path) {
+        if let Ok(prev_state) = content.trim().parse::<u32>() {
+            ORIGINAL_TASKBAR_STATE.store(prev_state, Ordering::SeqCst);
+        }
+        HAD_STALE_TASKBAR_LOCK.store(true, Ordering::SeqCst);
+    }
+}
+
+pub fn has_stale_taskbar_lock() -> bool {
+    HAD_STALE_TASKBAR_LOCK.load(Ordering::SeqCst)
+}
+
 pub fn is_taskbar_hidden() -> bool {
-    TASKBAR_HIDDEN.load(Ordering::SeqCst) || taskbar_lock_path().exists()
+    TASKBAR_HIDDEN.load(Ordering::SeqCst)
 }
 
 /// Returns true if EITHER antiSky Dock hid the taskbar OR an external tool (e.g. Taskbar Eliminator.exe) hid it.
@@ -117,6 +136,7 @@ pub fn hide_windows_taskbar() {
     }
 
     TASKBAR_HIDDEN.store(true, Ordering::SeqCst);
+    HAD_STALE_TASKBAR_LOCK.store(false, Ordering::SeqCst);
     let saved_prev = ORIGINAL_TASKBAR_STATE.load(Ordering::SeqCst);
     write_taskbar_lock(if saved_prev == u32::MAX { 0 } else { saved_prev });
     preserve_hidden_taskbar_now();
@@ -144,6 +164,7 @@ pub fn restore_windows_taskbar() {
     };
 
     TASKBAR_HIDDEN.store(false, Ordering::SeqCst);
+    HAD_STALE_TASKBAR_LOCK.store(false, Ordering::SeqCst);
     clear_taskbar_lock();
 
     unsafe {
@@ -182,5 +203,6 @@ pub fn restore_windows_taskbar() {
 #[cfg(not(target_os = "windows"))]
 pub fn restore_windows_taskbar() {
     TASKBAR_HIDDEN.store(false, Ordering::SeqCst);
+    HAD_STALE_TASKBAR_LOCK.store(false, Ordering::SeqCst);
     clear_taskbar_lock();
 }

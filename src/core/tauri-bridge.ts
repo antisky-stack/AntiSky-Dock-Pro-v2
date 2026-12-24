@@ -154,6 +154,16 @@ export async function activateApp(
   }
 }
 
+export async function launchAppAsAdmin(path: string): Promise<string | null> {
+  if (!isTauri()) return null;
+  try {
+    await invoke("launch_app_as_admin", { path });
+    return null;
+  } catch (err) {
+    return typeof err === "string" ? err : String(err ?? "Không thể mở với quyền Admin");
+  }
+}
+
 export function pinApp(name: string, path: string): Promise<DockAppEntry[] | undefined> {
   return safeInvoke<DockAppEntry[]>("pin_app", { name, path });
 }

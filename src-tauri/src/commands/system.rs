@@ -152,6 +152,8 @@ pub fn is_running_as_admin() -> bool {
 
 #[tauri::command]
 pub fn quit_dock_app(app: AppHandle) {
+    let _ = app.emit("dock:flush-state", ());
+    std::thread::sleep(std::time::Duration::from_millis(120));
     crate::core::state::release_instance_mutex();
     crate::win::appbar::remove_appbar();
     if crate::win::taskbar::is_taskbar_hidden() {
