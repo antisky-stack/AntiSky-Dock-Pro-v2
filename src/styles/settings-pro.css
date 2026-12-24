@@ -879,6 +879,43 @@ body {
   transform: rotate(-4deg);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
 }
+.sp-pv.film {
+  background: linear-gradient(180deg, #0b0807 0%, #1d1410 50%, #0b0807 100%);
+  border-top: 3px dashed rgba(233, 220, 192, 0.55);
+  border-bottom: 3px dashed rgba(233, 220, 192, 0.55);
+}
+.sp-pv.film b {
+  color: #e9dcc0;
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  text-shadow: 0 2px 0 #ffb04a66;
+}
+.sp-pv.ripple {
+  background:
+    radial-gradient(circle at 64% 58%, transparent 16%, rgba(255, 255, 255, 0.35) 18%, transparent 21%),
+    radial-gradient(circle at 64% 58%, transparent 30%, rgba(255, 255, 255, 0.22) 32%, transparent 35%),
+    linear-gradient(135deg, #062b3c, #0f7c82 55%, #2b1650);
+}
+.sp-pv.ripple b {
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 900;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+}
+.sp-pv.collage {
+  background: linear-gradient(135deg, #120d0a, #241914);
+}
+.sp-pv.collage b {
+  background: #f6f1e6;
+  color: #1f1a17;
+  padding: 8px 10px 4px;
+  border-radius: 3px;
+  font-size: 14px;
+  font-weight: 900;
+  transform: rotate(5deg);
+  box-shadow: -6px 4px 0 rgba(246, 241, 230, 0.28), 0 6px 14px rgba(0, 0, 0, 0.5);
+}
 
 /* Quick utility tiles — compact & balanced with Taskbar card */
 .sp-qts {

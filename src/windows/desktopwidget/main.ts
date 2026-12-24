@@ -9,6 +9,7 @@ import {
   type WallpaperMediaItem,
 } from "../../core/tauri-bridge";
 import {
+  clearGalleryImages,
   downscaleImageForViewport,
   emitCurrentDepthStatus,
   ensureWallpaperLoaded,
@@ -18,6 +19,7 @@ import {
   renderCanvasTheme,
   renderClassicDepthLayers,
   setCustomBackgroundImage,
+  setGalleryImages,
   setOnWallpaperChanged,
   setVideoBackgroundActive,
 } from "./canvas-themes";
@@ -110,6 +112,9 @@ const ALL_THEMES: WallTheme[] = [
   "dial",
   "hud",
   "polaroid",
+  "film",
+  "ripple",
+  "collage",
 ];
 
 function rotateToNextTheme(): void {
@@ -246,6 +251,7 @@ function stopFolderPlayback(): void {
   currentSlideKind = "none";
   setVideoBackgroundActive(false);
   setCustomBackgroundImage(null, "");
+  clearGalleryImages();
   root.dataset.mediaImg = "0";
   if (bgVideoEl) {
     bgVideoEl.pause();
@@ -391,6 +397,38 @@ if (bgVideoEl) {
   });
 }
 
+let galleryLoadGen = 0;
+
+async function preloadFolderGallery(items: WallpaperMediaItem[]): Promise<void> {
+  const gen = ++galleryLoadGen;
+  const imageItems = items.filter((it) => it.kind === "image").slice(0, 12);
+  if (imageItems.length === 0) {
+    clearGalleryImages();
+    return;
+  }
+  const loaded: Array<HTMLImageElement | HTMLCanvasElement> = [];
+  const maxW = Math.min(960, Math.max(480, Math.round(W * 0.6)));
+  const maxH = Math.min(540, Math.max(300, Math.round(H * 0.6)));
+  for (const it of imageItems) {
+    if (gen !== galleryLoadGen || mediaMode !== "folder") return;
+    await new Promise<void>((resolve) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        if (gen !== galleryLoadGen || mediaMode !== "folder") {
+          resolve();
+          return;
+        }
+        loaded.push(downscaleImageForViewport(img, maxW, maxH));
+        setGalleryImages([...loaded]);
+        resolve();
+      };
+      img.onerror = () => resolve();
+      img.src = it.url;
+    });
+  }
+}
+
 async function syncFolderPlaylist(folder: string, forceReload = false): Promise<void> {
   const clean = folder.trim();
   if (mediaMode !== "folder" || !clean) {
@@ -412,6 +450,7 @@ async function syncFolderPlaylist(folder: string, forceReload = false): Promise<
     return;
   }
   showSlideAt(shuffleMode ? Math.floor(Math.random() * playlist.length) : 0);
+  void preloadFolderGallery(playlist);
 }
 let lastFrameAt = 0;
 let clockColorMode: "auto" | "light" | "dark" = "auto";
@@ -738,7 +777,8 @@ function loop(ts: number): void {
     return;
   }
   const isCanvas = isCanvasTheme(theme);
-  const idleNoMusic = !playing && energy <= 0.12;
+  const isAnimatedCanvas = theme === "film" || theme === "ripple" || theme === "collage";
+  const idleNoMusic = !playing && energy <= 0.12 && !isAnimatedCanvas;
   // When no music is playing, Canvas themes only need 2 FPS (clock/date) instead of 30 FPS full-screen redraws!
   const targetMinMs = lowEndMode
     ? idleNoMusic
@@ -854,7 +894,10 @@ void safeListen<DockSettings>("settings:sync", (s) => {
     raw === "vertical" ||
     raw === "dial" ||
     raw === "hud" ||
-    raw === "polaroid"
+    raw === "polaroid" ||
+    raw === "film" ||
+    raw === "ripple" ||
+    raw === "collage"
       ? raw
       : "aurora";
   showMusic = s.desktopWidgetShowMusic !== false;

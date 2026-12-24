@@ -8,6 +8,7 @@ import {
   DEFAULT_RIGHT_ACTIONS,
   DEFAULT_SETTINGS,
   esc,
+  migrateSettings,
   normalizeRightActions,
   type DockAppEntry,
   type DockSettings,
@@ -32,6 +33,7 @@ import {
   isTauri,
   listInstalledApps,
   listMonitors,
+  loadAppState,
   openLogsFolder,
   pickWallpaperFolder,
   pinApp,
@@ -1426,7 +1428,17 @@ window.addEventListener("pointerup", () => {
   }
 });
 
-void safeListen<DockSettings>("settings:sync", (next) => {
+let hasSyncedSettings = false;
+let settingsReadySent = false;
+
+function markSettingsReady(): void {
+  if (settingsReadySent) return;
+  settingsReadySent = true;
+  window.requestAnimationFrame(() => void safeInvoke("show_settings_ready"));
+}
+
+const settingsSyncListenerReady = safeListen<DockSettings>("settings:sync", (next) => {
+  hasSyncedSettings = true;
   const prevFoldersSig = JSON.stringify(S.appFolders || []);
   const nextFoldersSig = JSON.stringify(next.appFolders || []);
   S = { ...next };
@@ -1444,13 +1456,16 @@ void safeListen<DockSettings>("settings:sync", (next) => {
   }
   const activeTag = document.activeElement?.tagName;
   if (isInteractingInput || activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") {
+    markSettingsReady();
     return;
   }
   // Never tear down and rebuild the Apps tab DOM while user is on it unless appFolders actually changed
   if (activeTab === "apps" && prevFoldersSig === nextFoldersSig) {
+    markSettingsReady();
     return;
   }
   drawS();
+  markSettingsReady();
 });
 
 void safeListen<DockAppEntry[]>("apps:sync", (list) => {
@@ -1506,10 +1521,42 @@ void safeListen<DepthStatusInfo>("desktopwidget:depth-status", (st) => {
   if (activeTab === "widget") drawS();
 });
 
+async function bootSettingsWindow(): Promise<void> {
+  // 1. Hydrate directly from disk `state.json` FIRST so even after idle auto-destroy,
+  //    Settings NEVER flashes or gets stuck on DEFAULT_SETTINGS (all switches OFF)!
+  try {
+    const persisted = await loadAppState();
+    if (persisted?.settings && !hasSyncedSettings) {
+      S = migrateSettings(persisted.settings);
+      applyThemeTokens(S);
+      if (Array.isArray(persisted.shortcuts)) {
+        SC_LIST = persisted.shortcuts;
+      }
+      drawS();
+      markSettingsReady();
+    }
+  } catch {
+    // ignore and rely on live dock sync below
+  }
+
+  // 2. Wait until `settings:sync` listener is ACTUALLY registered before emitting `settings:request`
+  //    (prevents race where Dock replies in <2ms before Tauri IPC finishes registering the listener!)
+  await settingsSyncListenerReady;
+  void safeEmit("settings:request");
+  void safeEmit("desktopwidget:depth-status-request");
+
+  // 3. Safety retries in case Dock was busy during first request
+  window.setTimeout(() => {
+    if (!hasSyncedSettings) void safeEmit("settings:request");
+    markSettingsReady();
+  }, 260);
+  window.setTimeout(() => {
+    if (!hasSyncedSettings) void safeEmit("settings:request");
+  }, 850);
+}
+
 drawS();
-window.requestAnimationFrame(() => void safeInvoke("show_settings_ready"));
+void bootSettingsWindow();
 void refreshMonitors();
 void refreshAutostart();
 void refreshPinnedApps();
-void safeEmit("settings:request");
-void safeEmit("desktopwidget:depth-status-request");

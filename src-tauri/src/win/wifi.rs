@@ -34,7 +34,7 @@ fn parse_connected_ssid() -> Option<String> {
     let txt = run_netsh(&["wlan", "show", "interfaces"])?;
     for line in txt.lines() {
         let trimmed = line.trim();
-        // Match "SSID : MyWifi" (exclude "BSSID")
+        // Match "SSID : MyWifi" (exclude "BSSID" / "AP BSSID")
         if trimmed.starts_with("SSID") && !trimmed.starts_with("BSSID") {
             if let Some((_, val)) = trimmed.split_once(':') {
                 let ssid = val.trim();
@@ -67,15 +67,197 @@ fn parse_saved_profiles() -> HashSet<String> {
     set
 }
 
+/// Native Win32 WLAN API (`wlanapi.dll`) active scanner:
+/// Triggers a real `WlanScan` and reads `WlanGetAvailableNetworkList` directly in UTF-8/UTF-16
+/// (100% independent of Windows display language & OEM codepage, zero extra crates).
 #[cfg(target_os = "windows")]
-pub fn list_wifi_networks() -> Vec<WifiNetworkInfo> {
-    let connected_ssid = parse_connected_ssid();
-    let saved_profiles = parse_saved_profiles();
-    let Some(txt) = run_netsh(&["wlan", "show", "networks", "mode=bssid"]) else {
-        return Vec::new();
-    };
+fn scan_wifi_via_wlanapi() -> Option<Vec<WifiNetworkInfo>> {
+    use std::ffi::c_void;
+    use windows::core::{GUID, PCSTR, PCWSTR};
+    use windows::Win32::Foundation::FreeLibrary;
+    use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 
-    let mut map: HashMap<String, WifiNetworkInfo> = HashMap::new();
+    #[repr(C)]
+    struct Dot11Ssid {
+        ssid_len: u32,
+        ssid: [u8; 32],
+    }
+
+    #[repr(C)]
+    struct WlanInterfaceInfo {
+        interface_guid: GUID,
+        interface_description: [u16; 256],
+        is_state: u32,
+    }
+
+    #[repr(C)]
+    struct WlanInterfaceInfoList {
+        number_of_items: u32,
+        index: u32,
+        interface_info: [WlanInterfaceInfo; 1],
+    }
+
+    #[repr(C)]
+    struct WlanAvailableNetwork {
+        profile_name: [u16; 256],
+        dot11_ssid: Dot11Ssid,
+        dot11_bss_type: u32,
+        number_of_bssids: u32,
+        network_connectable: i32,
+        wlan_not_connectable_reason: u32,
+        number_of_phy_types: u32,
+        dot11_phy_types: [u32; 8],
+        more_phy_types: i32,
+        wlan_signal_quality: u32,
+        security_enabled: i32,
+        dot11_default_auth_algorithm: u32,
+        dot11_default_cipher_algorithm: u32,
+        flags: u32,
+        reserved: u32,
+    }
+
+    #[repr(C)]
+    struct WlanAvailableNetworkList {
+        number_of_items: u32,
+        index: u32,
+        network: [WlanAvailableNetwork; 1],
+    }
+
+    type FnWlanOpenHandle = unsafe extern "system" fn(u32, *mut c_void, *mut u32, *mut *mut c_void) -> u32;
+    type FnWlanCloseHandle = unsafe extern "system" fn(*mut c_void, *mut c_void) -> u32;
+    type FnWlanEnumInterfaces = unsafe extern "system" fn(*mut c_void, *mut c_void, *mut *mut WlanInterfaceInfoList) -> u32;
+    type FnWlanScan = unsafe extern "system" fn(*mut c_void, *const GUID, *const c_void, *const c_void, *mut c_void) -> u32;
+    type FnWlanGetAvailableNetworkList = unsafe extern "system" fn(
+        *mut c_void,
+        *const GUID,
+        u32,
+        *mut c_void,
+        *mut *mut WlanAvailableNetworkList,
+    ) -> u32;
+    type FnWlanFreeMemory = unsafe extern "system" fn(*mut c_void);
+
+    unsafe {
+        let dll: Vec<u16> = "wlanapi.dll\0".encode_utf16().collect();
+        let hmod = LoadLibraryW(PCWSTR(dll.as_ptr())).ok()?;
+        if hmod.is_invalid() {
+            return None;
+        }
+
+        let res = (|| -> Option<Vec<WifiNetworkInfo>> {
+            macro_rules! sym {
+                ($name:literal, $ty:ty) => {{
+                    let p = GetProcAddress(hmod, PCSTR(concat!($name, "\0").as_ptr()))?;
+                    std::mem::transmute::<_, $ty>(p)
+                }};
+            }
+            let wlan_open: FnWlanOpenHandle = sym!("WlanOpenHandle", FnWlanOpenHandle);
+            let wlan_close: FnWlanCloseHandle = sym!("WlanCloseHandle", FnWlanCloseHandle);
+            let wlan_enum: FnWlanEnumInterfaces = sym!("WlanEnumInterfaces", FnWlanEnumInterfaces);
+            let wlan_scan: FnWlanScan = sym!("WlanScan", FnWlanScan);
+            let wlan_list: FnWlanGetAvailableNetworkList =
+                sym!("WlanGetAvailableNetworkList", FnWlanGetAvailableNetworkList);
+            let wlan_free: FnWlanFreeMemory = sym!("WlanFreeMemory", FnWlanFreeMemory);
+
+            let mut negotiated: u32 = 0;
+            let mut client: *mut c_void = std::ptr::null_mut();
+            if wlan_open(2, std::ptr::null_mut(), &mut negotiated, &mut client) != 0 || client.is_null() {
+                return None;
+            }
+
+            let mut iface_list_ptr: *mut WlanInterfaceInfoList = std::ptr::null_mut();
+            let mut map: HashMap<String, WifiNetworkInfo> = HashMap::new();
+            if wlan_enum(client, std::ptr::null_mut(), &mut iface_list_ptr) == 0 && !iface_list_ptr.is_null() {
+                let count = (*iface_list_ptr).number_of_items as usize;
+                let ifaces = std::slice::from_raw_parts((*iface_list_ptr).interface_info.as_ptr(), count);
+
+                // Trigger active scan on all wireless interfaces first
+                for iface in ifaces {
+                    let _ = wlan_scan(
+                        client,
+                        &iface.interface_guid,
+                        std::ptr::null(),
+                        std::ptr::null(),
+                        std::ptr::null_mut(),
+                    );
+                }
+                if count > 0 {
+                    std::thread::sleep(std::time::Duration::from_millis(450));
+                }
+
+                // WLAN_AVAILABLE_NETWORK_INCLUDE_ALL_ADHOC_PROFILES (1) |
+                // WLAN_AVAILABLE_NETWORK_INCLUDE_ALL_MANUAL_HIDDEN_PROFILES (2)
+                for iface in ifaces {
+                    let mut net_list_ptr: *mut WlanAvailableNetworkList = std::ptr::null_mut();
+                    if wlan_list(client, &iface.interface_guid, 3, std::ptr::null_mut(), &mut net_list_ptr) == 0
+                        && !net_list_ptr.is_null()
+                    {
+                        let ncount = (*net_list_ptr).number_of_items as usize;
+                        let nets = std::slice::from_raw_parts((*net_list_ptr).network.as_ptr(), ncount);
+                        for net in nets {
+                            let slen = (net.dot11_ssid.ssid_len as usize).min(32);
+                            if slen == 0 {
+                                continue;
+                            }
+                            let ssid = String::from_utf8_lossy(&net.dot11_ssid.ssid[..slen]).trim().to_string();
+                            if ssid.is_empty() {
+                                continue;
+                            }
+                            let signal = net.wlan_signal_quality.min(100) as u8;
+                            let secured = net.security_enabled != 0;
+                            let connected = (net.flags & 1) != 0;
+                            let saved = (net.flags & 2) != 0 || connected;
+                            let auth = match net.dot11_default_auth_algorithm {
+                                1 => "Open",
+                                2 => "Shared",
+                                3 => "WPA",
+                                4 => "WPA-PSK",
+                                6 => "WPA2",
+                                7 => "WPA2-PSK",
+                                8 => "WPA3",
+                                9 => "WPA3-SAE",
+                                _ => if secured { "WPA2" } else { "Open" },
+                            }
+                            .to_string();
+
+                            map.entry(ssid.clone())
+                                .and_modify(|e| {
+                                    if signal > e.signal {
+                                        e.signal = signal;
+                                    }
+                                    e.connected = e.connected || connected;
+                                    e.saved = e.saved || saved;
+                                })
+                                .or_insert(WifiNetworkInfo {
+                                    ssid,
+                                    signal,
+                                    secured,
+                                    connected,
+                                    saved,
+                                    auth,
+                                });
+                        }
+                        wlan_free(net_list_ptr as *mut c_void);
+                    }
+                }
+                wlan_free(iface_list_ptr as *mut c_void);
+            }
+
+            let _ = wlan_close(client, std::ptr::null_mut());
+            Some(map.into_values().collect())
+        })();
+
+        let _ = FreeLibrary(hmod);
+        res
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn parse_netsh_networks(
+    txt: &str,
+    connected_ssid: &Option<String>,
+    saved_profiles: &HashSet<String>,
+    map: &mut HashMap<String, WifiNetworkInfo>,
+) {
     let mut cur_ssid: Option<String> = None;
 
     for line in txt.lines() {
@@ -83,7 +265,7 @@ pub fn list_wifi_networks() -> Vec<WifiNetworkInfo> {
         if trimmed.is_empty() {
             continue;
         }
-        if trimmed.starts_with("SSID ") {
+        if trimmed.starts_with("SSID ") || trimmed.starts_with("SSID\t") {
             if let Some((_, val)) = trimmed.split_once(':') {
                 let ssid = val.trim().to_string();
                 if ssid.is_empty() {
@@ -128,17 +310,64 @@ pub fn list_wifi_networks() -> Vec<WifiNetworkInfo> {
             }
         }
     }
+}
 
-    // Ensure currently connected network appears even if scan cache temporarily omitted it
+#[cfg(target_os = "windows")]
+pub fn list_wifi_networks() -> Vec<WifiNetworkInfo> {
+    let mut map: HashMap<String, WifiNetworkInfo> = HashMap::new();
+
+    // 1. Primary: Native Win32 wlanapi.dll active scan (language-independent, triggers WlanScan)
+    if let Some(native_list) = scan_wifi_via_wlanapi() {
+        for item in native_list {
+            map.insert(item.ssid.clone(), item);
+        }
+    }
+
+    let connected_ssid = parse_connected_ssid();
+    let saved_profiles = parse_saved_profiles();
+
+    // 2. Fallback: netsh (mode=bssid, then basic mode if 24H2 Location restricted bssid)
+    if map.is_empty() {
+        if let Some(txt) = run_netsh(&["wlan", "show", "networks", "mode=bssid"]) {
+            parse_netsh_networks(&txt, &connected_ssid, &saved_profiles, &mut map);
+        }
+    }
+    if map.is_empty() {
+        if let Some(txt) = run_netsh(&["wlan", "show", "networks"]) {
+            parse_netsh_networks(&txt, &connected_ssid, &saved_profiles, &mut map);
+        }
+    }
+
+    // 3. Ensure currently connected network appears even if scan cache omitted it
     if let Some(ref conn) = connected_ssid {
-        map.entry(conn.clone()).or_insert(WifiNetworkInfo {
-            ssid: conn.clone(),
-            signal: 100,
-            secured: true,
-            connected: true,
-            saved: true,
-            auth: "WPA2".to_string(),
-        });
+        map.entry(conn.clone())
+            .and_modify(|e| {
+                e.connected = true;
+                e.saved = true;
+            })
+            .or_insert(WifiNetworkInfo {
+                ssid: conn.clone(),
+                signal: 100,
+                secured: true,
+                connected: true,
+                saved: true,
+                auth: "WPA2".to_string(),
+            });
+    }
+
+    // 4. If Win11 24H2 Location Services blocked active scanning (only 0-1 networks visible),
+    //    surface saved Wi-Fi profiles so user can still switch between known networks!
+    if map.len() <= 1 && !saved_profiles.is_empty() {
+        for prof in &saved_profiles {
+            map.entry(prof.clone()).or_insert(WifiNetworkInfo {
+                ssid: prof.clone(),
+                signal: 50,
+                secured: true,
+                connected: connected_ssid.as_deref() == Some(prof.as_str()),
+                saved: true,
+                auth: "Đã lưu".to_string(),
+            });
+        }
     }
 
     let mut list: Vec<WifiNetworkInfo> = map.into_values().collect();

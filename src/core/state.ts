@@ -74,7 +74,10 @@ export type DesktopWidgetTheme =
   | "vertical"
   | "dial"
   | "hud"
-  | "polaroid";
+  | "polaroid"
+  | "film"
+  | "ripple"
+  | "collage";
 
 export type LayoutPresetId = "minimal" | "pro" | "dashboard";
 

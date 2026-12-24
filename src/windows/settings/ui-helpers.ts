@@ -10,15 +10,13 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.5";
+export const APP_VERSION = "2.3.6";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "- Sắp xếp lại Cài đặt thành 8 tab chia 3 cụm (Hiển thị · Công cụ · Hệ thống), tách riêng tab Gemini AI và tab Cập nhật & Bảo trì.",
-  "- Bổ sung ô Nội dung bản sửa lỗi (Changelog) ngay trong tab Cập nhật và banner chúc mừng sau khi cập nhật phiên bản mới.",
-  "- Mở ứng dụng từ Dock ở quyền User thường ngay cả khi Dock chạy quyền Admin (qua Explorer IShellDispatch2).",
-  "- Depth Effect tự động bỏ qua ảnh quá chi tiết/phức tạp để không làm bể theme & hiển thị trạng thái trực tiếp trong Cài đặt.",
-  "- Khắc phục triệt để lỗi sau khi cập nhật trong trình duyệt bị kẹt chế độ trang chủ + sửa lỗi bật ứng dụng đang mở (kể cả Task Manager).",
-  "- Tối ưu RAM & GPU: bỏ polling GDI nền, downscale ảnh slider 4K/8K, crossfade 440ms, hạ Canvas về 2 FPS khi không phát nhạc và tự giải phóng cửa sổ Cài đặt sau 5 phút ẩn.",
+  "- Bổ sung 3 mẫu hình nền nhạc mới (nâng tổng số lên 16 mẫu): Cuộn phim (Filmstrip), Giọt nhạc (Water Ripple) và Chồng ảnh (Polaroid Collage).",
+  "- Cuộn phim & Chồng ảnh tự động nạp nhiều ảnh từ thư mục hình nền (tối đa 12 ảnh được downscale nhẹ RAM) để mỗi khung phim / tấm ảnh hiển thị một bức ảnh khác nhau.",
+  "- Khắc phục triệt để lỗi không quét được mạng Wi-Fi bằng Native Win32 wlanapi.dll (WlanScan + WlanGetAvailableNetworkList), hỗ trợ Windows 10 & Windows 11 24H2.",
+  "- Khắc phục lỗi cửa sổ Cài đặt tự reset về mặc định sau khi bị tự giải phóng RAM lúc ẩn quá 5 phút.",
 ].join("\n");
 
 export interface NavGroup {

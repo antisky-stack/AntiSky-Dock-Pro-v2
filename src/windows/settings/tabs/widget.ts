@@ -119,6 +119,11 @@ export function renderWidgetTab(
         `<button type="button" class="sp-lp${curDw === "hud" ? " on" : ""}" data-dw-th="hud"><div class="sp-pv hud"><b>10:24</b></div>HUD Sci-Fi</button>` +
         `<button type="button" class="sp-lp${curDw === "polaroid" ? " on" : ""}" data-dw-th="polaroid"><div class="sp-pv polaroid"><b>10:24</b></div>Polaroid</button>` +
         `</div>` +
+        `<h3 class="sp-sec">Bố cục đa ảnh & hiệu ứng điện ảnh (3 mẫu mới · hỗ trợ nhiều ảnh từ Thư mục)</h3><div class="sp-lps">` +
+        `<button type="button" class="sp-lp${curDw === "film" ? " on" : ""}" data-dw-th="film"><div class="sp-pv film"><b>10:24</b></div>Cuộn phim</button>` +
+        `<button type="button" class="sp-lp${curDw === "ripple" ? " on" : ""}" data-dw-th="ripple"><div class="sp-pv ripple"><b>10:24</b></div>Giọt nhạc</button>` +
+        `<button type="button" class="sp-lp${curDw === "collage" ? " on" : ""}" data-dw-th="collage"><div class="sp-pv collage"><b>10:24</b></div>Chồng ảnh</button>` +
+        `</div>` +
         `<h3 class="sp-sec">Nền động Thư mục (Ảnh + Video Slider) & Tối ưu GPU</h3><section class="sp-card"><h3>Nguồn hình nền & Đa màn hình</h3>` +
         spRow(
           "🎬",
@@ -157,7 +162,7 @@ export function renderWidgetTab(
             `</div>`
         ) +
         `</section>` +
-        `<h3 class="sp-sec">Hiệu ứng Chiều sâu (Depth Effect — áp dụng cho cả 13 mẫu)</h3><section class="sp-card"><h3>Tách chủ thể đè lên đồng hồ</h3>` +
+        `<h3 class="sp-sec">Hiệu ứng Chiều sâu (Depth Effect — áp dụng cho cả 16 mẫu)</h3><section class="sp-card"><h3>Tách chủ thể đè lên đồng hồ</h3>` +
         spRow(
           "✨",
           "#a78bfa",
@@ -264,6 +269,6 @@ export function renderWidgetTab(
         spTg(S, "desktopWidgetShowMusic", "🎵", "#4ade80", "Hiện tên bài hát & thanh tiến độ") +
         spTg(S, "desktopWidgetShowSys", "📊", "#ff7070", "Hiện CPU · RAM · GPU góc trên") +
         `</section>`
-      : `<section class="sp-card"><div class="sp-row"><span class="th">Bật công tắc phía trên để cấu hình 13 bố cục đồng hồ & sóng nhạc.</span></div></section>`)
+      : `<section class="sp-card"><div class="sp-row"><span class="th">Bật công tắc phía trên để cấu hình 16 bố cục đồng hồ & sóng nhạc.</span></div></section>`)
   );
 }

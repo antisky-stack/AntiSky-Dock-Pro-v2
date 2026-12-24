@@ -460,6 +460,15 @@
   4. **Idle auto-destroy cửa sổ `settings` sau 5 phút ẩn:** dùng `SETTINGS_HIDE_GEN` — mở lại trong 5 phút vẫn tức thì `<16ms`, nhưng đóng lâu không dùng sẽ tự `destroy_window_deferred("settings")` thu hồi ~40–60 MB RAM WebView2.
 - **Bất biến cần giữ:** Không `destroy()` 4 cửa sổ giữ sống (`dock`, `launcher`, `contextmenu`, `preview`); chỉ auto-destroy `settings` sau thời gian ẩn dài và hủy ngay timer nếu `SETTINGS_HIDE_GEN` thay đổi.
 
+---
+
+## 40. Sửa lỗi không quét được Wi-Fi (Win 10 & Win 11 24H2) & lỗi Settings mất trạng thái sau khi auto-destroy
+- **Files:** `src-tauri/src/win/wifi.rs`, `src/windows/contextmenu/main.ts`, `src/windows/settings/main.ts`, `src-tauri/src/commands/windows/mod.rs`.
+- **Nguyên nhân & Đã sửa:**
+  1. **Không quét được Wi-Fi:** `wifi.rs` trước đây chỉ gọi `netsh wlan show networks mode=bssid` — không kích hoạt quét chủ động (`WlanScan`), dễ lệch ngôn ngữ/codepage Windows và bị chặn trắng danh sách trên Windows 11 24H2 khi tắt quyền Vị trí (Location). Đã nâng cấp sang **Win32 Native `wlanapi.dll`** (`WlanOpenHandle` → `WlanEnumInterfaces` → `WlanScan` → `WlanGetAvailableNetworkList`) đọc thẳng UTF-8 SSID & mức sóng, kèm chuỗi fallback `netsh mode=bssid` → `netsh` thường → tự gộp danh sách **profile Wi-Fi đã lưu** khi Location 24H2 chặn quét chủ động.
+  2. **Settings tự mất / tắt sạch công tắc sau khi auto-destroy:** Khi `settings` bị hủy giải phóng RAM rồi mở lại, `settings/main.ts` khởi tạo `S = { ...DEFAULT_SETTINGS }` (tất cả công tắc OFF) và bắn `safeEmit("settings:request")` **ngay trước khi `safeListen("settings:sync")` đăng ký xong qua IPC**, làm gói `settings:sync` trả về từ Dock bị rớt mất! Đã sửa: nạp thẳng `loadAppState()` từ `state.json` trước khi render, `await settingsSyncListenerReady` rồi mới bắn `settings:request` kèm 2 nhịp retry (`260ms`/`850ms`) và chờ có dữ liệu thật mới gọi `show_settings_ready`.
+- **Bất biến cần giữ:** Mọi cửa sổ phụ lazy-create/auto-destroy (`settings`, `island`, `desktopwidget`) bắt buộc `await safeListen("settings:sync", ...)` trước khi gọi `safeEmit("settings:request")`.
+
 
 
 

@@ -20,7 +20,17 @@ export function emitCurrentDepthStatus(): void {
   void safeEmit("desktopwidget:depth-status", lastDepthStatus);
 }
 
-export type CanvasThemeId = "depth" | "frame" | "flip" | "vertical" | "dial" | "hud" | "polaroid";
+export type CanvasThemeId =
+  | "depth"
+  | "frame"
+  | "flip"
+  | "vertical"
+  | "dial"
+  | "hud"
+  | "polaroid"
+  | "film"
+  | "ripple"
+  | "collage";
 
 export function isCanvasTheme(t: string): t is CanvasThemeId {
   return (
@@ -30,7 +40,10 @@ export function isCanvasTheme(t: string): t is CanvasThemeId {
     t === "vertical" ||
     t === "dial" ||
     t === "hud" ||
-    t === "polaroid"
+    t === "polaroid" ||
+    t === "film" ||
+    t === "ripple" ||
+    t === "collage"
   );
 }
 
@@ -278,6 +291,64 @@ export function setOnWallpaperChanged(cb: (() => void) | null): void {
 let customBgImg: DrawableBg | null = null;
 let customBgKey = "";
 let videoBgActive = false;
+let galleryImgs: DrawableBg[] = [];
+
+export function setGalleryImages(imgs: DrawableBg[]): void {
+  galleryImgs = imgs;
+}
+
+export function clearGalleryImages(): void {
+  galleryImgs = [];
+}
+
+// Persistent animation state for Ripple ("Giọt nhạc") & Collage ("Chồng ảnh") themes
+interface WaterDrop {
+  x: number;
+  y: number;
+  t: number;
+  p: number;
+}
+interface CollageCard {
+  t: number;
+  x: number;
+  y: number;
+  r: number;
+  sx: number;
+  sy: number;
+  imgIdx: number;
+}
+let rippleDrops: WaterDrop[] = [];
+let rippleBeatWas = false;
+let collageCards: CollageCard[] = [];
+let collageLastCardAt = 0;
+let collageSeq = 0;
+
+function drawImageCoverRect(
+  g: CanvasRenderingContext2D,
+  img: DrawableBg,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number
+): void {
+  const bw = img instanceof HTMLImageElement ? img.naturalWidth || img.width : img.width;
+  const bh = img instanceof HTMLImageElement ? img.naturalHeight || img.height : img.height;
+  if (bw <= 0 || bh <= 0) return;
+  const srcRatio = bw / bh;
+  const dstRatio = dw / Math.max(1, dh);
+  let sx = 0;
+  let sy = 0;
+  let sw = bw;
+  let sh = bh;
+  if (srcRatio > dstRatio) {
+    sw = bh * dstRatio;
+    sx = (bw - sw) / 2;
+  } else {
+    sh = bw / dstRatio;
+    sy = (bh - sh) / 2;
+  }
+  g.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+}
 
 function isDrawableReady(bg: DrawableBg | null): bg is DrawableBg {
   if (!bg) return false;
@@ -949,10 +1020,10 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
   g.imageSmoothingEnabled = true;
   g.imageSmoothingQuality = "high";
 
-  // Global Depth Effect / Folder Image background layer for the 5 transparent canvas themes
+  // Global Depth Effect / Folder Image background layer for transparent canvas themes
   let overlayFront: HTMLCanvasElement | null = null;
   let overlayFit: [number, number, number, number] = [0, 0, W, Hfull];
-  if (!videoBgActive && theme !== "depth" && theme !== "frame") {
+  if (!videoBgActive && theme !== "depth" && theme !== "frame" && theme !== "film" && theme !== "ripple" && theme !== "collage") {
     const hasCustomImg = isDrawableReady(customBgImg);
     if (depthEffect || hasCustomImg) {
       const bg: DrawableBg = getActiveWallpaperBg();
@@ -1269,6 +1340,222 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
         g.shadowColor = "rgba(0,0,0,0.65)";
         g.shadowBlur = 12;
         drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.935, U * 0.028 * tsc, "Dancing Script", "center", inkColor, Math.min(600, W * 0.56), 700);
+      }
+      break;
+    }
+
+    case "film": {
+      // 1. Cuộn phim (Filmstrip): uses MULTIPLE folder images per frame when available,
+      //    or crops 4 distinct cinematic panels from the active wallpaper!
+      const u = Math.min(W, effH * 1.6) / 100;
+      if (!videoBgActive) {
+        roundBox(g, 0, 0, W, Hfull, 0, "#0b0807");
+      } else {
+        roundBox(g, 0, 0, W, Hfull, 0, "rgba(11,8,7,0.68)");
+      }
+      const filmCol = accentHex || "#ffb04a";
+      const cream = inkColor || "#e9dcc0";
+      const h = effH * 0.44 * sc;
+      const y = safeTop + effH * 0.28 + oy;
+      const w = h * 1.42;
+      const gap = u * 2;
+      const step = w + gap;
+      const scrollSpeed = u * (playing ? 6.2 : 3.2);
+      const off = (t * scrollSpeed) % step;
+      const baseFrame = Math.floor((t * scrollSpeed) / step);
+      const bgSingle = getActiveWallpaperBg();
+      const bw = bgSingle instanceof HTMLImageElement ? bgSingle.naturalWidth || bgSingle.width : bgSingle.width;
+      const bh = bgSingle instanceof HTMLImageElement ? bgSingle.naturalHeight || bgSingle.height : bgSingle.height;
+      const hasMulti = galleryImgs.length > 1;
+
+      for (let i = -1; i * step < W + w; i++) {
+        const ax = i * step - off;
+        const n = baseFrame + i;
+        g.save();
+        g.beginPath();
+        g.roundRect(ax, y, w, h, 4);
+        g.clip();
+        if (hasMulti) {
+          const pic = galleryImgs[((n % galleryImgs.length) + galleryImgs.length) % galleryImgs.length];
+          drawImageCoverRect(g, pic, ax, y, w, h);
+        } else {
+          const sx = (((n % 4) + 4) % 4) * (bw * 0.11);
+          g.drawImage(bgSingle, sx, bh * 0.1, bw * 0.62, bh * 0.8, ax, y, w, h);
+        }
+        g.restore();
+      }
+
+      // Film sprocket holes (top & bottom)
+      g.fillStyle = "#e9dcc0";
+      const holeStep = Math.max(18, u * 4);
+      const holeOff = (t * scrollSpeed) % holeStep;
+      for (let ax = -holeOff; ax < W + holeStep; ax += holeStep) {
+        roundBox(g, ax, y - u * 4.2, u * 2, u * 2.5, 2, "#e9dcc0cc");
+        roundBox(g, ax, y + h + u * 1.7, u * 2, u * 2.5, 2, "#e9dcc0cc");
+      }
+
+      // Amber equalizer bars under the filmstrip
+      const eqY = Math.min(safeTop + effH * 0.88, y + h + u * 12.5);
+      const bars = 48;
+      const slotW = W / bars;
+      for (let i = 0; i < bars; i++) {
+        const v = S[Math.floor((i * N) / bars)] * bsc;
+        const bhBar = v * u * 13 + 2;
+        roundBox(g, i * slotW + 1, eqY - bhBar / 2, Math.max(2, (slotW - 3) * wsc), bhBar, 2, filmCol);
+      }
+
+      drawText(g, `${hh}:${mm}`, u * 4 + ox, safeTop + effH * 0.13 + oy, u * 13.5 * sc, "Big Shoulders Display", "left", cream, 900);
+      drawText(g, dateStr, W - u * 4 + ox, safeTop + effH * 0.13 + oy, u * 1.9 * tsc, "Be Vietnam Pro", "right", cream, 600);
+      if (trackLabel) {
+        drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.945, u * 1.85 * tsc, "Be Vietnam Pro", "center", cream, Math.min(640, W * 0.62), 600);
+      }
+      break;
+    }
+
+    case "ripple": {
+      // 2. Giọt nhạc (Water Ripple Drops): refractive concentric ripples spawned on bass beats
+      const u = Math.min(W, effH * 1.6) / 100;
+      const bg = getActiveWallpaperBg();
+      const [bx, by, bwImg, bhImg] = fitCover(bg, W, Hfull, 1.0);
+      if (!videoBgActive) {
+        g.drawImage(bg, bx, by, bwImg, bhImg);
+      }
+      const front = !videoBgActive && depthEffect ? getForegroundLayer(bg, depthTol) : null;
+
+      const beatHit = bass > 0.36;
+      if ((beatHit && !rippleBeatWas) || Math.random() < (playing ? 0.032 : 0.012)) {
+        rippleDrops.push({
+          x: W * (0.12 + Math.random() * 0.76),
+          y: safeTop + effH * (0.15 + Math.random() * 0.7),
+          t,
+          p: 0.4 + Math.min(1, bass * bsc),
+        });
+      }
+      rippleBeatWas = beatHit;
+      rippleDrops = rippleDrops.filter((o) => t - o.t < 1.85 && t >= o.t).slice(-5);
+
+      const ringCol = accentHex || "#ffffff";
+      for (const o of rippleDrops) {
+        const age = t - o.t;
+        const r = age * u * 14 + 4;
+        const a = Math.max(0, 1 - age / 1.85);
+        const z = 1 + 0.09 * a * o.p;
+        for (let k = 0; k < 2; k++) {
+          const rr = r - k * u * 2.1;
+          if (rr < u) continue;
+          const o2 = rr + u * 0.75;
+          if (!videoBgActive) {
+            g.save();
+            g.beginPath();
+            g.arc(o.x, o.y, o2, 0, TAU);
+            g.arc(o.x, o.y, Math.max(1, rr - u * 0.75), 0, TAU, true);
+            g.clip();
+            // Refracted zoom of the background image inside the ripple ring
+            g.translate(o.x, o.y);
+            g.scale(z, z);
+            g.translate(-o.x, -o.y);
+            g.drawImage(bg, bx, by, bwImg, bhImg);
+            g.restore();
+          }
+          g.strokeStyle = hexToRgba(ringCol, a * 0.48);
+          g.lineWidth = Math.max(1, 1.4 * wsc);
+          g.beginPath();
+          g.arc(o.x, o.y, o2, 0, TAU);
+          g.stroke();
+        }
+      }
+
+      const cx = u * 5 + ox;
+      const cy = safeTop + effH * 0.2 + oy;
+      drawText(g, `${hh}:${mm}`, cx + 2, cy + 2, u * 14.5 * sc, "Big Shoulders Display", "left", "rgba(0,0,0,0.55)", 900);
+      drawText(g, `${hh}:${mm}`, cx, cy, u * 14.5 * sc, "Big Shoulders Display", "left", inkColor, 900);
+      g.shadowColor = "rgba(0,0,0,0.65)";
+      g.shadowBlur = 10;
+      drawText(g, dateStr, cx, cy + u * 9.5 * sc, u * 1.9 * tsc, "Be Vietnam Pro", "left", inkColor, 600);
+      g.shadowBlur = 0;
+
+      if (front) {
+        g.drawImage(front, bx, by, bwImg, bhImg);
+      }
+      if (trackLabel) {
+        g.shadowColor = "rgba(0,0,0,0.75)";
+        g.shadowBlur = 12;
+        drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.935, u * 1.9 * tsc, "Be Vietnam Pro", "center", inkColor, Math.min(620, W * 0.58), 600);
+      }
+      break;
+    }
+
+    case "collage": {
+      // 3. Chồng ảnh (Photo Stack / Collage): scatters Polaroid cards on beat using MULTIPLE
+      //    folder images when available, or random crops of the active wallpaper!
+      const u = Math.min(W, effH * 1.6) / 100;
+      const bgSingle = getActiveWallpaperBg();
+      const [bx, by, bwImg, bhImg] = fitCover(bgSingle, W, Hfull, 1.0);
+      if (!videoBgActive) {
+        g.drawImage(bgSingle, bx, by, bwImg, bhImg);
+        roundBox(g, 0, 0, W, Hfull, 0, "rgba(10,8,6,0.78)");
+      } else {
+        roundBox(g, 0, 0, W, Hfull, 0, "rgba(10,8,6,0.45)");
+      }
+
+      if (collageLastCardAt > t) collageLastCardAt = 0;
+      if (!collageCards.length || t - collageLastCardAt > 2.6 || (bass > 0.42 && t - collageLastCardAt > 0.85)) {
+        collageLastCardAt = t;
+        collageCards.push({
+          t,
+          x: 0.2 + Math.random() * 0.54,
+          y: 0.28 + Math.random() * 0.4,
+          r: Math.random() * 0.46 - 0.23,
+          sx: Math.random() * 0.55,
+          sy: Math.random() * 0.55,
+          imgIdx: collageSeq++,
+        });
+        collageCards = collageCards.slice(-7);
+      }
+
+      const cardW = u * 29 * sc;
+      const cardH = cardW * 0.72;
+      const hasMulti = galleryImgs.length > 1;
+      const bw = bgSingle instanceof HTMLImageElement ? bgSingle.naturalWidth || bgSingle.width : bgSingle.width;
+      const bh = bgSingle instanceof HTMLImageElement ? bgSingle.naturalHeight || bgSingle.height : bgSingle.height;
+
+      for (const o of collageCards) {
+        const k = Math.min(1, Math.max(0, (t - o.t) * 5));
+        const z = 1.38 - 0.38 * k;
+        g.save();
+        g.translate(o.x * W + ox * 0.5, safeTop + o.y * effH + oy * 0.5);
+        g.rotate(o.r);
+        g.scale(z, z);
+        g.globalAlpha = k;
+        g.shadowColor = "rgba(0,0,0,0.52)";
+        g.shadowBlur = 18;
+        roundBox(g, -cardW / 2 - u, -cardH / 2 - u, cardW + u * 2, cardH + u * 4.8, 4, "#f6f1e6");
+        g.shadowBlur = 0;
+        if (hasMulti) {
+          const pic = galleryImgs[o.imgIdx % galleryImgs.length];
+          drawImageCoverRect(g, pic, -cardW / 2, -cardH / 2, cardW, cardH);
+        } else {
+          g.drawImage(bgSingle, o.sx * bw, o.sy * bh, bw * 0.45, bh * 0.45, -cardW / 2, -cardH / 2, cardW, cardH);
+        }
+        g.restore();
+      }
+      g.globalAlpha = 1;
+
+      const eqCol = accentHex || "#f6f1e6";
+      const eqY = safeTop + effH * 0.85;
+      const bars = 48;
+      for (let i = 0; i < bars; i++) {
+        const v = S[Math.floor((i * N) / bars)] * bsc;
+        const bhBar = v * u * 8 + 2;
+        roundBox(g, W / 2 + (i - bars / 2) * u * 1.18, eqY - bhBar / 2, Math.max(2, u * 0.58 * wsc), bhBar, 2, eqCol);
+      }
+
+      g.shadowColor = "rgba(0,0,0,0.7)";
+      g.shadowBlur = 14;
+      drawText(g, `${hh}:${mm}`, W - u * 4 + ox, safeTop + u * 11 + oy, u * 13.5 * sc, "Big Shoulders Display", "right", inkColor, 900);
+      drawText(g, dateStr, W - u * 4 + ox, safeTop + u * 20.5 + oy, u * 1.9 * tsc, "Be Vietnam Pro", "right", inkColor, 600);
+      if (trackLabel) {
+        drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.935, u * 1.9 * tsc, "Be Vietnam Pro", "center", inkColor, Math.min(620, W * 0.58), 600);
       }
       break;
     }

@@ -563,7 +563,7 @@ function renderQuickSettingsPopup(): void {
             })
             .join("") +
           `</div>`
-        : `<div class="p2-wifi-empty">Không tìm thấy mạng Wi-Fi nào.<br/>Hãy bật Wi-Fi hoặc bấm ↻ Quét lại.</div>`;
+        : `<div class="p2-wifi-empty">Không tìm thấy mạng Wi-Fi nào.<br/>Bật Wi-Fi (và bật <b>Location</b> trên Win 11 24H2) rồi bấm ↻ Quét lại.</div>`;
 
     ctx.innerHTML =
       `<div class="p2-qs-card">` +

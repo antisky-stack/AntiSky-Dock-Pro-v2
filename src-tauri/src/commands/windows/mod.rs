@@ -86,6 +86,7 @@ pub fn toggle_settings_window(app: AppHandle, open: Option<bool>) -> Result<(), 
         SETTINGS_HIDE_GEN.fetch_add(1, Ordering::SeqCst);
         SETTINGS_PENDING_SHOW.store(false, Ordering::SeqCst);
         position_and_show_settings(&app, Some(true))?;
+        let _ = app.emit("settings:request", ());
         let _ = app.emit("popup:visibility", serde_json::json!({ "label": "settings", "open": true }));
         return Ok(());
     }
