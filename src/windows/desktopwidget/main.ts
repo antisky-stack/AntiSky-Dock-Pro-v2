@@ -573,6 +573,7 @@ let currentHdCoverUrl: string | null = null;
 let browserTabs: TabItem[] = [];
 let resolvedInkColor = "#eafcff";
 let resolvedMuteColor = "rgba(215, 240, 248, 0.82)";
+let resolvedAdaptiveAccent = "";
 let resolvedMusicInkColor = "";
 let resolvedMusicMuteColor = "";
 let resolvedClockHaloColor = "";
@@ -590,7 +591,12 @@ function parseAnyColorToRgb(col: string): Rgb {
 
 function resolveEffectiveAccent(): string {
   if (!widgetAccent) return "";
-  if (widgetAccent === "ink") return resolvedInkColor;
+  if (widgetAccent === "ink") {
+    if ((clockColorMode === "auto" || clockColorMode === "smart") && !widgetClockCustomColor && resolvedAdaptiveAccent) {
+      return resolvedAdaptiveAccent;
+    }
+    return resolvedInkColor;
+  }
   return widgetAccent;
 }
 
@@ -1270,69 +1276,69 @@ function wcagContrast(a: [number, number, number], b: [number, number, number]):
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
+function rgbToHex(rgb: [number, number, number]): string {
+  return (
+    "#" +
+    rgb
+      .map((c) => Math.max(0, Math.min(255, Math.round(c))).toString(16).padStart(2, "0"))
+      .join("")
+  );
+}
+
 /**
  * Material You / iOS 18 Adaptive Lock Screen Color Engine:
- * Samples the wallpaper's actual RGB behind the clock and picks a curated harmonious
- * luminous pastel (on dark wallpapers) or deep rich ink (on bright wallpapers)
- * with mathematically guaranteed WCAG AAA (>= 7:1) contrast — never flat black/white!
+ * Samples the wallpaper's actual RGB behind each zone and derives a continuous HSL harmonious
+ * luminous pastel (on dark zones) or deep rich ink (on bright zones) PLUS a vibrant analogous
+ * accent color — preserving genuine color harmony with the background while ensuring WCAG AA+ (>= 5.2:1).
  */
 function pickHarmoniousAdaptivePalette(
   bg: [number, number, number],
   isDarkBg: boolean
-): { ink: string; mute: string } {
+): { ink: string; mute: string; accent: string } {
   const [h, s] = rgbToHsl(bg[0], bg[1], bg[2]);
   let inkRgb: [number, number, number];
   let muteRgb: [number, number, number];
+  let accRgb: [number, number, number];
 
-  if (isDarkBg) {
-    if (s < 0.14) {
-      inkRgb = [244, 247, 252]; // Crisp Pearl
-      muteRgb = [203, 213, 228];
-    } else if (h < 0.16 || h > 0.9) {
-      inkRgb = [255, 241, 214]; // Warm Champagne
-      muteRgb = [238, 206, 172];
-    } else if (h < 0.44) {
-      inkRgb = [227, 255, 242]; // Soft Mint Dew
-      muteRgb = [174, 228, 206];
-    } else if (h < 0.68) {
-      inkRgb = [224, 244, 255]; // Ice Azure
-      muteRgb = [168, 212, 242];
+  if (s < 0.1) {
+    if (isDarkBg) {
+      inkRgb = [244, 248, 255];
+      muteRgb = [204, 214, 230];
+      accRgb = [125, 211, 252];
     } else {
-      inkRgb = [243, 232, 255]; // Luminous Lavender
-      muteRgb = [206, 184, 246];
+      inkRgb = [20, 26, 38];
+      muteRgb = [64, 76, 98];
+      accRgb = [37, 99, 235];
     }
+  } else if (isDarkBg) {
+    const inkSat = Math.min(0.64, Math.max(0.34, s * 0.86));
+    const muteSat = Math.min(0.56, Math.max(0.28, s * 0.74));
+    const accSat = Math.min(0.88, Math.max(0.58, s * 1.12));
+    inkRgb = hslToRgb(h, inkSat, 0.86);
+    muteRgb = hslToRgb((h + 0.03) % 1, muteSat, 0.78);
+    accRgb = hslToRgb((h + 0.06) % 1, accSat, 0.67);
     let step = 0;
-    while (wcagContrast(inkRgb, bg) < 7.0 && step < 5) {
+    while (wcagContrast(inkRgb, bg) < 5.2 && step < 4) {
       inkRgb = [
-        Math.min(255, Math.round(inkRgb[0] + (255 - inkRgb[0]) * 0.35)),
-        Math.min(255, Math.round(inkRgb[1] + (255 - inkRgb[1]) * 0.35)),
-        Math.min(255, Math.round(inkRgb[2] + (255 - inkRgb[2]) * 0.35)),
+        Math.min(255, Math.round(inkRgb[0] + (255 - inkRgb[0]) * 0.28)),
+        Math.min(255, Math.round(inkRgb[1] + (255 - inkRgb[1]) * 0.28)),
+        Math.min(255, Math.round(inkRgb[2] + (255 - inkRgb[2]) * 0.28)),
       ];
       step++;
     }
   } else {
-    if (s < 0.14) {
-      inkRgb = [20, 25, 35]; // Deep Graphite
-      muteRgb = [67, 78, 97];
-    } else if (h < 0.16 || h > 0.9) {
-      inkRgb = [42, 24, 16]; // Deep Espresso
-      muteRgb = [104, 66, 48];
-    } else if (h < 0.44) {
-      inkRgb = [14, 40, 31]; // Deep Forest Ink
-      muteRgb = [46, 94, 78];
-    } else if (h < 0.68) {
-      inkRgb = [13, 30, 58]; // Midnight Navy
-      muteRgb = [50, 78, 120];
-    } else {
-      inkRgb = [37, 17, 56]; // Deep Plum Ink
-      muteRgb = [92, 56, 122];
-    }
+    const inkSat = Math.min(0.68, Math.max(0.36, s * 0.88));
+    const muteSat = Math.min(0.58, Math.max(0.28, s * 0.74));
+    const accSat = Math.min(0.86, Math.max(0.56, s * 1.08));
+    inkRgb = hslToRgb(h, inkSat, 0.19);
+    muteRgb = hslToRgb((h + 0.03) % 1, muteSat, 0.29);
+    accRgb = hslToRgb((h + 0.06) % 1, accSat, 0.42);
     let step = 0;
-    while (wcagContrast(inkRgb, bg) < 7.0 && step < 5) {
+    while (wcagContrast(inkRgb, bg) < 5.2 && step < 4) {
       inkRgb = [
-        Math.max(8, Math.round(inkRgb[0] * 0.65)),
-        Math.max(8, Math.round(inkRgb[1] * 0.65)),
-        Math.max(8, Math.round(inkRgb[2] * 0.65)),
+        Math.max(10, Math.round(inkRgb[0] * 0.72)),
+        Math.max(10, Math.round(inkRgb[1] * 0.72)),
+        Math.max(10, Math.round(inkRgb[2] * 0.72)),
       ];
       step++;
     }
@@ -1340,7 +1346,8 @@ function pickHarmoniousAdaptivePalette(
 
   return {
     ink: `rgb(${inkRgb[0]}, ${inkRgb[1]}, ${inkRgb[2]})`,
-    mute: `rgba(${muteRgb[0]}, ${muteRgb[1]}, ${muteRgb[2]}, 0.86)`,
+    mute: `rgba(${muteRgb[0]}, ${muteRgb[1]}, ${muteRgb[2]}, 0.9)`,
+    accent: rgbToHex(accRgb),
   };
 }
 
@@ -1387,9 +1394,76 @@ function clearMultiZoneVars(): void {
   ]) {
     root.style.removeProperty(v);
   }
+  resolvedAdaptiveAccent = "";
   resolvedMusicInkColor = "";
   resolvedMusicMuteColor = "";
   resolvedClockHaloColor = "";
+}
+
+type ZoneBox = { rx: number; ry: number; rw: number; rh: number };
+
+/** Returns accurate per-theme sample regions for Clock, Date, and Music Track (works for both Classic & all 10 Canvas themes). */
+function getThemeZoneBoxes(): { clkBox: ZoneBox; dateBox: ZoneBox; musicBox: ZoneBox; sysBox: ZoneBox } {
+  const sysBox = getElementSampleBox(sysHudEl, { rx: 0.72, ry: 0.02, rw: 0.25, rh: 0.06 });
+  if (!isCanvasTheme(theme)) {
+    const clkBox = getClockSampleBox();
+    const dateBox = getElementSampleBox(document.querySelector<HTMLElement>(".clock small"), {
+      rx: clkBox.rx,
+      ry: Math.min(0.88, clkBox.ry + clkBox.rh + 0.02),
+      rw: clkBox.rw,
+      rh: 0.08,
+    });
+    const musicBox = getElementSampleBox(document.querySelector<HTMLElement>(".track"), {
+      rx: 0.22,
+      ry: 0.84,
+      rw: 0.56,
+      rh: 0.12,
+    });
+    return { clkBox, dateBox, musicBox, sysBox };
+  }
+
+  // Exact bottom strip where Canvas themes render track titles (safeTop + effH * 0.93..0.95)
+  let musicBox: ZoneBox = { rx: 0.22, ry: 0.86, rw: 0.56, rh: 0.10 };
+  let clkBox: ZoneBox = { rx: 0.25, ry: 0.26, rw: 0.50, rh: 0.28 };
+  let dateBox: ZoneBox = { rx: 0.25, ry: 0.14, rw: 0.50, rh: 0.10 };
+
+  switch (theme) {
+    case "depth":
+    case "frame":
+      clkBox = { rx: Math.max(0.05, depthX - 0.22), ry: Math.max(0.08, depthY - 0.14), rw: 0.44, rh: 0.28 };
+      dateBox = theme === "frame" ? { rx: 0.10, ry: 0.12, rw: 0.36, rh: 0.10 } : { rx: 0.25, ry: 0.12, rw: 0.50, rh: 0.10 };
+      break;
+    case "vertical":
+      clkBox = { rx: 0.04, ry: 0.16, rw: 0.26, rh: 0.56 };
+      dateBox = { rx: 0.01, ry: 0.26, rw: 0.08, rh: 0.44 };
+      musicBox = { rx: 0.54, ry: 0.86, rw: 0.44, rh: 0.10 };
+      break;
+    case "dial":
+      clkBox = { rx: 0.02, ry: 0.34, rw: 0.42, rh: 0.28 };
+      dateBox = { rx: 0.58, ry: 0.78, rw: 0.38, rh: 0.09 };
+      musicBox = { rx: 0.56, ry: 0.87, rw: 0.40, rh: 0.09 };
+      break;
+    case "hud":
+      clkBox = { rx: 0.04, ry: 0.18, rw: 0.28, rh: 0.28 };
+      dateBox = { rx: 0.04, ry: 0.46, rw: 0.28, rh: 0.10 };
+      musicBox = { rx: 0.52, ry: 0.86, rw: 0.44, rh: 0.10 };
+      break;
+    case "film":
+      clkBox = { rx: 0.03, ry: 0.04, rw: 0.32, rh: 0.18 };
+      dateBox = { rx: 0.60, ry: 0.06, rw: 0.36, rh: 0.12 };
+      break;
+    case "ripple":
+      clkBox = { rx: 0.03, ry: 0.08, rw: 0.34, rh: 0.22 };
+      dateBox = { rx: 0.03, ry: 0.30, rw: 0.36, rh: 0.10 };
+      break;
+    case "collage":
+      clkBox = { rx: 0.62, ry: 0.04, rw: 0.34, rh: 0.18 };
+      dateBox = { rx: 0.58, ry: 0.22, rw: 0.38, rh: 0.10 };
+      break;
+    default:
+      break;
+  }
+  return { clkBox, dateBox, musicBox, sysBox };
 }
 
 /**
@@ -1497,6 +1571,7 @@ function applyContrastSample(
   const palette = pickHarmoniousAdaptivePalette([sample.r, sample.g, sample.b], lastContrast === "light-ink");
   resolvedInkColor = palette.ink;
   resolvedMuteColor = palette.mute;
+  resolvedAdaptiveAccent = palette.accent;
   root.style.setProperty("--ink", palette.ink);
   root.style.setProperty("--mute", palette.mute);
   syncClassicWaveColors();
@@ -1516,25 +1591,7 @@ function sampleAndApplyContrastFromSource(
   }
 
   if (clockColorMode === "smart") {
-    const clkBox = getClockSampleBox();
-    const dateBox = getElementSampleBox(document.querySelector<HTMLElement>(".clock small"), {
-      rx: clkBox.rx,
-      ry: Math.min(0.88, clkBox.ry + clkBox.rh + 0.02),
-      rw: clkBox.rw,
-      rh: 0.08,
-    });
-    const musicBox = getElementSampleBox(document.querySelector<HTMLElement>(".track"), {
-      rx: 0.25,
-      ry: 0.68,
-      rw: 0.5,
-      rh: 0.14,
-    });
-    const sysBox = getElementSampleBox(sysHudEl, {
-      rx: 0.72,
-      ry: 0.02,
-      rw: 0.25,
-      rh: 0.06,
-    });
+    const { clkBox, dateBox, musicBox, sysBox } = getThemeZoneBoxes();
 
     const sClk = sampleMediaRegionColor(source, clkBox.rx, clkBox.ry, clkBox.rw, clkBox.rh);
     if (!sClk) return false;
@@ -1555,16 +1612,17 @@ function sampleAndApplyContrastFromSource(
     lastContrast = clkDarkBg ? "light-ink" : "dark-ink";
     root.dataset.contrast = lastContrast;
     resolvedInkColor = pClk.ink;
-    resolvedMuteColor = pDate.mute;
+    resolvedMuteColor = pDate.ink;
+    resolvedAdaptiveAccent = pClk.accent;
     resolvedMusicInkColor = pMusic.ink;
     resolvedMusicMuteColor = pMusic.mute;
     resolvedClockHaloColor =
-      sClk.stdDev > 40 ? (clkDarkBg ? "rgba(0,0,0,0.85)" : "rgba(255,255,255,0.88)") : "";
+      sClk.stdDev > 36 ? (clkDarkBg ? "rgba(0,0,0,0.85)" : "rgba(255,255,255,0.88)") : "";
 
     root.style.setProperty("--ink", pClk.ink);
-    root.style.setProperty("--mute", pDate.mute);
+    root.style.setProperty("--mute", pDate.ink);
     root.style.setProperty("--ink-clock", pClk.ink);
-    root.style.setProperty("--ink-date", pDate.mute);
+    root.style.setProperty("--ink-date", pDate.ink);
     root.style.setProperty("--ink-music", pMusic.ink);
     root.style.setProperty("--mute-music", pMusic.mute);
     root.style.setProperty("--ink-sys", pSys.ink);
@@ -1577,8 +1635,8 @@ function sampleAndApplyContrastFromSource(
     return true;
   }
 
-  const { rx, ry, rw, rh } = getClockSampleBox();
-  const sample = sampleMediaRegionColor(source, rx, ry, rw, rh);
+  const { clkBox } = getThemeZoneBoxes();
+  const sample = sampleMediaRegionColor(source, clkBox.rx, clkBox.ry, clkBox.rw, clkBox.rh);
   if (!sample) return false;
   applyContrastSample(sample, isDiscreteChange);
   return true;
@@ -1590,6 +1648,18 @@ if (bgVideoEl) {
       sampleAndApplyContrastFromSource(bgVideoEl, true);
     }
   });
+  window.setInterval(() => {
+    if (
+      mediaMode === "folder" &&
+      currentSlideKind === "video" &&
+      bgVideoEl &&
+      bgVideoEl.readyState >= 2 &&
+      !bgVideoEl.paused &&
+      !isOccludedPaused()
+    ) {
+      sampleAndApplyContrastFromSource(bgVideoEl, false);
+    }
+  }, 3500);
 }
 
 async function refreshWallpaperContrast(): Promise<void> {

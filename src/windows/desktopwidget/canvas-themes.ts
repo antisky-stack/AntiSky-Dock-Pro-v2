@@ -1272,12 +1272,15 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
     accentHex,
     inkColor,
     muteColor,
+    musicInkColor,
     safeTop,
     safeBottom,
     depthTol,
     depthX,
     depthY,
   } = ctx;
+  const dateCol = muteColor || inkColor;
+  const trackCol = musicInkColor || inkColor;
   const Hfull = H;
   const effH = Math.max(320, H - safeTop - safeBottom);
   const U = Math.min(W, effH);
@@ -1348,10 +1351,10 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
         drawOutline(g, `${hh}:${mm}`, cx, cy, size, accentHex ? hexToRgba(accentHex, 0.72) : "#ffffffb0");
       }
 
-      g.shadowColor = "#000000";
+      g.shadowColor = "rgba(0,0,0,0.55)";
       g.shadowBlur = 12;
-      drawText(g, dateStr, cx, cy - size * 0.66, U * 0.032 * tsc, "Be Vietnam Pro", "center", inkColor);
-      if (trackLabel) drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.94, U * 0.022 * tsc, "Be Vietnam Pro", "center", inkColor, Math.min(620, W * 0.56));
+      drawText(g, dateStr, cx, cy - size * 0.66, U * 0.032 * tsc, "Be Vietnam Pro", "center", dateCol);
+      if (trackLabel) drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.94, U * 0.022 * tsc, "Be Vietnam Pro", "center", trackCol, Math.min(620, W * 0.56));
       break;
     }
 
@@ -1407,16 +1410,16 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
         drawOutline(g, `${hh}:${mm}`, W * depthX + ox, cy, size, hexToRgba(frameCol, 0.72));
       }
 
-      g.shadowColor = "#000000";
+      g.shadowColor = "rgba(0,0,0,0.55)";
       g.shadowBlur = 10;
-      drawText(g, dateStr, L, safeTop + effH * 0.18, U * 0.03 * tsc, "Be Vietnam Pro", "left", inkColor);
+      drawText(g, dateStr, L, safeTop + effH * 0.18, U * 0.03 * tsc, "Be Vietnam Pro", "left", dateCol);
       g.shadowBlur = 0;
 
       for (let i = 0; i < N; i++) {
         const v = 3 + S[i] * effH * 0.085 * bsc;
         roundBox(g, L + (i * (R - L)) / N, safeTop + effH * 0.885 - v / 2, ((R - L) / N) * 0.55 * wsc, v, 4, frameCol);
       }
-      if (trackLabel) drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.945, U * 0.021 * tsc, "Be Vietnam Pro", "center", inkColor, Math.min(620, W * 0.6));
+      if (trackLabel) drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.945, U * 0.021 * tsc, "Be Vietnam Pro", "center", trackCol, Math.min(620, W * 0.6));
       break;
     }
 
@@ -1442,7 +1445,7 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
 
       g.shadowColor = "rgba(0,0,0,0.65)";
       g.shadowBlur = 12;
-      drawText(g, dateStr, cx, y - w * 1.05, U * 0.03 * tsc, "Oswald", "center", inkColor, 600);
+      drawText(g, dateStr, cx, y - w * 1.05, U * 0.03 * tsc, "Oswald", "center", dateCol, 600);
       g.shadowBlur = 0;
 
       const eqY = safeTop + effH * 0.84;
@@ -1456,7 +1459,7 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       if (trackLabel) {
         g.shadowColor = "rgba(0,0,0,0.75)";
         g.shadowBlur = 10;
-        drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.935, U * 0.022 * tsc, "Be Vietnam Pro", "center", inkColor, Math.min(620, W * 0.56));
+        drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.935, U * 0.022 * tsc, "Be Vietnam Pro", "center", trackCol, Math.min(620, W * 0.56));
       }
       break;
     }
@@ -1486,7 +1489,7 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       if (trackLabel) {
         g.shadowColor = "rgba(0,0,0,0.65)";
         g.shadowBlur = 10;
-        drawWrappedTrack(g, trackLabel, W - 26, safeTop + effH * 0.93, U * 0.023 * tsc, "Anton", "right", inkColor, Math.min(520, W * 0.42));
+        drawWrappedTrack(g, trackLabel, W - 26, safeTop + effH * 0.93, U * 0.023 * tsc, "Anton", "right", trackCol, Math.min(520, W * 0.42));
       }
       break;
     }
@@ -1546,8 +1549,8 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       if (overlayFront) g.drawImage(overlayFront, overlayFit[0], overlayFit[1], overlayFit[2], overlayFit[3]);
       g.shadowColor = "rgba(0,0,0,0.65)";
       g.shadowBlur = 12;
-      drawText(g, dateStr, W - W * 0.05, safeTop + effH * 0.86, U * 0.03 * tsc, "Oswald", "right", inkColor);
-      if (trackLabel) drawWrappedTrack(g, trackLabel, W - W * 0.05, safeTop + effH * 0.935, U * 0.022 * tsc, "Be Vietnam Pro", "right", muteColor, Math.min(480, W * 0.4));
+      drawText(g, dateStr, W - W * 0.05, safeTop + effH * 0.86, U * 0.03 * tsc, "Oswald", "right", dateCol);
+      if (trackLabel) drawWrappedTrack(g, trackLabel, W - W * 0.05, safeTop + effH * 0.935, U * 0.022 * tsc, "Be Vietnam Pro", "right", trackCol, Math.min(480, W * 0.4));
       g.shadowBlur = 0;
       break;
     }
@@ -1600,7 +1603,7 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       if (trackLabel) {
         g.shadowColor = "rgba(0,0,0,0.8)";
         g.shadowBlur = 8;
-        drawWrappedTrack(g, trackLabel, W * 0.55, safeTop + effH * 0.935, U * 0.02 * tsc, "Chakra Petch", "left", inkColor, Math.min(520, W * 0.4), 700);
+        drawWrappedTrack(g, trackLabel, W * 0.55, safeTop + effH * 0.935, U * 0.02 * tsc, "Chakra Petch", "left", trackCol, Math.min(520, W * 0.4), 700);
       }
       break;
     }
@@ -1640,7 +1643,7 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       if (trackLabel) {
         g.shadowColor = "rgba(0,0,0,0.65)";
         g.shadowBlur = 12;
-        drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.935, U * 0.028 * tsc, "Dancing Script", "center", inkColor, Math.min(600, W * 0.56), 700);
+        drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.935, U * 0.028 * tsc, "Dancing Script", "center", trackCol, Math.min(600, W * 0.56), 700);
       }
       break;
     }
@@ -1706,9 +1709,9 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       }
 
       drawText(g, `${hh}:${mm}`, u * 4 + ox, safeTop + effH * 0.13 + oy, u * 13.5 * sc, "Big Shoulders Display", "left", cream, 900);
-      drawText(g, dateStr, W - u * 4 + ox, safeTop + effH * 0.13 + oy, u * 1.9 * tsc, "Be Vietnam Pro", "right", cream, 600);
+      drawText(g, dateStr, W - u * 4 + ox, safeTop + effH * 0.13 + oy, u * 1.9 * tsc, "Be Vietnam Pro", "right", dateCol, 600);
       if (trackLabel) {
-        drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.945, u * 1.85 * tsc, "Be Vietnam Pro", "center", cream, Math.min(640, W * 0.62), 600);
+        drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.945, u * 1.85 * tsc, "Be Vietnam Pro", "center", trackCol, Math.min(640, W * 0.62), 600);
       }
       break;
     }
@@ -1772,7 +1775,7 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       drawText(g, `${hh}:${mm}`, cx, cy, u * 14.5 * sc, "Big Shoulders Display", "left", inkColor, 900);
       g.shadowColor = "rgba(0,0,0,0.65)";
       g.shadowBlur = 10;
-      drawText(g, dateStr, cx, cy + u * 9.5 * sc, u * 1.9 * tsc, "Be Vietnam Pro", "left", inkColor, 600);
+      drawText(g, dateStr, cx, cy + u * 9.5 * sc, u * 1.9 * tsc, "Be Vietnam Pro", "left", dateCol, 600);
       g.shadowBlur = 0;
 
       if (front) {
@@ -1781,7 +1784,7 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       if (trackLabel) {
         g.shadowColor = "rgba(0,0,0,0.75)";
         g.shadowBlur = 12;
-        drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.935, u * 1.9 * tsc, "Be Vietnam Pro", "center", inkColor, Math.min(620, W * 0.58), 600);
+        drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.935, u * 1.9 * tsc, "Be Vietnam Pro", "center", trackCol, Math.min(620, W * 0.58), 600);
       }
       break;
     }
@@ -1854,9 +1857,9 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       g.shadowColor = "rgba(0,0,0,0.7)";
       g.shadowBlur = 14;
       drawText(g, `${hh}:${mm}`, W - u * 4 + ox, safeTop + u * 11 + oy, u * 13.5 * sc, "Big Shoulders Display", "right", inkColor, 900);
-      drawText(g, dateStr, W - u * 4 + ox, safeTop + u * 20.5 + oy, u * 1.9 * tsc, "Be Vietnam Pro", "right", inkColor, 600);
+      drawText(g, dateStr, W - u * 4 + ox, safeTop + u * 20.5 + oy, u * 1.9 * tsc, "Be Vietnam Pro", "right", dateCol, 600);
       if (trackLabel) {
-        drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.935, u * 1.9 * tsc, "Be Vietnam Pro", "center", inkColor, Math.min(620, W * 0.58), 600);
+        drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.935, u * 1.9 * tsc, "Be Vietnam Pro", "center", trackCol, Math.min(620, W * 0.58), 600);
       }
       break;
     }

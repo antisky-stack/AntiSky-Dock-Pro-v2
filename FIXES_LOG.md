@@ -734,6 +734,18 @@
      - Thêm công tắc trong `Cài đặt → Widget Desktop` hiển thị số file đã gán `★`; khi bật, `syncFolderPlaylist` lọc slider chỉ phát đúng các ảnh/video đã gán mẫu đồng hồ trong `desktopWidgetMediaThemeMap`.
   3. **Trạng thái Depth Effect khi chạy Video:** khi slide đang phát Video nền (hoặc khi Settings gửi `desktopwidget:depth-status-request`), phát rõ trạng thái `"Đang phát Video nền (Depth Effect tự áp dụng khi chuyển sang Ảnh)"` thay vì kẹt ở `"Đang phân tích chủ thể..."`.
 
+---
+
+## 61. Nâng cấp nhận diện màu chữ hài hòa HSL & Đa vùng chuẩn thật cho cả 16 mẫu Widget Desktop (Ảnh + Video)
+- **Files:** `src/windows/desktopwidget/main.ts`, `src/windows/desktopwidget/canvas-themes.ts`.
+- **Nguyên nhân:**
+  1. Cả 10 mẫu Canvas (`depth`, `frame`, `flip`, `vertical`, `dial`, `hud`, `polaroid`, `film`, `ripple`, `collage`) trước đây vẽ chung Đồng hồ, Ngày và Tên bài hát bằng đúng 1 biến `inkColor`, bỏ qua `musicInkColor` và `muteColor`.
+  2. Bộ lấy mẫu vùng `smart` đọc tọa độ DOM (`.clock`/`.track` bị ẩn ở mẫu Canvas) nên rơi vào fallback `ry: 0.68` thay vì mép dưới `0.86..0.96` nơi vẽ tên bài hát.
+  3. `pickHarmoniousAdaptivePalette` ép ngưỡng WCAG `7.0` làm kéo màu hài hòa gần về trắng tinh/đen xì; còn `Màu nhấn = Theo màu chữ` ép sóng nhạc về đúng 1 màu trắng/đen của đồng hồ.
+- **Đã sửa:**
+  1. **Bộ sinh màu hài hòa HSL liên tục (`pickHarmoniousAdaptivePalette`):** trích Hue/Saturation thực của từng vùng ảnh/video để tạo màu chữ pastel sáng hài hòa (nền tối) hoặc mực màu đậm sâu (nền sáng) giữ nguyên bản sắc màu nền ở chuẩn đọc rõ WCAG AA+ (`>= 5.2:1`), kèm màu nhấn tương đồng rực rỡ (`resolvedAdaptiveAccent`) khi chọn `Màu nhấn = Theo màu chữ`.
+  2. **Đa vùng chuẩn cho cả 16 mẫu (`getThemeZoneBoxes` + `canvas-themes.ts`):** lấy mẫu đúng tọa độ thật của từng vùng Đồng hồ / Ngày / Tên bài hát (mép dưới) cho từng mẫu Canvas và Classic, truyền riêng `inkColor` (Đồng hồ), `dateCol` (Ngày), `trackCol` (Tên bài hát) vào toàn bộ 10 mẫu Canvas; tự lấy mẫu lại mỗi 3.5 giây khi đang phát Video nền để chữ đổi màu hài hòa theo cảnh video.
+
 
 
 

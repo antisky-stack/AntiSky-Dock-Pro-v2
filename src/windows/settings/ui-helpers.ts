@@ -10,12 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.21";
+export const APP_VERSION = "2.3.22";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### ⬚ Depth Studio: Khoanh vùng AI + Khoanh xóa nhanh & lọc Chỉ chạy ảnh/video đã gán ★ (v2.3.21)",
-  "- **Khoanh vùng cắt lại bằng AI (`⬚ Khoanh AI`) & Khoanh xóa (`✂️ Khoanh xóa`):** Kéo khung trực tiếp trên ảnh trong Depth Studio để AI chỉ cắt lại riêng vùng khoanh (sắc nét hơn, không nhiễu hậu cảnh 4K, có Hoàn tác) hoặc xóa gọn cả mảng nền thừa trong 1 lần kéo.",
-  "- **Công tắc `⭐ Chỉ chạy ảnh/video đã gán ★ trong Depth Studio`:** Bật trong `Cài đặt → Widget Desktop` để slider chỉ phát đúng danh sách ảnh/video đã gán mẫu đồng hồ ★; đồng thời hiển thị rõ trạng thái Depth Effect khi nền đang chạy Video.",
+  "### 🌈 Nhận diện màu chữ hài hòa HSL & Đa vùng chuẩn thật cho cả 16 mẫu Widget Desktop (v2.3.22)",
+  "- **Đa vùng chuẩn cho cả 16 mẫu (6 Classic + 10 Canvas):** Tự lấy mẫu đúng tọa độ thật của từng vùng (**Đồng hồ**, **Ngày tháng**, **Tên bài hát ở mép dưới**) trên cả **Ảnh** lẫn **Video nền** (cập nhật tự động mỗi 3.5 giây theo cảnh video) — không còn bị gom chung 1 màu như trước.",
+  "- **Màu chữ & Màu nhấn hài hòa theo BG (HSL Adaptive):** Trích trực tiếp Hue/Saturation của ảnh nền để tạo chữ pastel sáng hài hòa (nền tối) hoặc mực màu đậm sâu (nền sáng) rõ nét (WCAG AA+); khi bật **`✨ Theo màu chữ`**, sóng nhạc/viền/HUD sẽ tự lấy **tông nhấn tươi cùng họ màu nền** thay vì bị bệt giống hệt chữ đồng hồ.",
 ].join("\n");
 
 export interface NavGroup {
