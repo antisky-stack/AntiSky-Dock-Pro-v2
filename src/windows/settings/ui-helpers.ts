@@ -10,12 +10,13 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.16";
+export const APP_VERSION = "2.3.17";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🧲 Tự bung Dynamic Island khi kéo file chạm đỉnh & xem trước Video trong Depth Studio (v2.3.16)",
-  "- **Tự bung Dynamic Island khi kéo file chạm đỉnh màn hình:** Khi kéo file từ Explorer/Desktop lên mép giữa đỉnh màn hình, Dynamic Island tự động hiện & mở rộng sẵn (kể cả khi đang bật Tự ẩn) để thả lưu nhanh vào Ngăn kéo tạm — tự động phân biệt và bỏ qua lúc kéo thanh tiêu đề cửa sổ (Aero Snap).",
-  "- **Hỗ trợ Video nền ngay trong Depth Studio:** Cột trái hiển thị đầy đủ cả **Ảnh & Video** kèm thumbnail `🎬`; bấm vào video sẽ phát xem trước trực tiếp cùng lớp đồng hồ để chọn bất kỳ 1 trong 16 mẫu đồng hồ, chỉnh màu chữ, màu nhấn, cỡ đồng hồ và gán riêng video cho từng mẫu.",
+  "### 🎨 Thiết kế lại Depth Studio 3 cột Pro, 16 mẫu đồng hồ tương tác trực tiếp & lọc Ảnh / Video (v2.3.17)",
+  "- **Bố cục 3 cột hiện đại (`Thư viện trái` · `Stage & 16 đồng hồ giữa` · `3 bước chỉnh phải`):** Gọn gàng, trực quan hơn với 3 thẻ đánh số **`1 Tách nền`**, **`2 Chỉnh mép bằng cọ`**, **`3 Màu chữ và cỡ`** (tự ẩn thẻ 1 & 2 khi xem Video).",
+  "- **16 thẻ mẫu đồng hồ tương tác thật:** Bấm chọn bất kỳ mẫu nào trong 16 mẫu sẽ cập nhật tức thì kiểu đồng hồ đặc trưng của mẫu đó ngay trên nền Ảnh (sau lớp tách nền) hoặc trên nền Video, đồng bộ màu chữ, màu nhấn và nút **`Dùng <Mẫu>`** / **`Gán cho mẫu`**.",
+  "- **Bộ lọc Ảnh / Video riêng ở cột trái:** Thêm thanh lọc **`Tất cả` · `Ảnh (N)` · `Video (N)`** ngay dưới nút Thư mục & Quét cùng bảng màu nút phân cấp trực quan.",
 ].join("\n");
 
 export interface NavGroup {

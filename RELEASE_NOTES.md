@@ -1,8 +1,9 @@
-## 🧲 Tự bung Dynamic Island khi kéo file chạm đỉnh & xem trước Video trong Depth Studio (v2.3.16)
+## 🎨 Thiết kế lại Depth Studio 3 cột Pro, 16 mẫu đồng hồ tương tác & lọc Ảnh / Video (v2.3.17)
 
-- **Tự bung Dynamic Island khi kéo file chạm đỉnh màn hình:**
-  - Khi kéo file từ Explorer / Desktop chạm dải giữa mép trên màn hình (`y ≤ 18px`), Dynamic Island tự động bung mở rộng (kể cả khi đang bật **Tự ẩn**) để thả lưu nhanh vào **📎 Ngăn kéo tạm**, và tự thu gọn/ẩn lại khi nhả chuột hoặc rời đỉnh màn hình.
-  - Tự loại trừ thao tác kéo tiêu đề cửa sổ (`GUI_INMOVESIZE` / Aero Snap) nên không bao giờ bung nhầm khi kéo cửa sổ ứng dụng.
-- **Hỗ trợ Video nền ngay trong Depth Effect Studio:**
-  - Danh sách bên trái hiển thị đầy đủ cả **Ảnh & Video** (có thumbnail video `🎬`).
-  - Bấm vào video để xem trước trực tiếp đồng hồ chạy trên nền video, thoải mái chọn cả **16 mẫu đồng hồ**, chỉnh **màu chữ / màu nhấn / cỡ đồng hồ** và bấm **`☆ Gán cho mẫu`** riêng cho từng theme.
+- **Bố cục 3 cột hoàn toàn mới:**
+  - **Cột trái:** Nút **`Thư mục`** & **`Quét`**, bộ lọc **`Tất cả` · `Ảnh (N)` · `Video (N)`** và danh sách thumbnail trực quan.
+  - **Cột giữa:** Stage xem trước lớn (Ảnh tách nền / Video lặp trực tiếp) + dải **16 thẻ mẫu đồng hồ** (2 hàng × 8 cột, hỗ trợ lăn chuột dọc để cuộn ngang).
+  - **Cột phải:** 3 thẻ đánh số rõ ràng **`1 Tách nền`** · **`2 Chỉnh mép bằng cọ`** · **`3 Màu chữ và cỡ`** (tự ẩn thẻ 1 & 2 khi đang xem Video).
+- **16 thẻ mẫu đồng hồ tương tác trực tiếp:**
+  - Bấm bất kỳ thẻ mẫu nào sẽ đổi ngay kiểu đồng hồ đặc trưng của mẫu đó trên Stage (cả Ảnh lẫn Video), đồng bộ luôn màu chữ / màu nhấn / cỡ chữ và nút **`Dùng <Mẫu>`** / **`Gán cho mẫu`** trên thanh tiêu đề.
+- **Phối màu nút phân cấp trực quan:** Xanh ngọc `#5ee6c8` cho hành động chính, tím xanh cho `Cắt bằng AI`, đỏ hồng dịu cho `Tắt tách nền`, vàng hổ phách cho `Đã gán mẫu`.

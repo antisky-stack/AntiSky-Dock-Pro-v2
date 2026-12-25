@@ -607,6 +607,16 @@
   2. **Hỗ trợ Video nền ngay trong Depth Studio (`depth-studio.ts` + `settings-pro.css`):** Cột trái hiển thị đầy đủ cả **Ảnh & Video** (với thumbnail video `🎬`), cho phép xem trước video phát trực tiếp kèm lớp đồng hồ mẫu, chọn bất kỳ 1 trong 16 mẫu đồng hồ, chỉnh màu chữ / màu nhấn / cỡ đồng hồ và bấm `☆ Gán cho mẫu` trực tiếp cho video.
 - **Bất biến cần giữ:** Luôn kiểm tra `GUI_INMOVESIZE` trong `"island-drag-edge"` để kéo cửa sổ lên mép trên phóng to (Aero Snap) không kích hoạt nhầm Dynamic Island.
 
+---
+
+## 55. Thiết kế lại Depth Studio theo bố cục 3 cột hiện đại, dải 16 thẻ đồng hồ tương tác thật & bộ lọc Ảnh / Video
+- **Files:** `src/windows/settings/depth-studio.ts`, `src/styles/settings-pro.css`.
+- **Đã triển khai:**
+  1. **Bố cục 3 cột Pro (`204px | 1fr | 316px`):** Cột trái quản lý Thư mục + Quét + bộ lọc **`Tất cả / Ảnh / Video`** + danh sách thumbnail; cột giữa hiển thị Stage xem trước lớn + dải **16 thẻ mẫu đồng hồ** (2 hàng × 8 cột, lăn chuột dọc cuộn ngang); cột phải gồm 3 thẻ đánh số **`1 Tách nền`** · **`2 Chỉnh mép bằng cọ`** · **`3 Màu chữ và cỡ`** (tự ẩn thẻ 1 & 2 khi đang xem Video).
+  2. **16 thẻ mẫu đồng hồ tương tác trực tiếp (`data-ds-pick-th`):** Bấm bất kỳ mẫu nào đều cập nhật tức thì kiểu đồng hồ đặc trưng của mẫu đó ngay trên canvas Ảnh (phía sau chủ thể tách nền) hoặc trực tiếp trên nền Video, đồng bộ luôn bảng màu chữ / màu nhấn / cỡ chữ và nút **`Dùng <Mẫu>`** / **`Gán cho mẫu`** trên header.
+  3. **Bảng màu nút phân cấp trực quan:** Nhấn chính xanh ngọc `#5ee6c8` cho hành động chính (`Dùng mẫu`, `Lưu mask`, trạng thái đang chọn), tím xanh nhẹ cho `Cắt bằng AI`, đỏ hồng dịu cho `Tắt tách nền`, vàng hổ phách cho `Đã gán mẫu`.
+- **Bất biến cần giữ:** Mọi mẫu trong `THEME_LABELS` đều phải có preview riêng trong `drawStyledClockOnCanvas()` và `ds-cs-*` để bấm chọn mẫu đồng hồ luôn phản hồi trực quan ngay lập tức.
+
 
 
 

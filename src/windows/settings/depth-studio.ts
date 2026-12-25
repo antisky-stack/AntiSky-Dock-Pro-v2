@@ -40,6 +40,9 @@ export const THEME_LABELS: Record<DesktopWidgetTheme, string> = {
 export type StudioMode = "depth" | "playlist";
 type PreviewView = "clock" | "overlay" | "cutout";
 type BrushTool = "add" | "erase";
+type MediaFilter = "all" | "image" | "video";
+
+const THEME_IDS = Object.keys(THEME_LABELS) as DesktopWidgetTheme[];
 
 interface StudioContext {
   getSettings: () => DockSettings;
@@ -50,6 +53,7 @@ let modalEl: HTMLElement | null = null;
 let ctxRef: StudioContext | null = null;
 let studioTab: StudioMode = "depth";
 let targetTheme: DesktopWidgetTheme = "depth";
+let mediaFilter: MediaFilter = "all";
 
 let folderItems: WallpaperMediaItem[] = [];
 let activeFolder = "";
@@ -168,51 +172,9 @@ function renderStageCanvas(): void {
   g.drawImage(srcImg, 0, 0, w, h);
 
   if (previewView === "clock") {
-    // Live styled clock preview reflecting the selected theme's font, color, accent & scale
     const S = ctxRef?.getSettings();
-    const preset = S?.desktopWidgetThemePresets?.[targetTheme];
-    const effClockColor = preset?.clockColor ?? S?.desktopWidgetClockColor ?? "auto";
-    const effCustomInk = (preset?.clockCustomColor ?? S?.desktopWidgetClockCustomColor ?? "").trim();
-    const effAccent = (preset?.accent ?? S?.desktopWidgetAccent ?? "").trim();
-    const effScale = Math.max(0.5, Math.min(1.5, (preset?.scale ?? S?.desktopWidgetScale ?? 100) / 100));
-
-    let fillCol = "rgba(255,255,255,0.94)";
-    if (effCustomInk && effCustomInk.startsWith("#")) {
-      fillCol = effCustomInk;
-    } else if (effClockColor === "dark") {
-      fillCol = "#0f172a";
-    } else if (effClockColor === "light") {
-      fillCol = "#eafcff";
-    }
-
-    const themeFont =
-      targetTheme === "film" || targetTheme === "ripple" || targetTheme === "collage"
-        ? '"Big Shoulders Display", "Anton", sans-serif'
-        : targetTheme === "hud"
-          ? '"Chakra Petch", sans-serif'
-          : targetTheme === "vertical" || targetTheme === "polaroid"
-            ? '"Oswald", sans-serif'
-            : targetTheme === "depth" || targetTheme === "frame" || targetTheme === "flip" || targetTheme === "dial"
-              ? '"Anton", "Segoe UI", sans-serif'
-              : '"Outfit", "Segoe UI", sans-serif';
-
-    g.save();
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    const fontSize = Math.round(Math.min(w * 0.22, h * 0.36) * effScale);
-    g.font = `900 ${fontSize}px ${themeFont}`;
-    g.fillStyle = fillCol;
-    g.shadowColor = effClockColor === "dark" ? "rgba(255,255,255,0.55)" : "rgba(0,0,0,0.48)";
-    g.shadowBlur = 18;
-    g.fillText("10:24", w * 0.5, h * 0.38);
-    if (effAccent && effAccent !== "ink" && effAccent.startsWith("#")) {
-      g.lineWidth = Math.max(1.5, fontSize * 0.02);
-      g.strokeStyle = effAccent;
-      g.shadowBlur = 0;
-      g.strokeText("10:24", w * 0.5, h * 0.38);
-    }
-    g.restore();
-
+    const clk = S ? getClockPreviewStyle(S) : { font: '"Anton", sans-serif', fillCol: "#ffffff", accentCol: "", scale: 1, isDark: false };
+    drawStyledClockOnCanvas(g, w, h, targetTheme, clk);
     if (maskCanvas) {
       g.drawImage(maskCanvas, 0, 0, w, h);
     }
@@ -279,6 +241,8 @@ function paintBrushAt(clientX: number, clientY: number, isStart: boolean): void 
 }
 
 function getStudioMediaItems(): WallpaperMediaItem[] {
+  if (mediaFilter === "image") return folderItems.filter((it) => it.kind === "image");
+  if (mediaFilter === "video") return folderItems.filter((it) => it.kind === "video");
   return folderItems;
 }
 
@@ -291,6 +255,145 @@ function getActiveItem(): WallpaperMediaItem | null {
   if (!list.length) return null;
   if (selectedIdx < 0 || selectedIdx >= list.length) selectedIdx = 0;
   return list[selectedIdx];
+}
+
+function drawStyledClockOnCanvas(
+  g: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  th: DesktopWidgetTheme,
+  clk: { font: string; fillCol: string; accentCol: string; scale: number; isDark: boolean }
+): void {
+  const baseSz = Math.round(Math.min(w * 0.2, h * 0.32) * clk.scale);
+  const acc = clk.accentCol || "#5ee6c8";
+  const shCol = clk.isDark ? "rgba(255,255,255,0.55)" : "rgba(0,0,0,0.52)";
+
+  g.save();
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.shadowColor = shCol;
+  g.shadowBlur = 16;
+
+  if (th === "stack") {
+    const sz = Math.round(baseSz * 0.82);
+    g.font = `800 ${sz}px ${clk.font}`;
+    g.fillStyle = clk.fillCol;
+    g.fillText("10", w * 0.5, h * 0.32);
+    g.fillText("24", w * 0.5, h * 0.32 + sz * 0.9);
+  } else if (th === "corner") {
+    const sz = Math.round(baseSz * 0.78);
+    g.textAlign = "right";
+    g.font = `700 ${sz}px ${clk.font}`;
+    g.fillStyle = clk.fillCol;
+    g.fillText("10:24", w * 0.9, h * 0.78);
+  } else if (th === "edge" || th === "vertical") {
+    const sz = Math.round(baseSz * 0.76);
+    const xPos = th === "edge" ? w * 0.16 : w * 0.5;
+    g.translate(xPos, h * 0.45);
+    g.rotate(-Math.PI / 2);
+    g.font = `800 ${sz}px ${clk.font}`;
+    g.fillStyle = clk.fillCol;
+    g.fillText("10:24", 0, 0);
+  } else if (th === "ring" || th === "dial") {
+    const sz = Math.round(baseSz * 0.85);
+    const r = Math.min(w, h) * 0.26 * clk.scale;
+    g.strokeStyle = th === "dial" ? "#ffd479" : acc;
+    g.lineWidth = Math.max(2, baseSz * 0.04);
+    if (th === "dial") g.setLineDash([4, 6]);
+    g.beginPath();
+    g.arc(w * 0.5, h * 0.42, r, 0, Math.PI * 2);
+    g.stroke();
+    g.setLineDash([]);
+    g.font = `800 ${sz}px ${clk.font}`;
+    g.fillStyle = clk.fillCol;
+    g.fillText("10:24", w * 0.5, h * 0.42);
+  } else if (th === "frame") {
+    const bw = w * 0.62;
+    const bh = h * 0.46;
+    const bx = (w - bw) / 2;
+    const by = h * 0.22;
+    g.strokeStyle = acc;
+    g.lineWidth = 3;
+    g.strokeRect(bx, by, bw, bh);
+    g.font = `900 ${baseSz}px ${clk.font}`;
+    g.fillStyle = clk.fillCol;
+    g.fillText("10:24", w * 0.5, by + bh * 0.52);
+  } else if (th === "flip") {
+    const sz = Math.round(baseSz * 0.82);
+    const cw = sz * 1.45;
+    const ch = sz * 1.25;
+    g.fillStyle = "rgba(8,10,16,0.82)";
+    g.fillRect(w * 0.5 - cw - 6, h * 0.4 - ch / 2, cw, ch);
+    g.fillRect(w * 0.5 + 6, h * 0.4 - ch / 2, cw, ch);
+    g.font = `900 ${sz}px ${clk.font}`;
+    g.fillStyle = clk.fillCol;
+    g.fillText("10", w * 0.5 - cw / 2 - 6, h * 0.4);
+    g.fillText("24", w * 0.5 + cw / 2 + 6, h * 0.4);
+  } else if (th === "hud") {
+    const sz = Math.round(baseSz * 0.85);
+    g.font = `700 ${sz}px ${clk.font}`;
+    g.fillStyle = clk.accentCol || "#5ee6ff";
+    g.fillText("10:24", w * 0.5, h * 0.4);
+    g.strokeStyle = clk.accentCol || "#5ee6ff";
+    g.lineWidth = 2.5;
+    g.beginPath();
+    g.moveTo(w * 0.3, h * 0.4 + sz * 0.58);
+    g.lineTo(w * 0.7, h * 0.4 + sz * 0.58);
+    g.stroke();
+  } else if (th === "polaroid" || th === "collage") {
+    const sz = Math.round(baseSz * 0.72);
+    const cw = sz * 2.8;
+    const ch = sz * 1.65;
+    g.translate(w * 0.5, h * 0.42);
+    if (th === "collage") g.rotate(-0.06);
+    g.fillStyle = th === "polaroid" ? "rgba(255,255,255,0.92)" : "rgba(38,44,62,0.9)";
+    g.fillRect(-cw / 2, -ch / 2, cw, ch);
+    g.font = `800 ${sz}px ${clk.font}`;
+    g.fillStyle = th === "polaroid" ? "#1e293b" : clk.fillCol;
+    g.shadowBlur = 0;
+    g.fillText("10:24", 0, -ch * 0.04);
+  } else if (th === "film") {
+    const sz = Math.round(baseSz * 0.92);
+    g.strokeStyle = "#c9a86a";
+    g.lineWidth = 4;
+    g.setLineDash([10, 8]);
+    g.beginPath();
+    g.moveTo(w * 0.14, h * 0.25);
+    g.lineTo(w * 0.86, h * 0.25);
+    g.moveTo(w * 0.14, h * 0.56);
+    g.lineTo(w * 0.86, h * 0.56);
+    g.stroke();
+    g.setLineDash([]);
+    g.font = `900 ${sz}px ${clk.font}`;
+    g.fillStyle = clk.fillCol;
+    g.fillText("10:24", w * 0.5, h * 0.41);
+  } else if (th === "ribbon") {
+    g.font = `italic 700 ${baseSz}px ${clk.font}`;
+    g.fillStyle = clk.accentCol || "#f3a8d8";
+    g.fillText("10:24", w * 0.5, h * 0.4);
+  } else if (th === "ripple") {
+    g.strokeStyle = acc;
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(w * 0.5, h * 0.42, baseSz * 1.15, 0, Math.PI * 2);
+    g.stroke();
+    g.font = `900 ${baseSz}px ${clk.font}`;
+    g.fillStyle = clk.fillCol;
+    g.fillText("10:24", w * 0.5, h * 0.42);
+  } else {
+    // aurora / depth
+    const sz = th === "depth" ? Math.round(baseSz * 1.25) : baseSz;
+    g.font = `${th === "aurora" ? "300" : "900"} ${sz}px ${clk.font}`;
+    g.fillStyle = th === "aurora" && !clk.isDark ? (clk.accentCol || "#8ff0d8") : clk.fillCol;
+    g.fillText("10:24", w * 0.5, h * 0.39);
+    if (clk.accentCol && th === "depth") {
+      g.lineWidth = Math.max(1.5, sz * 0.02);
+      g.strokeStyle = clk.accentCol;
+      g.shadowBlur = 0;
+      g.strokeText("10:24", w * 0.5, h * 0.39);
+    }
+  }
+  g.restore();
 }
 
 function getClockPreviewStyle(S: DockSettings): { font: string; fillCol: string; accentCol: string; scale: number; isDark: boolean } {
@@ -468,60 +571,57 @@ function updateThemePreset(
 
 function renderDepthTab(S: DockSettings): string {
   const items = getStudioMediaItems();
+  const totalImgs = folderItems.filter((it) => it.kind === "image").length;
+  const totalVids = folderItems.filter((it) => it.kind === "video").length;
   const cur = getActiveItem();
   const isVideo = cur?.kind === "video";
   const ov = cur && !isVideo ? S.desktopWidgetImageDepth?.[cur.cacheKey] : undefined;
   const preset = S.desktopWidgetThemePresets?.[targetTheme] || {};
   const selSet = new Set((preset.selectedMedia || []).map((p) => p.toLowerCase()));
-  const curPinnedToTheme = Boolean(cur && selSet.has(cur.path.toLowerCase()));
   const effClockColor = preset.clockColor ?? S.desktopWidgetClockColor ?? "auto";
   const effCustomInk = (preset.clockCustomColor ?? S.desktopWidgetClockCustomColor ?? "").trim();
   const effAccent = (preset.accent ?? S.desktopWidgetAccent ?? "").trim();
   const effScale = preset.scale ?? S.desktopWidgetScale ?? 100;
   const aiMode: DesktopWidgetDepthAiMode = S.desktopWidgetDepthAiMode || "fast";
   const clkStyle = getClockPreviewStyle(S);
+  const thIdx = Math.max(0, THEME_IDS.indexOf(targetTheme));
 
   const modeBadge = isVideo
-    ? "🎬 Video nền · Xem trước & Chọn đồng hồ"
+    ? `🎬 Video · Mẫu ${THEME_LABELS[targetTheme]}`
     : ov?.mode === "off"
-      ? "🚫 Đã tắt Depth cho ảnh này"
+      ? "🚫 Tắt tách nền"
       : ov?.mode === "manual"
         ? "✏️ Mask chỉnh tay"
         : ov?.mode === "sky"
-          ? `🏔️ Tách nền trời (tol=${ov.tol ?? skyTol})`
+          ? `🏔️ Nền trời (${ov.tol ?? skyTol})`
           : cur && cacheStatusMap.get(cur.cacheKey) === "ai"
-            ? "✅ Đã có AI Cache"
+            ? "✅ Có AI Cache"
             : "🤖 Tự động";
 
-  const colorControlsHtml =
-    `<div class="ds-grp">` +
-    `<span class="ds-grp-lbl">MÀU CHỮ &amp; GIAO DIỆN · ${esc(THEME_LABELS[targetTheme].toUpperCase())}</span>` +
-    `<div class="ds-tool-row">` +
-    `<div class="sp-seg" title="Màu chữ đồng hồ cho mẫu ${esc(THEME_LABELS[targetTheme])}">` +
-    `<button type="button" class="sb${!effCustomInk && effClockColor === "auto" ? " on" : ""}" data-ds-ink="auto">Tự động</button>` +
-    `<button type="button" class="sb${!effCustomInk && effClockColor === "smart" ? " on" : ""}" data-ds-ink="smart">🌈 Đa vùng</button>` +
-    `<button type="button" class="sb${!effCustomInk && effClockColor === "light" ? " on" : ""}" data-ds-ink="light">Sáng</button>` +
-    `<button type="button" class="sb${!effCustomInk && effClockColor === "dark" ? " on" : ""}" data-ds-ink="dark">Tối</button>` +
-    `</div>` +
-    `<input type="color" class="ds-colpick" value="${effCustomInk && effCustomInk.startsWith("#") ? effCustomInk : "#eafcff"}" data-ds-ink-pick="1" title="Chọn màu chữ tùy chỉnh">` +
-    `<div class="sp-seg" title="Màu nhấn / sóng nhạc">` +
-    `<button type="button" class="sb${!effAccent ? " on" : ""}" data-ds-acc="">Nhấn mặc định</button>` +
-    `<button type="button" class="sb${effAccent === "ink" ? " on" : ""}" data-ds-acc="ink">Theo chữ</button>` +
-    `</div>` +
-    `<input type="color" class="ds-colpick" value="${effAccent && effAccent.startsWith("#") ? effAccent : "#5eead4"}" data-ds-acc-pick="1" title="Chọn màu nhấn tùy chỉnh">` +
-    `<label class="ds-slider">Cỡ <b id="ds-sc-v">${effScale}%</b><input type="range" min="50" max="150" step="5" value="${effScale}" data-ds-scale="1"></label>` +
-    `</div>` +
-    `</div>`;
+  const clockCardsHtml = THEME_IDS.map((id, idx) => {
+    const p = S.desktopWidgetThemePresets?.[id];
+    const hasPreset = Boolean(p && Object.keys(p).length > 0);
+    const labelTxt = id === "stack" ? "10<br>24" : "10:24";
+    return (
+      `<button type="button" class="ds-clk${id === targetTheme ? " on" : ""}" data-ds-pick-th="${id}" title="Chọn mẫu ${esc(THEME_LABELS[id])}">` +
+      `<i><b class="ds-cs ds-cs-${idx}">${labelTxt}</b></i>` +
+      `<span>${esc(THEME_LABELS[id])}${hasPreset ? " ★" : ""}</span>` +
+      `</button>`
+    );
+  }).join("");
 
   return (
-    `<div class="ds-layout">` +
-    `<aside class="ds-list">` +
-    `<div class="ds-list-top">` +
-    `<b>Ảnh &amp; Video (${items.length})</b>` +
-    `<div class="ds-list-acts">` +
-    `<button type="button" class="sb" data-ds-pick-dir="1" title="Chọn thư mục ảnh/video khác">📂</button>` +
-    `<button type="button" class="sb" data-ds-scan="1" title="Quét trạng thái cache trên đĩa">⚡ Quét</button>` +
+    `<div class="ds-grid3">` +
+    // ===== LEFT COLUMN: Folder + Scan + Filter (Tất cả / Ảnh / Video) + Thumbnails =====
+    `<nav class="ds-nav">` +
+    `<div class="ds-nav-acts">` +
+    `<button type="button" class="ds-btn" data-ds-pick-dir="1" title="Chọn thư mục ảnh/video"><svg viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></svg><span>Thư mục</span></button>` +
+    `<button type="button" class="ds-btn" data-ds-scan="1" title="Quét trạng thái cache trên đĩa"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span>Quét</span></button>` +
     `</div>` +
+    `<div class="ds-seg ds-filter-seg">` +
+    `<button type="button" class="${mediaFilter === "all" ? "on" : ""}" data-ds-filter="all">Tất cả</button>` +
+    `<button type="button" class="${mediaFilter === "image" ? "on" : ""}" data-ds-filter="image">Ảnh (${totalImgs})</button>` +
+    `<button type="button" class="${mediaFilter === "video" ? "on" : ""}" data-ds-filter="video">Video (${totalVids})</button>` +
     `</div>` +
     `<div class="ds-thumbs">` +
     (items.length
@@ -549,80 +649,95 @@ function renderDepthTab(S: DockSettings): string {
               `<button type="button" class="ds-thumb${idx === selectedIdx ? " on" : ""}" data-ds-pick="${idx}" title="${esc(it.name)}">` +
               mediaThumb +
               `<span class="ds-tag">${tag}</span>` +
-              (isStar ? `<span class="ds-star" title="Đã gán riêng cho mẫu ${esc(THEME_LABELS[targetTheme])}">★</span>` : "") +
+              (isStar ? `<span class="ds-star" title="Đã gán cho mẫu ${esc(THEME_LABELS[targetTheme])}">★</span>` : "") +
               `<small>${esc(it.name)}</small>` +
               `</button>`
             );
           })
           .join("")
-      : `<div class="ds-empty">Chưa có ảnh/video nào.<br/>Bấm <b>📂</b> phía trên để chọn thư mục Ảnh+Video.</div>`) +
+      : `<div class="ds-empty">Không có ${mediaFilter === "video" ? "video" : mediaFilter === "image" ? "ảnh" : "file"} nào.<br/>Bấm <b>Thư mục</b> ở trên để chọn.</div>`) +
     `</div>` +
-    `</aside>` +
-    `<section class="ds-main">` +
+    `</nav>` +
+    // ===== CENTER COLUMN: View Toolbar + Stage + 16 Clock Cards =====
+    `<main class="ds-center">` +
     `<div class="ds-toolbar">` +
     (isVideo
-      ? `<div class="ds-vid-badge">🎬 Chế độ xem trước Video · Mẫu: <b>${esc(THEME_LABELS[targetTheme])}</b></div>`
-      : `<div class="sp-seg">` +
-        `<button type="button" class="sb${previewView === "clock" ? " on" : ""}" data-ds-view="clock">🕒 Với đồng hồ</button>` +
-        `<button type="button" class="sb${previewView === "overlay" ? " on" : ""}" data-ds-view="overlay">🔴 Phủ đỏ chỗ cắt</button>` +
-        `<button type="button" class="sb${previewView === "cutout" ? " on" : ""}" data-ds-view="cutout">🏁 Chỉ chủ thể</button>` +
+      ? `<span class="ds-vid-badge">🎬 Xem trước Video · Mẫu: <b>${esc(THEME_LABELS[targetTheme])}</b></span>`
+      : `<div class="ds-seg ds-view-seg">` +
+        `<button type="button" class="${previewView === "clock" ? "on" : ""}" data-ds-view="clock">Với đồng hồ</button>` +
+        `<button type="button" class="${previewView === "overlay" ? "on" : ""}" data-ds-view="overlay">Phủ đỏ chỗ cắt</button>` +
+        `<button type="button" class="${previewView === "cutout" ? "on" : ""}" data-ds-view="cutout">Chỉ chủ thể</button>` +
         `</div>`) +
-    `<div class="ds-tb-right">` +
-    (cur
-      ? `<button type="button" class="sb${curPinnedToTheme ? " on" : ""}" data-ds-pin-img="1" title="Gán/bỏ gán file này vào bộ nền riêng của mẫu ${esc(THEME_LABELS[targetTheme])}">${curPinnedToTheme ? "★ Đã gán mẫu" : "☆ Gán cho mẫu"}</button>`
-      : "") +
     `<span class="ds-status">${esc(busyText || modeBadge)}</span>` +
-    `</div>` +
     `</div>` +
     `<div class="ds-stage">` +
     (cur
       ? isVideo
         ? `<div class="ds-vid-stage">` +
           `<video id="ds-stage-vid" src="${esc(cur.url)}" autoplay loop muted playsinline></video>` +
-          `<div class="ds-vid-clock" id="ds-vid-clock" style="font-family:${esc(clkStyle.font)};color:${esc(clkStyle.fillCol)};transform:translate(-50%,-50%) scale(${clkStyle.scale.toFixed(2)});${clkStyle.accentCol ? `-webkit-text-stroke:2px ${esc(clkStyle.accentCol)};` : ""}text-shadow:0 6px 24px ${clkStyle.isDark ? "rgba(255,255,255,0.55)" : "rgba(0,0,0,0.55)"}">10:24</div>` +
+          `<div class="ds-vid-big"><b id="ds-vid-clock" class="ds-cs ds-cs-${thIdx}" style="font-family:${esc(clkStyle.font)};color:${esc(clkStyle.fillCol)};transform:scale(${clkStyle.scale.toFixed(2)});${clkStyle.accentCol ? `-webkit-text-stroke:2px ${esc(clkStyle.accentCol)};` : ""}text-shadow:0 6px 24px ${clkStyle.isDark ? "rgba(255,255,255,0.55)" : "rgba(0,0,0,0.55)"}">${targetTheme === "stack" ? "10<br>24" : "10:24"}</b></div>` +
           `</div>`
         : `<canvas id="ds-stage-cv"></canvas>`
-      : `<div class="ds-empty">Chọn một ảnh hoặc video bên trái để xem trước, chỉnh đồng hồ &amp; tách nền.</div>`) +
+      : `<div class="ds-empty">Chọn một ảnh hoặc video bên trái để xem trước &amp; chỉnh sửa.</div>`) +
     `</div>` +
-    (cur
-      ? isVideo
-        ? `<div class="ds-tools">` +
-          `<div class="ds-vid-note">🎬 Video nền không tách nền AI Depth — bạn vẫn có thể chọn bất kỳ 1 trong 16 mẫu đồng hồ ở trên, chỉnh màu chữ / màu nhấn / cỡ đồng hồ và bấm <b>☆ Gán cho mẫu</b> để dùng riêng video này cho mẫu đó.</div>` +
-          colorControlsHtml +
-          `</div>`
-        : `<div class="ds-tools">` +
-          `<div class="ds-grp">` +
-          `<span class="ds-grp-lbl">CỌ CHỈNH TAY</span>` +
-          `<div class="ds-tool-row">` +
-          `<div class="sp-seg">` +
-          `<button type="button" class="sb${brushTool === "add" ? " on" : ""}" data-ds-tool="add">🖌️ Tô (+)</button>` +
-          `<button type="button" class="sb${brushTool === "erase" ? " on" : ""}" data-ds-tool="erase">🧹 Tẩy (-)</button>` +
-          `</div>` +
-          `<label class="ds-slider">Cỡ <b id="ds-bsz-v">${brushSize}px</b><input type="range" min="8" max="90" step="2" value="${brushSize}" data-ds-bsz="1"></label>` +
-          `<button type="button" class="sb" data-ds-undo="1"${undoStack.length ? "" : " disabled"}>↩️ (${undoStack.length})</button>` +
-          `<button type="button" class="sb" data-ds-clear-mask="1" title="Xóa trắng mask hiện tại">🗑️ Xóa</button>` +
-          `<button type="button" class="sb on ds-save-btn" data-ds-save="1">💾 Lưu Mask${maskDirty ? " *" : ""}</button>` +
-          `</div>` +
-          `</div>` +
-          `<div class="ds-grp">` +
-          `<span class="ds-grp-lbl">TÁCH NỀN &amp; CẮT LẠI</span>` +
-          `<div class="ds-tool-row">` +
-          `<div class="sp-seg" title="Chọn chế độ AI cục bộ">` +
-          `<button type="button" class="sb${aiMode === "fast" ? " on" : ""}" data-ds-aimode="fast">⚡ Nhanh</button>` +
-          `<button type="button" class="sb${aiMode === "refined" ? " on" : ""}" data-ds-aimode="refined">🎯 Tinh viền</button>` +
-          `<button type="button" class="sb${aiMode === "pro" ? " on" : ""}" data-ds-aimode="pro">✨ Siêu nét</button>` +
-          `</div>` +
-          `<button type="button" class="sb on" data-ds-recut-ai="1">🤖 Cắt lại AI</button>` +
-          `<button type="button" class="sb" data-ds-recut-sky="1">🏔️ Cắt nền trời</button>` +
-          `<label class="ds-slider">Ngưỡng <b id="ds-tol-v">${skyTol}</b><input type="range" min="3" max="60" step="1" value="${skyTol}" data-ds-tol="1"></label>` +
-          `<button type="button" class="sb wn" data-ds-off="1">🚫 Tắt ảnh này</button>` +
-          `<button type="button" class="sb" data-ds-auto="1">↺ Tự động</button>` +
-          `</div>` +
-          `</div>` +
-          colorControlsHtml +
-          `</div>`
-      : "") +
+    `<div class="ds-clk-bar"><h2>Mẫu đồng hồ · 16</h2><span class="ds-clk-cur">${esc(THEME_LABELS[targetTheme])}</span></div>` +
+    `<div class="ds-clocks" id="ds-clocks">${clockCardsHtml}</div>` +
+    `</main>` +
+    // ===== RIGHT COLUMN: 3 Numbered Step Cards =====
+    `<aside class="ds-aside">` +
+    (cur && !isVideo
+      ? `<section class="ds-sec">` +
+        `<h2><b>1</b>Tách nền</h2>` +
+        `<div class="ds-seg">` +
+        `<button type="button" class="${aiMode === "fast" ? "on" : ""}" data-ds-aimode="fast">Nhanh</button>` +
+        `<button type="button" class="${aiMode === "refined" ? "on" : ""}" data-ds-aimode="refined">Tinh viền</button>` +
+        `<button type="button" class="${aiMode === "pro" ? "on" : ""}" data-ds-aimode="pro">Siêu nét</button>` +
+        `</div>` +
+        `<div class="ds-row2">` +
+        `<button type="button" class="ds-btn ds-btn-ai" data-ds-recut-ai="1"><svg viewBox="0 0 24 24"><path d="M4 4l16 12M4 20L20 8M4 7a2 2 0 100-4 2 2 0 000 4zm0 14a2 2 0 100-4 2 2 0 000 4z"/></svg>Cắt bằng AI</button>` +
+        `<button type="button" class="ds-btn" data-ds-recut-sky="1"><svg viewBox="0 0 24 24"><path d="M2 19l7-11 5 7 3-4 5 8z"/></svg>Cắt nền trời</button>` +
+        `</div>` +
+        `<label class="ds-range"><span>Ngưỡng</span><input type="range" min="3" max="60" step="1" value="${skyTol}" data-ds-tol="1"><b id="ds-tol-v">${skyTol}</b></label>` +
+        `<div class="ds-row2">` +
+        `<button type="button" class="ds-btn" data-ds-auto="1"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 108-8H5m3-3L5 4l3 3"/></svg>Về tự động</button>` +
+        `<button type="button" class="ds-btn ds-btn-wn" data-ds-off="1"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM6 6l12 12"/></svg>Tắt tách nền</button>` +
+        `</div>` +
+        `</section>` +
+        `<section class="ds-sec">` +
+        `<h2><b>2</b>Chỉnh mép bằng cọ</h2>` +
+        `<div class="ds-seg">` +
+        `<button type="button" class="${brushTool === "add" ? "on" : ""}" data-ds-tool="add">Tô thêm (+)</button>` +
+        `<button type="button" class="${brushTool === "erase" ? "on" : ""}" data-ds-tool="erase">Tẩy bớt (-)</button>` +
+        `</div>` +
+        `<label class="ds-range"><span>Cỡ cọ</span><input type="range" min="8" max="90" step="2" value="${brushSize}" data-ds-bsz="1"><b id="ds-bsz-v">${brushSize}px</b></label>` +
+        `<div class="ds-row2">` +
+        `<button type="button" class="ds-btn" data-ds-undo="1"${undoStack.length ? "" : " disabled"}><svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h11a5 5 0 010 10"/></svg>Hoàn tác (${undoStack.length})</button>` +
+        `<button type="button" class="ds-btn" data-ds-clear-mask="1"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/></svg>Xóa nét</button>` +
+        `<button type="button" class="ds-btn ds-btn-save ds-span2" data-ds-save="1"><svg viewBox="0 0 24 24"><path d="M4 4h13l3 3v13H4zM8 4v5h7V4M8 20v-6h8v6"/></svg>Lưu mask${maskDirty ? " *" : ""}</button>` +
+        `</div>` +
+        `</section>`
+      : isVideo
+        ? `<div class="ds-vid-note">🎬 Video nền không tách được chủ thể AI, nên bạn chọn mẫu đồng hồ ở giữa, chỉnh màu chữ &amp; cỡ chữ bên dưới rồi bấm <b>Gán cho mẫu</b> hoặc <b>Dùng mẫu này</b>.</div>`
+        : "") +
+    `<section class="ds-sec">` +
+    `<h2><b>${isVideo ? "1" : "3"}</b>Màu chữ và cỡ</h2>` +
+    `<div class="ds-seg">` +
+    `<button type="button" class="${!effCustomInk && effClockColor === "auto" ? "on" : ""}" data-ds-ink="auto">Tự động</button>` +
+    `<button type="button" class="${!effCustomInk && effClockColor === "smart" ? "on" : ""}" data-ds-ink="smart">Đa vùng</button>` +
+    `<button type="button" class="${!effCustomInk && effClockColor === "light" ? "on" : ""}" data-ds-ink="light">Sáng</button>` +
+    `<button type="button" class="${!effCustomInk && effClockColor === "dark" ? "on" : ""}" data-ds-ink="dark">Tối</button>` +
+    `</div>` +
+    `<div class="ds-color-row">` +
+    `<label class="ds-col-chip"><input type="color" class="ds-colpick" value="${effCustomInk && effCustomInk.startsWith("#") ? effCustomInk : "#eafcff"}" data-ds-ink-pick="1"><span>Màu chữ riêng</span></label>` +
+    `<label class="ds-col-chip"><input type="color" class="ds-colpick" value="${effAccent && effAccent.startsWith("#") ? effAccent : "#5ee6c8"}" data-ds-acc-pick="1"><span>Màu nhấn riêng</span></label>` +
+    `</div>` +
+    `<div class="ds-seg">` +
+    `<button type="button" class="${!effAccent ? "on" : ""}" data-ds-acc="">Nhấn mặc định</button>` +
+    `<button type="button" class="${effAccent === "ink" ? "on" : ""}" data-ds-acc="ink">Theo chữ</button>` +
+    `</div>` +
+    `<label class="ds-range"><span>Cỡ chữ</span><input type="range" min="50" max="150" step="5" value="${effScale}" data-ds-scale="1"><b id="ds-sc-v">${effScale}%</b></label>` +
     `</section>` +
+    `</aside>` +
     `</div>`
   );
 }
@@ -688,28 +803,22 @@ function renderModal(): void {
   if (!modalEl || !ctxRef) return;
   const S = ctxRef.getSettings();
   const isCurrentActive = (S.desktopWidgetTheme || "aurora") === targetTheme;
+  const cur = getActiveItem();
+  const preset = S.desktopWidgetThemePresets?.[targetTheme] || {};
+  const selSet = new Set((preset.selectedMedia || []).map((p) => p.toLowerCase()));
+  const curPinned = Boolean(cur && selSet.has(cur.path.toLowerCase()));
+
   modalEl.innerHTML =
     `<div class="ds-backdrop" data-ds-close="1"></div>` +
     `<div class="ds-dialog">` +
     `<header class="ds-head">` +
-    `<div class="ds-title"><span>✂️</span><b>Depth Studio</b></div>` +
-    `<div class="ds-head-th">` +
-    `<select class="ds-th-sel" data-ds-pl-th="1" title="Chọn mẫu đồng hồ để xem trước &amp; cấu hình riêng">` +
-    (Object.keys(THEME_LABELS) as DesktopWidgetTheme[])
-      .map((id) => {
-        const p = S.desktopWidgetThemePresets?.[id];
-        const hasPreset = Boolean(p && Object.keys(p).length > 0);
-        return `<option value="${id}"${id === targetTheme ? " selected" : ""}>${esc(THEME_LABELS[id])}${hasPreset ? " ★" : ""}</option>`;
-      })
-      .join("") +
-    `</select>` +
-    `<button type="button" class="sb${isCurrentActive ? " on" : ""}" data-ds-apply-th="1" title="Chuyển Widget Desktop sang mẫu đang chọn">${isCurrentActive ? "✓ Đang dùng" : "▶ Dùng mẫu này"}</button>` +
-    `</div>` +
-    `<div class="sp-seg">` +
-    `<button type="button" class="sb${studioTab === "depth" ? " on" : ""}" data-ds-tab="depth">✂️ Tách nền &amp; Màu chữ</button>` +
-    `<button type="button" class="sb${studioTab === "playlist" ? " on" : ""}" data-ds-tab="playlist">🖼️ Bộ ảnh riêng</button>` +
-    `</div>` +
-    `<button type="button" class="set-x" data-ds-close="1" title="Đóng">✕</button>` +
+    `<div class="ds-title"><h1>Depth Studio</h1></div>` +
+    `<button type="button" class="ds-hbtn${studioTab === "playlist" ? " on" : ""}" data-ds-tab="${studioTab === "playlist" ? "depth" : "playlist"}"><svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 17l6-6 5 5 3-3 4 4"/></svg>${studioTab === "playlist" ? "Quay lại Studio" : "Bộ ảnh riêng"}</button>` +
+    (cur && studioTab === "depth"
+      ? `<button type="button" class="ds-hbtn${curPinned ? " pinned" : ""}" data-ds-pin-img="1" title="Gán/bỏ gán file đang chọn cho mẫu ${esc(THEME_LABELS[targetTheme])}"><svg viewBox="0 0 24 24"><path d="M12 3l3 6 6 1-4.5 4 1 6-5.5-3-5.5 3 1-6L3 10l6-1z"/></svg>${curPinned ? "Đã gán mẫu" : "Gán cho mẫu"}</button>`
+      : "") +
+    `<button type="button" class="ds-hbtn ds-primary" data-ds-apply-th="1" title="Áp dụng mẫu ${esc(THEME_LABELS[targetTheme])} cho Widget Desktop"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg>${isCurrentActive ? `Đang dùng · ${esc(THEME_LABELS[targetTheme])}` : `Dùng ${esc(THEME_LABELS[targetTheme])}`}</button>` +
+    `<button type="button" class="ds-xbtn" data-ds-close="1" aria-label="Đóng" title="Đóng">×</button>` +
     `</header>` +
     `<div class="ds-body">` +
     (studioTab === "depth" ? renderDepthTab(S) : renderPlaylistTab(S)) +
@@ -777,7 +886,7 @@ function bindModalEvents(el: HTMLElement): void {
         ctxRef.patchSettings({ desktopWidgetScale: sc });
       }
       const vc = el.querySelector<HTMLElement>("#ds-vid-clock");
-      if (vc) vc.style.transform = `translate(-50%,-50%) scale(${(sc / 100).toFixed(2)})`;
+      if (vc) vc.style.transform = `scale(${(sc / 100).toFixed(2)})`;
       renderStageCanvas();
       return;
     }
@@ -802,6 +911,19 @@ function bindModalEvents(el: HTMLElement): void {
     }
   });
 
+  // Vertical mouse wheel scrolls the horizontal 16-clock strip smoothly
+  el.addEventListener(
+    "wheel",
+    (e) => {
+      const strip = (e.target as HTMLElement | null)?.closest<HTMLElement>("#ds-clocks");
+      if (strip && strip.scrollWidth > strip.clientWidth) {
+        strip.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    },
+    { passive: false }
+  );
+
   el.addEventListener("change", (e) => {
     const sel = (e.target as HTMLElement | null)?.closest<HTMLSelectElement>("[data-ds-pl-th]");
     if (sel?.value) {
@@ -812,12 +934,33 @@ function bindModalEvents(el: HTMLElement): void {
 
   el.addEventListener("click", (e) => {
     const t = (e.target as HTMLElement | null)?.closest<HTMLElement>(
-      "[data-ds-close],[data-ds-tab],[data-ds-pick],[data-ds-pick-dir],[data-ds-apply-th],[data-ds-pin-img],[data-ds-clear-mask],[data-ds-ink],[data-ds-acc],[data-ds-view],[data-ds-tool],[data-ds-undo],[data-ds-save],[data-ds-aimode],[data-ds-recut-ai],[data-ds-recut-sky],[data-ds-off],[data-ds-auto],[data-ds-scan],[data-ds-pl-dir],[data-ds-pl-clrdir],[data-ds-pl-all],[data-ds-pl-reset],[data-ds-pl-toggle],[data-ds-pl-exc]"
+      "[data-ds-close],[data-ds-tab],[data-ds-pick],[data-ds-pick-dir],[data-ds-filter],[data-ds-pick-th],[data-ds-apply-th],[data-ds-pin-img],[data-ds-clear-mask],[data-ds-ink],[data-ds-acc],[data-ds-view],[data-ds-tool],[data-ds-undo],[data-ds-save],[data-ds-aimode],[data-ds-recut-ai],[data-ds-recut-sky],[data-ds-off],[data-ds-auto],[data-ds-scan],[data-ds-pl-dir],[data-ds-pl-clrdir],[data-ds-pl-all],[data-ds-pl-reset],[data-ds-pl-toggle],[data-ds-pl-exc]"
     );
     if (!t || !ctxRef) return;
 
     if (t.dataset.dsClose) {
       closeDepthStudio();
+      return;
+    }
+    if (t.dataset.dsFilter) {
+      const nextF = t.dataset.dsFilter as MediaFilter;
+      if (nextF !== mediaFilter) {
+        mediaFilter = nextF;
+        selectedIdx = 0;
+        void loadSelectedImageIntoStage();
+      }
+      return;
+    }
+    if (t.dataset.dsPickTh) {
+      const nextTh = t.dataset.dsPickTh as DesktopWidgetTheme;
+      const prevFolder = getEffectiveThemeFolder(ctxRef.getSettings(), targetTheme);
+      targetTheme = nextTh;
+      const nextFolder = getEffectiveThemeFolder(ctxRef.getSettings(), targetTheme);
+      if (prevFolder !== nextFolder) {
+        void loadFolderItems();
+      } else {
+        renderModal();
+      }
       return;
     }
     if (t.dataset.dsApplyTh) {
