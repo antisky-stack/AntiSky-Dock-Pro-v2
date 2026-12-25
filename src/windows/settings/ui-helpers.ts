@@ -10,12 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.19";
+export const APP_VERSION = "2.3.20";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### ⭐ Gán mẫu đồng hồ riêng cho từng Ảnh/Video & khử nháy Widget khi mở Explorer trong app (v2.3.19)",
-  "- **Lưu mẫu đồng hồ riêng cho từng Ảnh & từng Video (`desktopWidgetMediaThemeMap`):** Mỗi ảnh hoặc video trong Depth Studio có thể gán riêng 1 trong 16 mẫu đồng hồ (hiện cố định nhãn `★ <Tên mẫu>` trên thumbnail, không bị mất khi chuyển qua mẫu khác); khi slider chạy tới file nào sẽ tự bật đúng mẫu đồng hồ + màu/cỡ của file đó mà không bị kẹt slideshow ở 1 ảnh.",
-  "- **Khử lỗi Widget Desktop nháy lên màn hình 1 nhịp khi mở hộp thoại Explorer trong trình duyệt / app khác:** `anchor_desktop_widgets_above_host` bỏ qua các cửa sổ helper ẩn / `cloaked` / `topmost` mà Windows tạm tạo khi mở hộp thoại Open/Save.",
+  "### 🧲 Nâng cấp Ngăn kéo Island thành File Shelf thật & chặn Island tự bật khi bấm tab trình duyệt (v2.3.20)",
+  "- **Chặn Island tự bật khi bấm / kéo tab trình duyệt:** Bộ theo dõi mép trên (`island-drag-edge`) kiểm tra điểm nhấn chuột (`drag_start_pt`), bỏ qua thao tác xuất phát ở thanh tab/tiêu đề (84px trên cùng), yêu cầu quãng kéo thực `>= 36px` và ưu tiên cửa sổ kéo file thật `SysDragImage` của Windows Shell.",
+  "- **Ngăn kéo Island File Shelf chuẩn Dropover:** Giữ & kéo trực tiếp từng thẻ file (hoặc **`🧲 Kéo hết`**) thả ngược ra Explorer, Desktop, Zalo, Telegram, Chrome, Discord... bằng Windows Shell `SHDoDragDrop`; nút **`📋 Copy file`** ghi thẳng file thật (`CF_HDROP`) vào Clipboard để `Ctrl+V` dán file; hiển thị ảnh thumbnail/icon thật, dung lượng, nút **`📂 Mở thư mục`** và lưu bền qua `localStorage`.",
 ].join("\n");
 
 export interface NavGroup {

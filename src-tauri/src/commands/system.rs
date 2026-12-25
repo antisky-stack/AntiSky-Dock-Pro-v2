@@ -409,6 +409,53 @@ pub async fn set_clipboard_text(text: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub async fn copy_files_to_clipboard(paths: Vec<String>) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || win::clipboard::write_clipboard_files(&paths))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn inspect_shelf_files(paths: Vec<String>) -> Vec<win::clipboard::ShelfFileInfo> {
+    tauri::async_runtime::spawn_blocking(move || win::clipboard::inspect_shelf_files(&paths))
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn reveal_in_explorer(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || win::clipboard::reveal_in_explorer(&path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn start_file_drag(app: AppHandle, paths: Vec<String>) -> Result<bool, String> {
+    use std::sync::atomic::Ordering;
+    use std::sync::mpsc;
+
+    crate::core::state::ISLAND_DRAG_OUT_ACTIVE.store(true, Ordering::SeqCst);
+    let (tx, rx) = mpsc::channel::<Result<bool, String>>();
+    let dispatch_res = app.run_on_main_thread(move || {
+        let res = win::clipboard::start_native_file_drag_on_ui_thread(&paths);
+        crate::core::state::ISLAND_DRAG_OUT_ACTIVE.store(false, Ordering::SeqCst);
+        let _ = tx.send(res);
+    });
+    if let Err(e) = dispatch_res {
+        crate::core::state::ISLAND_DRAG_OUT_ACTIVE.store(false, Ordering::SeqCst);
+        return Err(e.to_string());
+    }
+
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        rx.recv().unwrap_or_else(|e| Err(e.to_string()))
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    crate::core::state::ISLAND_DRAG_OUT_ACTIVE.store(false, Ordering::SeqCst);
+    out
+}
+
+#[tauri::command]
 pub async fn export_backup() -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let state = storage::config::load_app_state().unwrap_or(serde_json::json!({}));

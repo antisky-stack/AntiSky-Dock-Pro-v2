@@ -11,14 +11,18 @@ import {
   type TabItem,
 } from "../../core/state";
 import {
+  copyFilesToClipboard,
   executeMacro,
   getMediaState,
+  inspectShelfFiles,
   listenAudioSpectrum,
   mediaControl,
+  revealInExplorer,
   safeEmit,
   safeListen,
-  setClipboardText,
   setDynamicIsland,
+  startFileDrag,
+  type ShelfFileInfo,
 } from "../../core/tauri-bridge";
 
 interface IslandAlert {
@@ -97,6 +101,87 @@ interface ShelfItem {
   id: string;
   name: string;
   path: string;
+  ext?: string;
+  sizeBytes?: number;
+  sizeLabel?: string;
+  isDir?: boolean;
+  kind?: ShelfFileInfo["kind"];
+  iconDataUrl?: string | null;
+}
+
+const SHELF_STORAGE_KEY = "antisky_island_shelf_v1";
+
+function saveShelfToStorage(): void {
+  try {
+    const paths = shelfItems.map((x) => x.path);
+    window.localStorage.setItem(SHELF_STORAGE_KEY, JSON.stringify(paths));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function shelfFallbackIcon(kind?: ShelfFileInfo["kind"]): string {
+  switch (kind) {
+    case "folder":
+      return "📁";
+    case "image":
+      return "🖼️";
+    case "video":
+      return "🎬";
+    case "audio":
+      return "🎵";
+    case "archive":
+      return "🗜️";
+    case "doc":
+      return "📝";
+    default:
+      return "📄";
+  }
+}
+
+async function hydrateShelfPaths(paths: string[], prepend: boolean): Promise<void> {
+  const clean = paths.filter((p) => typeof p === "string" && p.trim().length > 0);
+  if (!clean.length) return;
+  const infos = (await inspectShelfFiles(clean)) || [];
+  const infoMap = new Map<string, ShelfFileInfo>();
+  for (const inf of infos) {
+    if (inf.exists) infoMap.set(inf.path.toLowerCase(), inf);
+  }
+  const ordered = prepend ? [...clean].reverse() : clean;
+  for (const p of ordered) {
+    const key = p.toLowerCase();
+    const inf = infoMap.get(key);
+    if (infos.length > 0 && !inf) continue; // skip missing files on reload
+    const existing = shelfItems.find((x) => x.path.toLowerCase() === key);
+    if (existing) {
+      if (inf) {
+        existing.name = inf.name;
+        existing.ext = inf.ext;
+        existing.sizeBytes = inf.sizeBytes;
+        existing.sizeLabel = inf.sizeLabel;
+        existing.isDir = inf.isDir;
+        existing.kind = inf.kind;
+        existing.iconDataUrl = inf.iconDataUrl ?? null;
+      }
+      continue;
+    }
+    const item: ShelfItem = {
+      id: `sh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name: inf?.name || p.split(/[\\/]/).pop() || p,
+      path: p,
+      ext: inf?.ext,
+      sizeBytes: inf?.sizeBytes,
+      sizeLabel: inf?.sizeLabel,
+      isDir: inf?.isDir,
+      kind: inf?.kind,
+      iconDataUrl: inf?.iconDataUrl ?? null,
+    };
+    if (prepend) shelfItems.unshift(item);
+    else shelfItems.push(item);
+  }
+  shelfItems = shelfItems.slice(0, 10);
+  saveShelfToStorage();
+  render();
 }
 
 interface TimerState {
@@ -113,6 +198,7 @@ const ALERT_DEDUP_MS = 10_000;
 const MAX_ALERT_QUEUE = 4;
 let shelfItems: ShelfItem[] = [];
 let isDragHovering = false;
+let dragOutActive = false;
 let timerState: TimerState | null = null;
 
 function isReportAlert(alert: IslandAlert): boolean {
@@ -376,11 +462,15 @@ function render(): void {
       return;
     }
     if (shelfItems.length > 0 && !hasMedia) {
+      const lead = shelfItems[0];
+      const leadThumb = lead?.iconDataUrl
+        ? `<div class="isl-mini-cv"><img src="${esc(lead.iconDataUrl)}" alt="" /></div>`
+        : `<span style="font-size:14px">${shelfFallbackIcon(lead?.kind)}</span>`;
       pill.innerHTML =
         `<div class="isl-compact">` +
-        `<span style="font-size:14px">📎</span>` +
+        leadThumb +
         `<div class="isl-mid"><span class="isl-title-sm">Ngăn kéo · ${shelfItems.length} file</span></div>` +
-        `<span style="font-size:10.5px;color:var(--acc);font-weight:700">Mở</span>` +
+        `<span style="font-size:10.5px;color:var(--acc);font-weight:700">Kéo / Copy</span>` +
         `</div>`;
       return;
     }
@@ -417,17 +507,35 @@ function render(): void {
   if (shelfItems.length > 0 && !timerState) {
     pill.innerHTML =
       `<div class="isl-shelf-wrap">` +
-      `<div class="isl-shelf-hd"><b>📎 Ngăn kéo tạm (${shelfItems.length} file)</b><div style="display:flex;gap:5px"><button type="button" class="isl-shelf-mini" data-pomo-start="25">⏱️ 25p</button><button type="button" class="isl-shelf-mini" data-shelf-clear="1">Xóa hết</button></div></div>` +
+      `<div class="isl-shelf-hd">` +
+      `<b>📎 Ngăn kéo (${shelfItems.length})</b>` +
+      `<div class="isl-shelf-hd-acts">` +
+      `<button type="button" class="isl-shelf-mini accent" data-shelf-drag-all="1" title="Giữ & kéo nút này ra Zalo, Explorer, Chrome... để thả tất cả file">🧲 Kéo hết</button>` +
+      `<button type="button" class="isl-shelf-mini" data-shelf-cp-all="1" title="Copy toàn bộ file thật (Ctrl+V dán thẳng file)">📋 Copy file</button>` +
+      `<button type="button" class="isl-shelf-mini" data-shelf-clear="1" title="Xóa hết ngăn kéo">✕</button>` +
+      `</div></div>` +
       `<div class="isl-shelf-list">` +
       shelfItems
-        .map(
-          (it) =>
-            `<div class="isl-shelf-item" title="${esc(it.path)}">` +
-            `<span class="isl-shelf-name" data-shelf-open="${esc(it.id)}">📄 ${esc(it.name)}</span>` +
-            `<button type="button" class="isl-shelf-mini" data-shelf-cp="${esc(it.id)}" title="Copy đường dẫn">📋</button>` +
-            `<button type="button" class="isl-shelf-mini" data-shelf-rm="${esc(it.id)}" title="Xóa">✕</button>` +
+        .map((it) => {
+          const thumbHtml = it.iconDataUrl
+            ? `<img class="isl-shelf-thumb${it.kind === "image" ? " photo" : ""}" src="${esc(it.iconDataUrl)}" alt="" draggable="false" />`
+            : `<span class="isl-shelf-ico">${shelfFallbackIcon(it.kind)}</span>`;
+          const sub = it.sizeLabel ? `<span>${esc(it.sizeLabel)}</span>` : "";
+          return (
+            `<div class="isl-shelf-item" data-shelf-drag="${esc(it.id)}" title="Giữ & kéo để thả file ra app khác · Bấm tên để mở&#10;${esc(it.path)}">` +
+            thumbHtml +
+            `<div class="isl-shelf-meta" data-shelf-open="${esc(it.id)}">` +
+            `<b class="isl-shelf-name">${esc(it.name)}</b>` +
+            sub +
+            `</div>` +
+            `<div class="isl-shelf-acts">` +
+            `<button type="button" class="isl-shelf-mini" data-shelf-cp="${esc(it.id)}" title="Copy file thật (Ctrl+V vào Zalo, Explorer, Discord...)">📋</button>` +
+            `<button type="button" class="isl-shelf-mini" data-shelf-reveal="${esc(it.id)}" title="Mở vị trí trong Explorer">📂</button>` +
+            `<button type="button" class="isl-shelf-mini" data-shelf-rm="${esc(it.id)}" title="Bỏ khỏi ngăn kéo">✕</button>` +
+            `</div>` +
             `</div>`
-        )
+          );
+        })
         .join("") +
       `</div></div>`;
     return;
@@ -508,6 +616,7 @@ wrap.addEventListener("mouseenter", () => {
 
 wrap.addEventListener("mouseleave", () => {
   isHovered = false;
+  if (dragOutActive) return;
   window.clearTimeout(leaveTimer);
   if (activeAlert) {
     clearAlertTimers();
@@ -581,12 +690,42 @@ pill.addEventListener("click", (e) => {
 
   if (target.closest("[data-shelf-clear]")) {
     shelfItems = [];
+    saveShelfToStorage();
+    if (isIslandHiddenWhenIdle()) {
+      expanded = false;
+      void setDynamicIsland(true, false, false);
+    }
     render();
+    return;
+  }
+
+  if (target.closest("[data-shelf-cp-all]")) {
+    const allPaths = shelfItems.map((x) => x.path);
+    void copyFilesToClipboard(allPaths).then((cnt) => {
+      showTransientAlert({
+        id: `sh_cp_all_${Date.now()}`,
+        title: `📋 Đã copy ${cnt ?? allPaths.length} file thật`,
+        body: "Nhấn Ctrl+V vào Explorer, Zalo, Discord, Chrome...",
+        urgency: "info",
+        durationSec: 3,
+      });
+    });
+    return;
+  }
+
+  const shelfReveal = target.closest<HTMLElement>("[data-shelf-reveal]");
+  if (shelfReveal?.dataset.shelfReveal) {
+    const item = shelfItems.find((x) => x.id === shelfReveal.dataset.shelfReveal);
+    if (item) void revealInExplorer(item.path);
     return;
   }
 
   const shelfOpen = target.closest<HTMLElement>("[data-shelf-open]");
   if (shelfOpen?.dataset.shelfOpen) {
+    if (suppressNextShelfClick) {
+      suppressNextShelfClick = false;
+      return;
+    }
     const item = shelfItems.find((x) => x.id === shelfOpen.dataset.shelfOpen);
     if (item) void executeMacro("app", item.path);
     return;
@@ -596,13 +735,14 @@ pill.addEventListener("click", (e) => {
   if (shelfCp?.dataset.shelfCp) {
     const item = shelfItems.find((x) => x.id === shelfCp.dataset.shelfCp);
     if (item) {
-      void setClipboardText(item.path);
-      showTransientAlert({
-        id: `sh_cp_${Date.now()}`,
-        title: "📋 Đã copy đường dẫn",
-        body: item.name,
-        urgency: "info",
-        durationSec: 3,
+      void copyFilesToClipboard([item.path]).then(() => {
+        showTransientAlert({
+          id: `sh_cp_${Date.now()}`,
+          title: "📋 Đã copy file thật",
+          body: `${item.name} · Ctrl+V dán thẳng vào app khác`,
+          urgency: "info",
+          durationSec: 3,
+        });
       });
     }
     return;
@@ -611,6 +751,11 @@ pill.addEventListener("click", (e) => {
   const shelfRm = target.closest<HTMLElement>("[data-shelf-rm]");
   if (shelfRm?.dataset.shelfRm) {
     shelfItems = shelfItems.filter((x) => x.id !== shelfRm.dataset.shelfRm);
+    saveShelfToStorage();
+    if (shelfItems.length === 0 && isIslandHiddenWhenIdle()) {
+      expanded = false;
+      void setDynamicIsland(true, false, false);
+    }
     render();
     return;
   }
@@ -708,16 +853,78 @@ void safeListen<{ paths?: string[] }>("island:file-drop", (payload) => {
     render();
     return;
   }
-  for (const p of paths) {
-    if (!p || shelfItems.some((x) => x.path.toLowerCase() === p.toLowerCase())) continue;
-    const name = p.split(/[\\/]/).pop() || p;
-    shelfItems.unshift({ id: `sh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name, path: p });
-  }
-  shelfItems = shelfItems.slice(0, 8);
   expanded = true;
   void setDynamicIsland(true, true, true);
-  render();
+  void hydrateShelfPaths(paths, true);
 });
+
+// Native Windows OLE Drag-Out: grab any file card (or "Kéo hết") and drag straight out of Island
+// into Explorer, Desktop, Zalo, Telegram, Chrome, Discord, Photoshop, etc.
+let suppressNextShelfClick = false;
+let pendingDragPaths: string[] | null = null;
+let pendingDragStart = { x: 0, y: 0 };
+
+pill.addEventListener("mousedown", (e) => {
+  if (e.button !== 0 || dragOutActive) return;
+  const target = e.target as HTMLElement | null;
+  if (!target) return;
+
+  if (target.closest("[data-shelf-drag-all]")) {
+    if (!shelfItems.length) return;
+    pendingDragPaths = shelfItems.map((x) => x.path);
+    pendingDragStart = { x: e.clientX, y: e.clientY };
+    return;
+  }
+
+  // Don't hijack mini action buttons (copy / reveal / remove)
+  if (target.closest("button")) return;
+  const card = target.closest<HTMLElement>("[data-shelf-drag]");
+  if (card?.dataset.shelfDrag) {
+    const item = shelfItems.find((x) => x.id === card.dataset.shelfDrag);
+    if (item) {
+      pendingDragPaths = [item.path];
+      pendingDragStart = { x: e.clientX, y: e.clientY };
+    }
+  }
+});
+
+window.addEventListener("mousemove", (e) => {
+  if (!pendingDragPaths || dragOutActive) return;
+  const dist = Math.hypot(e.clientX - pendingDragStart.x, e.clientY - pendingDragStart.y);
+  if (dist < 6) return;
+  const paths = pendingDragPaths;
+  pendingDragPaths = null;
+  dragOutActive = true;
+  suppressNextShelfClick = true;
+  void startFileDrag(paths).finally(() => {
+    dragOutActive = false;
+    window.setTimeout(() => {
+      suppressNextShelfClick = false;
+    }, 120);
+    if (!isHovered && expanded) {
+      expanded = false;
+      void setDynamicIsland(true, false, !isIslandHiddenWhenIdle());
+      render();
+    }
+  });
+});
+
+window.addEventListener("mouseup", () => {
+  pendingDragPaths = null;
+});
+
+// Re-hydrate persisted shelf items on Island startup
+try {
+  const savedRaw = window.localStorage.getItem(SHELF_STORAGE_KEY);
+  if (savedRaw) {
+    const savedPaths = JSON.parse(savedRaw);
+    if (Array.isArray(savedPaths) && savedPaths.length > 0) {
+      void hydrateShelfPaths(savedPaths, false);
+    }
+  }
+} catch {
+  // ignore corrupted storage
+}
 
 void safeListen<{ action?: "start" | "toggle" | "stop"; minutes?: number; label?: string }>(
   "island:timer",

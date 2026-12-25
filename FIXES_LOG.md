@@ -1,6 +1,7 @@
 # AntiSky Dock Pro 2 — Nhật ký sửa lỗi & Ràng buộc tương thích (Win 10 & Win 11)
 
 > **Quy tắc làm việc bắt buộc trước khi sửa code:**
+>
 > 1. Luôn `git fetch upstream` và `git pull` / `merge --ff-only upstream/main` để đồng bộ thay đổi mới nhất trước khi chỉnh sửa.
 > 2. Mọi thay đổi Win32 / DWM / WebView2 / CSS **bắt buộc tương thích cả Windows 10 và Windows 11**.
 > 3. Đọc kỹ các bất biến (invariants) dưới đây để không làm hỏng lại các lỗi đã khắc phục.
@@ -8,6 +9,7 @@
 ---
 
 ## 0. Autostart khi di chuyển thư mục Portable (PR #1)
+
 - **Nguyên nhân:** `is_autostart_enabled()` trước đây chỉ kiểm tra khóa `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\antiSkyDock` có tồn tại hay không, không đối chiếu với `std::env::current_exe()`. Khi người dùng di chuyển thư mục portable sang vị trí mới, Windows không khởi chạy được app lúc boot nhưng Settings vẫn báo đang bật.
 - **Đã sửa:**
   - `src-tauri/src/win/autostart.rs`: `is_autostart_enabled()` kiểm tra giá trị `REG_SZ` khớp `current_exe()`; thêm `sync_autostart_path_on_boot()` tự cập nhật Registry nếu phát hiện đường dẫn cũ bị lệch.
@@ -17,6 +19,7 @@
 ---
 
 ## 1. Lỗi Windows 10 render thanh xám / viền lỗi khi hover Dock
+
 - **Nguyên nhân:**
   1. `SetWindowRgn(..., true)` ép GDI Windows 10 vẽ lại (`WM_ERASEBKGND`) vùng nền xám trước khi WebView2 kịp composite frame trong suốt.
   2. Khi hover trong chế độ `pro2-unified` hoặc 3-pill, `syncHitRegionsNow()` mở rộng vùng hit-region lên tận `y = 0` toàn bộ chiều ngang Dock, tạo vùng GDI rỗng lớn phía trên Dock trên Win 10.
@@ -30,6 +33,7 @@
 ---
 
 ## 2. Dời Lịch & Popup Thời tiết / Media vào trong cho cân đối
+
 - **Nguyên nhân:** `weather` dùng offset `dockLeftEdge + 134` (lệch trái vì popup rộng `322px`, nửa chiều rộng là `161px`), `cal` bám sát mép phải icon lịch nên nhô ra ngoài mép Dock, và nhánh `"top"` trong `compute_anchored_popup_pos` không trừ `pw` khi `center_on_anchor = false`.
 - **Đã sửa:**
   - `src/components/pro2-bar.ts`: chỉnh `weather` sang `dockLeftEdge + 169` (`161 + 8px` lùi vào trong), `media` sang `dockLeftEdge + 178` (`170 + 8px`), và `cal` kẹp `Math.min(Math.round(r.right), dockRightEdge - 16)`.
@@ -39,6 +43,7 @@
 ---
 
 ## 3. Lỗi mất Widget nhạc & đồng hồ Desktop khi bấm `Win + D`
+
 - **Nguyên nhân:** `desktopwidget` đặt `HWND_BOTTOM`, nên khi bấm `Win + D` (Show Desktop), Windows đẩy/ẩn cửa sổ hoặc đưa `WorkerW`/`Progman` lên trước `desktopwidget` mà không có cơ chế khôi phục Z-order tương đối trên Desktop.
 - **Đã sửa:**
   - `src-tauri/src/core/state.rs`: thêm `DESKTOP_WIDGET_ON: AtomicBool`.
@@ -49,6 +54,7 @@
 ---
 
 ## 4. Lỗi Popup bị hiện 3 nút mặc định của Windows (`— □ ×`)
+
 - **Nguyên nhân:** Tauri v2 trên Windows (đặc biệt Win 10 và Win 11 24H2) có thể giữ hoặc khôi phục style `WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME` trên HWND frameless khi khởi tạo hoặc đổi backdrop/size.
 - **Đã sửa:**
   - `src-tauri/src/win/vibrancy.rs`: thêm `strip_native_caption_buttons(window, keep_thickframe)` xóa các cờ caption/system-menu/min/max (và `WS_THICKFRAME` nếu `!keep_thickframe`) kèm `SWP_FRAMECHANGED`; gọi tự động trong `apply_acrylic_backdrop`.
@@ -59,6 +65,7 @@
 ---
 
 ## 5. `Alt + Space` mở Quick Launcher bị mất focus
+
 - **Nguyên nhân:**
   1. `Alt + Space` đi qua đường dynamic hotkey → emit `"hotkey:fired"` về JS `dock` rồi mới IPC ngược lại Rust `toggle_launcher_window` (tốn thêm round-trip và dễ mất quyền `SetForegroundWindow`).
   2. Lúc mở `launcher`, `wake_webview_visibility` chạy bất đồng bộ qua `run_on_main_thread` trong khi `win.show()` và `bring_popup_above_dock` chạy trước; ngoài ra khi phím `Alt` nhả ra, Windows có thể trả focus về menu bar/cửa sổ nền.
@@ -72,6 +79,7 @@
 ---
 
 ## 6. Ảnh thumbnail YouTube đôi lúc lấy nhầm logo Cốc Cốc
+
 - **Nguyên nhân:** Trình duyệt (nhất là Cốc Cốc / Chrome) thường đẩy logo trình duyệt qua Windows GSMTC trong vài giây đầu khi đổi video, trước khi tải xong ảnh bìa YouTube. `win/media.rs` trước đây cache vĩnh viễn `cover_data_url` đầu tiên theo `title|artist`, và `pro2-bar.ts` chưa ưu tiên `i.ytimg.com/vi/<id>/hqdefault.jpg` từ tab trình duyệt như `now-playing-widget.ts`.
 - **Đã sửa:**
   - `src-tauri/src/win/media.rs`: cache lưu kèm `(first_seen_secs, raw_bytes_len)`; trong 12 giây đầu hoặc khi ảnh nhỏ `< 12KB` vẫn re-poll GSMTC để thay thế ngay khi trình duyệt cập nhật ảnh bìa thật.
@@ -82,13 +90,15 @@
 ---
 
 ## 7. Bỏ 2 tùy chọn "Ghim cố định sát cạnh" và "Tạm ẩn Taskbar gốc"
+
 - **Đã sửa:**
-  - `src/windows/settings/main.ts`: gỡ bỏ 2 dòng toggle `pinnedBar` và `hideTaskbarOnly` khỏi mục *Thanh Taskbar Windows* (chỉ giữ *Thay thế hoàn toàn* và *Tự ẩn dock khi chơi game / xem phim*).
+  - `src/windows/settings/main.ts`: gỡ bỏ 2 dòng toggle `pinnedBar` và `hideTaskbarOnly` khỏi mục _Thanh Taskbar Windows_ (chỉ giữ _Thay thế hoàn toàn_ và _Tự ẩn dock khi chơi game / xem phim_).
   - `src/core/store.ts`: ép `pinnedBar = false` và `hideTaskbarOnly = false` khi hydrate `state.json` cũ để người dùng từng bật trước đó không bị kẹt trạng thái ẩn.
 
 ---
 
 ## 8. Triệt để lỗi nháy 3 nút mặc định Windows (`— □ ×`) trước khi tự ẩn trên mọi popup/form riêng
+
 - **Nguyên nhân:** Ở một số popup/form (`settings`, `calendar`, `contextmenu`, `preview`, v.v.), `strip_native_caption_buttons` trước đó chỉ chạy lúc `.setup` hoặc sau khi `.show()`, và vẫn còn cờ `WS_BORDER | WS_DLGFRAME` hoặc DWM transition animation nên Windows kịp vẽ 1 frame thanh tiêu đề có 3 nút `— □ ×` rồi mới ẩn.
 - **Đã sửa:**
   - `src-tauri/src/win/vibrancy.rs` (`strip_native_caption_buttons`): xóa thêm `WS_BORDER | WS_DLGFRAME` và set `DWMWA_TRANSITIONS_FORCEDISABLED = 1` để tắt animation chuyển cảnh non-client của DWM.
@@ -98,6 +108,7 @@
 ---
 
 ## 9. Lỗi hover vào thanh icon Dock bị cắt chữ / cắt góc trên
+
 - **Nguyên nhân:** Khi giới hạn `centerHeadroomRect` / `centerTop` ở mức `cr.top - 42` và lề ngang `18px–26px`, phần chữ tooltip và icon phóng đại (`mag`) nổi lên trên bị `SetWindowRgn` cắt mất phần đỉnh.
 - **Đã sửa:**
   - `src/components/pro2-bar.ts` (`syncHitRegionsNow`): khi `isCenterHovered = true`, mở `headTop = 0` và mở rộng ngang `±48px` **chỉ riêng** cho `centerPill` (vẫn giữ `capsuleRect` sát pill trong `pro2-unified`, kết hợp `SetWindowRgn(..., false)` để không bị vệt xám Win 10).
@@ -106,6 +117,7 @@
 ---
 
 ## 10. Lỗi nút "Khởi động lại với quyền Admin" không tự mở lại
+
 - **Nguyên nhân:** `restart_as_admin` gọi `ShellExecuteW("runas")` rồi `app.exit(0)`. Tiến trình mới (Admin) chạy song song khi tiến trình cũ chưa kịp thoát và giải phóng mutex `Local\antiSky_Dock_SingleInstance_v1`, khiến tiến trình Admin tưởng đã có instance chạy nên tự thoát ngay (`AlreadyRunning => return`), đồng thời không dọn AppBar/Taskbar trước khi thoát.
 - **Đã sửa:**
   - `src-tauri/src/commands/system.rs` (`restart_as_admin`): truyền tham số `--restart-admin` cho `ShellExecuteW`, dọn `remove_appbar()` và khôi phục Taskbar (nếu đang ẩn) trước `app.exit(0)`.
@@ -115,6 +127,7 @@
 ---
 
 ## 11. Tối ưu `Alt + Space` (focus chắc chắn + mở tức thì, không nặng)
+
 - **Nguyên nhân:**
   1. Cửa sổ `launcher` bị `trim_hidden_window_memory` (`K32EmptyWorkingSet`) sau khi boot, mỗi 5 phút, và mỗi lần đóng → mở lại bị page-fault WebView2 gây khựng/nặng.
   2. `launcher:opened` gọi `buildResults()` nhiều lần liên tiếp cho từng event (`tabs:sync`, `clips:sync`, `shortcuts:sync`, `opened`) và spam 3 timer `focusSearchInput()` qua IPC.
@@ -128,6 +141,7 @@
 ---
 
 ## 12. Tối ưu WebView2 (giảm RAM/GPU, 0% gây khựng khi thao tác)
+
 - **Mục tiêu:** Giảm số lượng WebView2 thường trực từ 7 xuống 4 (`dock`, `launcher`, `contextmenu`, `preview`), loại bỏ page-fault khi mở popup và hạ tải GPU khi idle.
 - **Đã sửa:**
   - **Gộp `calendar` vào `contextmenu`:** Tạo `src/windows/contextmenu/calendar-view.ts`, thêm mode `"calendar"` trong `src/windows/contextmenu/main.ts`, điều hướng `toggle_calendar_window` và `hide_window("calendar")` trong `src-tauri/src/commands/windows.rs` sang `contextmenu`, cập nhật `closeActivePopup()` ở `src/components/pro2-bar.ts`.
@@ -140,6 +154,7 @@
 ---
 
 ## 13. Lỗi tắt cửa sổ phụ / popup làm tắt luôn cả Dock
+
 - **Nguyên nhân:**
   1. `--renderer-process-limit=2` trong `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` ép nhiều cửa sổ WebView2 dùng chung renderer process với `dock`; khi đóng/destroy cửa sổ phụ có thể kéo theo renderer của `dock` hoặc kích hoạt `RunEvent::ExitRequested { code: None }`.
   2. Gọi `win.destroy()` đồng bộ ngay bên trong luồng Tauri IPC (`toggle_settings_window`, `hide_window`, `toggle_video_player`, `sync_desktop_widget`, `position_dynamic_island`) dễ gây lỗi giải phóng COM WebView2.
@@ -153,6 +168,7 @@
 ---
 
 ## 14. Fix gốc rễ `WS_POPUP` cho vệt 24px Win10 khi hover, 3 nút popup, delay Settings & focus `Alt + Space`
+
 - **Nguyên nhân gốc rễ:**
   1. Cửa sổ frameless của Tauri trên Windows mặc định mang style `WS_OVERLAPPED` (chứ không phải `WS_POPUP`), nên khi mở rộng `SetWindowRgn` lên `y = 0` hoặc hiện popup/settings mới, DWM Windows 10/11 vẫn dự trữ vùng non-client 24px trên cùng → gây ra thanh xanh nhạt 24px ở `y = 0` khi hover Dock và làm nháy 3 nút `— □ ×` ở góc trên phải khi popup vừa hiện.
   2. `trim_hidden_window_memory` gọi `SetIsVisible(false)` lên `contextmenu` / `preview` / `launcher`, khiến lúc mở lại cửa sổ bị lộ 1–3 frame nền trắng/khung cũ trước khi WebView2 composite lại.
@@ -167,6 +183,7 @@
 ---
 
 ## 15. Định vị & co giãn popup theo phần tử cha thay cho fix cứng pixel
+
 - **Nguyên nhân:**
   1. `pro2-bar.ts` từng cộng bù pixel cứng (`dockLeftEdge + 169`, `dockLeftEdge + 178`, `dockRightEdge - 16`) để căn popup Thời tiết/Media/Lịch, dễ lệch khi đổi kích thước popup hoặc trên màn hình nhỏ.
   2. Các lệnh `show_*_popup`, `toggle_calendar_window`, `toggle_launcher_window` nhân thẳng kích thước logic với `m.scale` mà không kẹp theo kích thước màn hình (`m.w`, `m.h`), có thể tràn màn hình 1280×720 / 1366×768 hoặc DPI 150%+.
@@ -179,6 +196,7 @@
 ---
 
 ## 16. Chặn triệt để thanh tiêu đề GDI cổ điển Win10 (`_ □ ×` & vệt 24px khi hover) bằng `SetWindowSubclass`
+
 - **Nguyên nhân:** Trên Windows 10, gọi `SetWindowRgn` (để bo góc popup hoặc cắt hit-region của `dock`) khiến Windows tắt DWM non-client và chuyển sang vẽ non-client bằng GDI cổ điển. Khi popup active (`WM_NCACTIVATE` / `WM_NCPAINT`) hoặc khi `dock` mở rộng vùng hit-region lên `y = 0` lúc hover icon, `DefWindowProcW` tự vẽ thanh tiêu đề 24px kèm 3 nút `_ □ ×` đè lên phần trên cửa sổ.
 - **Đã sửa:**
   - `src-tauri/src/win/vibrancy.rs`: thêm `install_frameless_subclass(hwnd)` dùng `SetWindowSubclass` chặn `WM_NCPAINT` (`0`), `WM_NCACTIVATE` (`1`), `WM_NCCALCSIZE` (`0` khi `wparam != 0`), và tự gỡ khi `WM_NCDESTROY`; gọi trong `strip_native_caption_buttons` và cuối `configure_overlay_window`.
@@ -189,6 +207,7 @@
 ---
 
 ## 17. Chặn lỗi Dock tự ẩn mất dạng khi `autoHideMode = "line"`
+
 - **Nguyên nhân:** `state.json` còn lưu `autoHideMode: "line"`, nhưng cửa sổ `"restore"` đã bị gỡ bỏ từ `v2.0.1`, khiến sau ~6s idle hoặc chuyển cửa sổ thì `visibility-fsm.ts` gọi `set_dock_off(true)` làm `dock` ẩn đi (`VIS=False`) và không có thanh khôi phục để bật lại.
 - **Đã sửa:**
   - `src/core/store.ts` (`hydrate`): tự động migrate `autoHideMode === "line"` về `"off"`.
@@ -198,6 +217,7 @@
 ---
 
 ## 18. Bấm lần 2 vào app đang mở để thu nhỏ (`SW_MINIMIZE`) & toggle đóng popup khi bấm lại
+
 - **Nguyên nhân:**
   1. Khi bấm vào icon app trên Dock, cửa sổ `dock` tạm nhận focus hoặc `pro2-bar.ts` truyền `forceFocus = true` nên `activate_or_launch_app` luôn gọi `ShowWindow(SW_SHOW)` thay vì `SW_MINIMIZE`.
   2. Khi popup (`contextmenu` / `calendar` / `folder`) đang mở và người dùng bấm lại chính nút mở đó trên Dock, `outside-click` watcher (40ms) hoặc `blur` đóng popup ngay trước khi sự kiện `click` tới `pro2-bar.ts`, khiến `openPopupKey` vừa bị reset về `null` và click lại mở popup thêm lần nữa (repeat).
@@ -209,6 +229,7 @@
 ---
 
 ## 19. Khắc phục triệt để focus `Alt + Space` vào ô tìm kiếm `#ln-q`
+
 - **Nguyên nhân:**
   1. `SetFocus(Chrome_RenderWidgetHostHWND)` trước đó gọi thẳng từ main thread nhưng `Chrome_RenderWidgetHostHWND` của WebView2 có thể chạy trên thread khác, nên `SetFocus` cross-thread bị Windows bỏ qua nếu chưa `AttachThreadInput`.
   2. `focus_webview_controller` trước đó bọc lại trong `app.run_on_main_thread` nên bị trễ 1 tick sau `SetForegroundWindow`, đồng thời không chặn `WM_SYSCOMMAND(SC_KEYMENU)` khi nhả phím `Alt`.
@@ -223,6 +244,7 @@
 ---
 
 ## 20. Sửa System Tray (`Shell_TrayWnd` forwarding, mở app từ tray không tắt/thao tác được, Zalo ẩn tray & thông báo)
+
 - **Nguyên nhân:**
   1. `tray_wnd_proc` luôn trả về `LRESULT(1)` thay vì trả về kết quả thật từ `SendMessageTimeoutW` tới `Shell_TrayWnd` của `explorer.exe`, làm `Shell_NotifyIconGetRect` (`dwData == 3`, dùng bởi Zalo/Electron để định vị thông báo) và `Shell_NotifyIconW` nhận sai kết quả.
   2. `taskbar.rs` và `status.rs` gọi `FindWindowW("Shell_TrayWnd", None)` nên bị trúng cửa sổ host `0x0` của chính antiSky Dock thay vì `explorer.exe`.
@@ -238,6 +260,7 @@
 ---
 
 ## 21. Sửa không bấm dừng được YouTube từ Dock trên một số máy / trình duyệt Chromium
+
 - **Nguyên nhân:**
   1. `media_command` chỉ gọi `TryTogglePlayPauseAsync()` và bỏ qua kết quả `false`; nhiều trình duyệt Chromium (Chrome / Edge / Cốc Cốc) trên Win 10/11 đặt `IsPlayPauseToggleEnabled = false` dù vẫn hỗ trợ `TryPauseAsync()` / `TryPlayAsync()`.
   2. `GetCurrentSession()` có thể trỏ sang session khác đang pause thay vì tab YouTube đang phát; đồng thời `commands/media.rs` đọc lại `get_media_state()` ngay ở `0ms` trước khi trình duyệt kịp cập nhật `PlaybackStatus`.
@@ -249,6 +272,7 @@
 ---
 
 ## 22. Loại bỏ vùng "bóng ma" vô hình (`HWND_TOPMOST`) chặn click vào app khác
+
 - **Nguyên nhân:**
   1. `Pro2Bar` mở rộng vùng `SetWindowRgn` của cửa sổ `dock` lên `y = 0` (`160–340px` phía trên thanh Dock) khi `isCenterHovered = true`; nếu chuột rời khỏi Dock nhanh hoặc chuyển app mà `pointerleave` bị hụt, `isCenterHovered` bị kẹt `true`, tạo vùng trong suốt chặn click ngay phía trên Dock.
   2. `show_start_menu_popup` thiếu `spawn_ctxmenu_outside_click_watcher(&app)`, và `contextmenu` có thể còn hiển thị rỗng nếu đóng/mở nhanh lệch nhịp.
@@ -263,10 +287,11 @@
 ---
 
 ## 23. Sửa thiếu icon System Tray (Zalo/Figma/Bluetooth), kẹt app Delphi (XAMPP) & sự kiện `Win + D`
+
 - **Nguyên nhân:**
   1. `antiSky Tray Host` (`Shell_TrayWnd`) dùng `WINDOW_STYLE(0)` và không mở `ChangeWindowMessageFilterEx(WM_COPYDATA, MSGFLT_ALLOW)`, nên khi Dock chạy Admin hoặc sau khi `explorer.exe` nâng lại Z-order, các app quyền thường (`Zalo`, `Figma`, `Bluetooth`) bị UIPI chặn `WM_COPYDATA` hoặc `FindWindowW("Shell_TrayWnd")` rơi về Explorer.
   2. Với app `v0/v3` như `xampp-control` (Delphi `TTrayIcon`), gửi `WM_LBUTTONDOWN` + `WM_LBUTTONUP` trước khi gửi `WM_LBUTTONDBLCLK` kích hoạt `TrackPopupMenu` ẩn làm treo vòng lặp thông điệp của `TfMain` (không thao tác/bấm `X` được).
-  3. Khi nhấn `Win + D` (Show Desktop), Windows nâng `WorkerW`/`Progman` (chứa `SHELLDLL_DefView`) lên trên các cửa sổ thường nhưng không thu nhỏ `IsIconic` một số cửa sổ, nên `EnumWindows` trong `fullscreen.rs` vẫn đếm các cửa sổ nằm *dưới* Desktop làm Dock kẹt `pro2-maximized` / intellihide; đồng thời `keep_desktop_widget_visible_on_desktop` chỉ chạy khi `GetForegroundWindow()` là `WorkerW`/`Progman`.
+  3. Khi nhấn `Win + D` (Show Desktop), Windows nâng `WorkerW`/`Progman` (chứa `SHELLDLL_DefView`) lên trên các cửa sổ thường nhưng không thu nhỏ `IsIconic` một số cửa sổ, nên `EnumWindows` trong `fullscreen.rs` vẫn đếm các cửa sổ nằm _dưới_ Desktop làm Dock kẹt `pro2-maximized` / intellihide; đồng thời `keep_desktop_widget_visible_on_desktop` chỉ chạy khi `GetForegroundWindow()` là `WorkerW`/`Progman`.
 - **Đã sửa:**
   - `src-tauri/src/win/systray.rs`: tạo `antiSky Tray Host` với `WS_POPUP` + `ChangeWindowMessageFilterEx(hwnd, WM_COPYDATA, MSGFLT_ALLOW, None)`; thêm `ensure_host_above_explorer_tray()` gọi trước `TaskbarCreated` (`SendNotifyMessageW` + `PostMessageW`) và trong `list_tray_icons()`; trong `invoke_tray_icon`, gửi thẳng `WM_LBUTTONDBLCLK` + `WM_LBUTTONUP` (không gửi `WM_LBUTTONUP` trước) cho app `v0/v3` không phải IME/hệ thống, và gửi `WM_NULL` sau chuột phải (`KB135788`).
   - `src-tauri/src/win/fullscreen.rs`: thêm `is_desktop_shell_window` dừng `EnumWindows` (`return BOOL(0)`) ngay khi gặp `WorkerW`/`Progman` sở hữu `SHELLDLL_DefView` để mọi cửa sổ nằm dưới Desktop sau `Win + D` không kích hoạt `maximized`/`overlap`.
@@ -276,6 +301,7 @@
 ---
 
 ## 24. Highlight thẻ tab khi hover & mở/thu nhỏ tuần tự khi ứng dụng có nhiều cửa sổ
+
 - **Nguyên nhân:**
   1. `.pv-multi-card` chưa có trạng thái `:hover` rõ ràng nên khi rê chuột vào 1 trong nhiều thẻ preview của cùng app, người dùng khó nhận biết thẻ nào đang được chọn.
   2. `app.windows` theo thứ tự Z-order của `EnumWindows` nên thứ tự thẻ preview bị đảo khi chuyển cửa sổ, và click vào icon nhiều cửa sổ chỉ xoay vòng focus mãi mà không thu nhỏ tuần tự từng cửa sổ xuống.
@@ -288,6 +314,7 @@
 ---
 
 ## 25. Khử giật 1 tick khi hover qua lại giữa các preview ứng dụng trên Dock
+
 - **Nguyên nhân:**
   1. `show_window_preview` và `show_multi_window_preview` gọi `pv.set_size(...)` rồi `pv.set_position(...)` tách rời trước khi `attach_thumbnail`, khiến Windows vẽ 1 frame ở kích thước/vị trí cũ rồi mới nhảy sang vị trí mới.
   2. `pro2-bar.ts` dùng cùng độ trễ `340ms` khi chuyển từ app này sang app khác lúc preview đang mở, nên khi chuột lướt qua khe 4px giữa 2 icon, `scheduleHidePreview(280)` thắng `previewTimer(340)` gây nháy ẩn/hiện 1 tick.
@@ -299,8 +326,9 @@
 ---
 
 ## 26. Khắc phục bật app sau `Win + D` & thông báo UIPI cho app Admin ở traybar
+
 - **Nguyên nhân:**
-  1. Sau `Win + D` (Show Desktop), Windows đưa `WorkerW`/`Progman` (`SHELLDLL_DefView`) lên trên các cửa sổ app mà không thu nhỏ một số cửa sổ, nên `activate_or_launch_app` tưởng app đang `was_active` (hoặc gọi `ShowWindow(SW_SHOW)` / `SetForegroundWindow` bị giữ nguyên thứ tự nằm *dưới* Desktop), khiến app chỉ sáng trên Dock/Taskbar mà không hiện lên giao diện.
+  1. Sau `Win + D` (Show Desktop), Windows đưa `WorkerW`/`Progman` (`SHELLDLL_DefView`) lên trên các cửa sổ app mà không thu nhỏ một số cửa sổ, nên `activate_or_launch_app` tưởng app đang `was_active` (hoặc gọi `ShowWindow(SW_SHOW)` / `SetForegroundWindow` bị giữ nguyên thứ tự nằm _dưới_ Desktop), khiến app chỉ sáng trên Dock/Taskbar mà không hiện lên giao diện.
   2. Các app chạy quyền Admin (`xampp-control`, `EVKey`, `Windows Security`) bị Windows UIPI chặn `PostMessageW` khi antiSky Dock chạy quyền thường, nhưng `safeInvoke` nuốt lỗi nên người dùng không biết lý do.
 - **Đã sửa:**
   - `src-tauri/src/win/windows_tracker.rs`: thêm `is_window_behind_desktop(hwnd)` kiểm tra Z-order trước `WorkerW`/`Progman` có `SHELLDLL_DefView`; không click-to-minimize khi `behind_desktop == true`; gọi `SwitchToThisWindow(hwnd, true)` + `SetWindowPos(hwnd, HWND_TOP, ...)` + `AllowSetForegroundWindow(ASFW_ANY)` để kéo cửa sổ lên trên Desktop ngay cả sau `Win + D`; `close_window` trả về `Err` nếu bị UIPI chặn.
@@ -310,6 +338,7 @@
 ---
 
 ## 27. Sửa lỗi nút "Khởi động lại Admin" (mutex handoff, UAC async, working directory)
+
 - **Nguyên nhân:**
   1. Trong `acquire_single_instance_lock` (`src-tauri/src/main.rs`), khi `CreateMutexW` trả về `ERROR_ALREADY_EXISTS`, code không gọi `CloseHandle(HANDLE(handle))` trước khi trả `AlreadyRunning`, khiến bản Admin mới tự giữ handle mutex cũ trong vòng retry 4 giây rồi tự thoát.
   2. `restart_as_admin` chạy đồng bộ trên UI thread với `lpDirectory = null`, chưa bỏ prefix `\\?\`, chưa ẩn `settings`/hạ `alwaysOnTop` trước UAC và chưa chủ động nhả `INSTANCE_MUTEX_HANDLE` trước `app.exit(0)`.
@@ -322,6 +351,7 @@
 ---
 
 ## 28. Nút thoát hoàn toàn `Dr. Doom`, sửa Z-order `Alt+Tab`, giữ popup System Tray & lăn chuột đổi tab
+
 - **Đã sửa:**
   1. **Nút `Dr. Doom` đóng hoàn toàn Dock:** thêm command `quit_dock_app` ([system.rs](src-tauri/src/commands/system.rs), [lib.rs](src-tauri/src/lib.rs), [tauri-bridge.ts](src/core/tauri-bridge.ts)) nhả `release_instance_mutex()`, gỡ AppBar, khôi phục Windows Taskbar nếu đang ẩn và `app.exit(0)` (+ fallback `std::process::exit(0)`); gắn nút `☠ Dr. Doom` ở sidebar Cài đặt ([settings/main.ts](src/windows/settings/main.ts), [settings-pro.css](src/styles/settings-pro.css)).
   2. **Lỗi `Alt + Tab` làm app đè Dock hoặc mất phần dưới:** trong `workers/mod.rs` (worker `apps`), mỗi lần `fg_seq != last_fg_seq` (`Alt + Tab` / chuyển foreground), tự kiểm tra nếu `replaceTaskbar` đang bật mà AppBar bị rớt (`!win::appbar::is_registered()`) thì đăng ký lại AppBar 48px và gọi `enforce_z_order` trên main thread.
@@ -332,12 +362,14 @@
 ---
 
 ## 29. Bỏ nút ghim video YouTube & thêm icon mở Trung tâm Thông báo Windows ở góc phải
+
 - **Đã sửa:**
   1. **Bỏ toàn bộ khung load Video/YouTube & nút ghim:** xóa slide `.p2-mc-vidpane`, YouTube `<iframe>`, `<video>`, nút chuyển slide camera (`data-mc-slide`), `File`/`YT`/`TikTok`/`📌 Ghim` và các helper đồng bộ YouTube iframe trong `src/windows/contextmenu/main.ts`, chỉ giữ lại phần điều hướng media (ảnh bìa, tên bài/nguồn, thanh tua, nút Trước/Phát-Tạm dừng/Sau).
   2. **Icon Trung tâm Thông báo Windows ở góc phải Dock:** thêm nút chuông (`data-p2="notif"`) ở cuối `#p2-right` trong `src/components/pro2-bar.ts`, nối với `openNotificationCenter` (`src/core/tauri-bridge.ts`) → `open_notification_center` (`src-tauri/src/commands/system.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/win/status.rs`), gửi `Win+N` trên Windows 11 và `Win+A` trên Windows 10.
 - **Bất biến cần giữ:** Giữ phân nhánh `is_windows_11()` (`Win+N` vs `Win+A`) để nút thông báo hoạt động đúng trên cả Windows 10 và Windows 11.
 
 ### #30 · Tùy chỉnh thứ tự & bật/tắt icon chức năng góc phải Dock
+
 - **Files:** `src/core/state.ts`, `src/components/pro2-bar.ts`, `src/windows/dock/main.ts`, `src/windows/settings/main.ts`.
 - **Đã sửa:**
   1. Thêm `rightActions?: RightActionId[]` (`"notif" | "qs" | "taskmgr" | "settings"`) vào `DockSettings` với thứ tự mặc định `["notif", "qs", "taskmgr", "settings"]` (Thông báo → Quick Settings → Task Manager → Dock Settings) và helper `normalizeRightActions`.
@@ -346,6 +378,7 @@
 - **Bất biến cần giữ:** Luôn giữ `display:contents` cho `#p2-actions` và reset `lastHitSig` + resync hit-region mỗi khi danh sách `rightActions` thay đổi để không lệch vùng click trên Win32.
 
 ### #31 · Popup Thông báo riêng kiểu Quick Settings
+
 - **Files:** `src-tauri/Cargo.toml`, `src-tauri/src/win/mod.rs`, `src-tauri/src/win/notifications.rs`, `src-tauri/src/commands/system.rs`, `src-tauri/src/commands/windows.rs`, `src-tauri/src/lib.rs`, `src/core/tauri-bridge.ts`, `src/components/pro2-bar.ts`, `src/windows/contextmenu/main.ts`, `src/styles/popups.css`.
 - **Đã sửa:**
   1. Thêm `win::notifications::list_windows_notifications(30)` đọc bản sao tạm của `%LOCALAPPDATA%\Microsoft\Windows\Notifications\wpndatabase.db` bằng `winsqlite3.dll` (hỗ trợ cả Win 10 & Win 11), parse `<text>` XML toast thành danh sách `WinNotificationItem`.
@@ -355,6 +388,7 @@
 ---
 
 ## 32. Sửa lỗi Win 10 & Win 11: Dock đè app lúc boot, mất Dynamic Island, sóng nhạc kịch trần & Theme không đổi
+
 - **Files:** `src-tauri/src/win/appbar.rs`, `src-tauri/src/commands/dock.rs`, `src-tauri/src/core/window_manager.rs`, `src-tauri/src/workers/mod.rs`, `src-tauri/src/win/audio_viz.rs`, `src/core/tauri-bridge.ts`, `src/windows/dock/main.ts`, `src/windows/island/main.ts`, `src/windows/desktopwidget/main.ts`, `src/windows/desktopwidget/canvas-themes.ts`, `src/windows/settings/main.ts`, `src/styles/pro2.css`.
 - **Nguyên nhân & Đã sửa:**
   1. **Dock đè app/trình duyệt lúc khởi động (cả Win 10 & Win 11):**
@@ -382,6 +416,7 @@
 ---
 
 ## 33. Chặn Desktop Widget hiện trong Alt+Tab, sửa toast/wallpaper accent/preview, thêm Chẩn đoán nhanh & CI + Contract Tests
+
 - **Files:** `src-tauri/src/commands/windows.rs`, `src-tauri/src/commands/system.rs`, `src-tauri/src/core/window_manager.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/win/appbar.rs`, `src-tauri/src/win/audio_viz.rs`, `src/core/state.ts`, `src/core/tauri-bridge.ts`, `src/styles/pro2.css`, `src/windows/island/main.ts`, `src/windows/settings/main.ts`, `src/windows/settings/tabs/system.ts`, `scripts/verify-contracts.mjs`, `.github/workflows/ci.yml`, `package.json`.
 - **Đã sửa & nâng cấp:**
   1. **Desktop Widget hiện trong `Alt+Tab` và nổi đè lên IDE/trình duyệt:** `configure_and_show_desktop_widget` trước đây thêm `WS_EX_TOOLWINDOW` nhưng **không xóa `WS_EX_APPWINDOW`** (trên Win 10/11 `WS_EX_APPWINDOW` thắng và ép cửa sổ vào danh sách `Alt+Tab`). Đã xóa `WS_EX_APPWINDOW`, ẩn-hiện lại kèm `SWP_FRAMECHANGED` để DWM loại khỏi cache `Alt+Tab`, và luôn ép `HWND_BOTTOM` khi `!on_desktop`.
@@ -395,6 +430,7 @@
 ---
 
 ## 34. Chặn triệt để lỗi thanh Dock thỉnh thoảng hiện lại trong `Alt+Tab` (nhất là khi chạy quyền Admin hoặc thoát Fullscreen)
+
 - **Files:** `src-tauri/src/win/vibrancy.rs`, `src-tauri/src/core/window_manager.rs`, `src-tauri/src/workers/mod.rs`, `scripts/verify-contracts.mjs`.
 - **Nguyên nhân:**
   1. `dock` khởi tạo với `"visible": true` trong `tauri.conf.json`; khi `.setup()` gọi `configure_overlay_window(&dock, false)`, hàm này đổi `WS_EX_TOOLWINDOW` trên cửa sổ **đang hiển thị** mà không `SW_HIDE` → `SetWindowLongW` → `SW_SHOWNOACTIVATE`, nên Explorer/DWM (đặc biệt khi chạy quyền Admin) vẫn giữ `dock` trong cache `Alt+Tab`.
@@ -409,6 +445,7 @@
 ---
 
 ## 35. Sửa lỗi Widget Desktop bị ẩn khi bấm vào ứng dụng (cửa sổ nhỏ) và nháy khi bấm `Win+D`
+
 - **Files:** `src-tauri/src/commands/windows/desktop_widget.rs`.
 - **Nguyên nhân:** `keep_desktop_widget_visible_on_desktop` và `configure_and_show_desktop_widget_on_monitor` trước đây ép `SetWindowPos(dw_hwnd, HWND_BOTTOM, ...)` bất cứ khi nào foreground không phải `Progman`/`WorkerW` (`!on_desktop`). Trên Windows 10/11, `HWND_BOTTOM` đẩy `desktopwidget` xuống **dưới cả `Progman`/`WorkerW` (tức nằm sau hình nền Windows)** → cứ bấm vào ứng dụng cửa sổ nhỏ (hoặc bấm lên Dock) là Widget biến mất, rồi khi bấm `Win+D` lại bị giật ngược từ sau hình nền lên gây nháy.
 - **Đã sửa:** Thay bằng `anchor_desktop_widgets_above_host(app, &dw_hwnds)` dùng `GetWindow(desktop_host, GW_HWNDPREV)` để luôn neo cố định `desktopwidget` **ngay phía trên `Progman`/`WorkerW`** và **ngay dưới toàn bộ cửa sổ app thường** (nếu đã đúng chỗ thì bỏ qua 0 lệnh `SetWindowPos` → hết nháy khi `Win+D` và không bao giờ biến mất khi bấm vào ứng dụng!).
@@ -417,6 +454,7 @@
 ---
 
 ## 36. Mở app ở quyền User thường khi Dock chạy Admin, chống bể theme Depth Effect trên ảnh phức tạp & fix triệt để lệch trạng thái/setting sau khi cập nhật
+
 - **Files:** `src-tauri/Cargo.toml`, `src-tauri/src/win/windows_tracker.rs`, `src-tauri/src/win/macros.rs`, `src-tauri/src/commands/dock.rs`, `src-tauri/src/lib.rs`, `src/core/tauri-bridge.ts`, `src/windows/dock/main.ts`, `src/windows/desktopwidget/canvas-themes.ts`, `src/windows/desktopwidget/main.ts`, `src/windows/island/main.ts`.
 - **Nguyên nhân & Đã sửa:**
   1. **Mở app không kế thừa quyền Admin từ Dock:** `activate_or_launch_app`, `open_files_with_app`, `run_macro` trước đây gọi thẳng `ShellExecuteW` từ tiến trình Dock. Đã thêm `launch_unelevated_or_default` dùng COM `IShellWindows` → `IShellDispatch2::ShellExecute` ủy quyền cho `explorer.exe` (quyền Medium/User thường) khi Dock đang chạy Admin (tự fallback `ShellExecuteW` nếu Explorer chưa sẵn sàng).
@@ -429,6 +467,7 @@
 ---
 
 ## 37. Nâng cấp độ ổn định & hiệu năng: 1-Click Re-sync, bỏ polling GDI nền, trạng thái Depth Effect & bàn giao cập nhật an toàn
+
 - **Files:** `src-tauri/src/commands/dock.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/win/shell_guardian.rs`, `src-tauri/src/core/updater.rs`, `src/core/tauri-bridge.ts`, `src/windows/dock/main.ts`, `src/windows/desktopwidget/canvas-themes.ts`, `src/windows/desktopwidget/main.ts`, `src/windows/settings/tabs/system.ts`, `src/windows/settings/tabs/widget.ts`, `src/windows/settings/main.ts`.
 - **Đã triển khai:**
   1. **Mở rộng `get_dock_runtime_state` & nút "Đồng bộ lại ngay":** bổ sung `replaceTaskbarActive`, `appbarReserved`, `desktopWidgetActive`, `isAdmin`; thêm nút **🔄 Đồng bộ lại ngay** trong Cài đặt → Chẩn đoán nhanh và mục **Đồng bộ lại Dock & Widget** trên menu Tray (`dock:force-resync`), đồng thời gọi `syncRuntimeStateFromOS()` cả khi nhận `dock:reposition` sau Sleep/Wake hoặc DisplayChange.
@@ -440,6 +479,7 @@
 ---
 
 ## 38. Sửa lỗi bấm app đang mở trên Dock không bật lên được (Foreground Lock & app Admin như Task Manager)
+
 - **Files:** `src-tauri/src/win/windows_tracker.rs`, `src/core/tauri-bridge.ts`, `src/components/pro2-bar.ts`.
 - **Nguyên nhân:**
   1. Cửa sổ `dock` dùng `WS_EX_NOACTIVATE` nên đôi khi không giữ quyền Foreground Lock; `activate_or_launch_app` trước đây bỏ qua giá trị trả về của `SetForegroundWindow`, không gọi `ShowWindowAsync` / `SwitchToThisWindow(hwnd, true)` / `SendInput(VK_MENU)` fallback khi cửa sổ bị thu nhỏ hoặc bị kẹt sau app khác.
@@ -452,6 +492,7 @@
 ---
 
 ## 39. Tối ưu RAM & GPU cho Desktop Widget Slider và tự giải phóng cửa sổ Settings sau 5 phút ẩn (v2.3.4)
+
 - **Files:** `src/windows/desktopwidget/canvas-themes.ts`, `src/windows/desktopwidget/main.ts`, `src-tauri/src/commands/windows/mod.rs`.
 - **Đã triển khai:**
   1. **Downscale ảnh 4K/8K về đúng kích thước màn hình (`downscaleImageForViewport`):** giải phóng ngay ảnh RGBA gốc sau khi resize, tiết kiệm 50–120 MB RAM/VRAM trên slider ảnh độ phân giải cao.
@@ -463,6 +504,7 @@
 ---
 
 ## 40. Sửa lỗi không quét được Wi-Fi (Win 10 & Win 11 24H2) & lỗi Settings mất trạng thái sau khi auto-destroy
+
 - **Files:** `src-tauri/src/win/wifi.rs`, `src/windows/contextmenu/main.ts`, `src/windows/settings/main.ts`, `src-tauri/src/commands/windows/mod.rs`.
 - **Nguyên nhân & Đã sửa:**
   1. **Không quét được Wi-Fi:** `wifi.rs` trước đây chỉ gọi `netsh wlan show networks mode=bssid` — không kích hoạt quét chủ động (`WlanScan`), dễ lệch ngôn ngữ/codepage Windows và bị chặn trắng danh sách trên Windows 11 24H2 khi tắt quyền Vị trí (Location). Đã nâng cấp sang **Win32 Native `wlanapi.dll`** (`WlanOpenHandle` → `WlanEnumInterfaces` → `WlanScan` → `WlanGetAvailableNetworkList`) đọc thẳng UTF-8 SSID & mức sóng, kèm chuỗi fallback `netsh mode=bssid` → `netsh` thường → tự gộp danh sách **profile Wi-Fi đã lưu** khi Location 24H2 chặn quét chủ động.
@@ -472,6 +514,7 @@
 ---
 
 ## 41. Khóa triệt để lỗi Settings/cửa sổ phụ mất sync sau idle, kẹt Taskbar từ `taskbar.lock` & hoàn thiện bật app Admin / UIPI
+
 - **Files:** `src/windows/settings/main.ts`, `src/windows/launcher/main.ts`, `src/windows/island/main.ts`, `src/windows/desktopwidget/main.ts`, `src-tauri/src/workers/mod.rs`, `src-tauri/src/win/taskbar.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/core/window_manager.rs`, `src-tauri/src/win/windows_tracker.rs`, `src-tauri/src/commands/apps.rs`, `src-tauri/src/commands/windows/popups.rs`, `src/core/tauri-bridge.ts`, `src/components/pro2-bar.ts`, `src/windows/contextmenu/main.ts`, `src/windows/preview/main.ts`.
 - **Đã sửa:**
   1. **Settings & cửa sổ phụ sau idle:** Chặn mutating click trong `settings/main.ts` trước khi `hasHydratedState = true`, nâng fallback `markSettingsReady()` lên `1100ms` (không nháy `DEFAULT_SETTINGS` ở `260ms`); chuyển `launcher`, `island`, `desktopwidget` sang `await safeListen("settings:sync")` trước khi `settings:request`; bỏ `launcher` & `preview` khỏi danh sách `ram-gc` auto-destroy ở `workers/mod.rs` để giữ đúng bất biến #12/#39.
@@ -483,6 +526,7 @@
 ---
 
 ## 42. Depth Effect Studio (duyệt & sửa mask bằng cọ) + Cấu hình & Bộ ảnh riêng cho từng Theme (v2.3.7)
+
 - **Files:** `src/core/state.ts`, `src/windows/desktopwidget/canvas-themes.ts`, `src/windows/desktopwidget/main.ts`, `src/windows/settings/depth-studio.ts`, `src/windows/settings/tabs/widget.ts`, `src/windows/settings/main.ts`, `src/styles/settings-pro.css`, `src/windows/settings/ui-helpers.ts`, `RELEASE_NOTES.md`, `.github/workflows/release.yml`, `src-tauri/src/core/updater.rs`.
 - **Đã triển khai:**
   1. **Per-Theme Presets & Playlists:** Thêm `desktopWidgetThemePresets` (cỡ, X/Y, opacity, màu, Depth, `mediaFolder`, `selectedMedia` riêng từng mẫu) và `desktopWidgetExcludedMedia`; `desktopwidget/main.ts` tự áp dụng khi đổi mẫu hoặc khi `rotateToNextTheme()`.
@@ -493,6 +537,7 @@
 ---
 
 ## 43. Sửa `Alt+S` bị Settings/Dock chặn, Dynamic Island bị Settings che, Wi-Fi list nén bẹp & Changelog bị cắt (v2.3.8)
+
 - **Files:** `src-tauri/src/core/window_manager.rs`, `src/styles/popups.css`, `src/windows/settings/tabs/update.ts`, `src/windows/settings/ui-helpers.ts`, `RELEASE_NOTES.md`.
 - **Đã sửa:**
   1. **`enforce_z_order` (`window_manager.rs`):** Sắp thứ tự `higher_tiers = ["settings", "preview", "contextmenu", "launcher", "island", "snip"]` để `island` luôn trên `settings` và `snip` (`Alt+S`) luôn ở tầng cao nhất trên mọi cửa sổ; `position_and_show_settings` chừa thêm `52px` phía trên khi `DYNAMIC_ISLAND_ON`.
@@ -503,6 +548,7 @@
 ---
 
 ## 44. Giữ mượt icon Dock khi rê vào Preview hoặc mở Nhóm (hết giật lên/xuống)
+
 - **Files:** `src/components/pro2-bar.ts`, `src-tauri/src/commands/windows/preview.rs`.
 - **Nguyên nhân:** Khi di chuột từ icon Dock lên cửa sổ Preview (hoặc bấm mở Nhóm/Folder), Dock bắn `pointerleave` / `mouseleave` / `window.blur` → gọi `resetCenterHover()` làm icon rớt xuống ngay lập tức, gây giật lên/xuống liên tục.
 - **Đã sửa:**
@@ -513,6 +559,7 @@
 ---
 
 ## 45. 3 chế độ AI tách nền Depth Effect (`fast` / `refined` / `pro` ISNet WebGPU/CPU) (v2.3.9)
+
 - **Files:** `package.json`, `src/core/state.ts`, `src/windows/desktopwidget/canvas-themes.ts`, `src/windows/desktopwidget/main.ts`, `src/windows/settings/tabs/widget.ts`, `src/windows/settings/main.ts`, `src/windows/settings/depth-studio.ts`, `src/windows/settings/ui-helpers.ts`, `RELEASE_NOTES.md`.
 - **Đã triển khai:** Thêm `desktopWidgetDepthAiMode: "fast" | "refined" | "pro"` (cache đĩa tách biệt `v3:` / `v3r:` / `v3p:`, luôn xếp dưới `manual:`); `refined` chạy Edge-Aware Alpha Refinement khớp biên ảnh gốc; `pro` lazy-load `@imgly/background-removal` (`isnet_fp16`, ưu tiên WebGPU và tự fallback CPU WASM) hiển thị tiến trình `%` trực tiếp trong Depth Studio.
 - **Bất biến cần giữ:** Luôn giữ `await import("@imgly/background-removal")` lazy để không làm phình bundle khởi động của Dock/Settings; luôn có fallback `device: "cpu"` khi WebGPU không khả dụng.
@@ -520,6 +567,7 @@
 ---
 
 ## 46. Hiệu ứng chuyển mượt GPU FLIP Spring Morph giữa thanh Full (`pro2-maximized`) và Dock màn chính
+
 - **Files:** `src/components/pro2-bar.ts`, `src/windows/dock/main.ts`, `src/styles/pro2.css`.
 - **Đã triển khai:**
   - Thêm `animateMaximizedMorph(toMaximized, skipAnim)` dùng Web Animations API (GPU compositor `translate3d` + `scale` từ đáy `center bottom`, `380ms cubic-bezier(0.16, 1, 0.3, 1)` khi nổi về màn chính và `260ms` khi ghép thanh full) kèm micro-spring `0.86 → 1.0` cho icon Dock.
@@ -530,6 +578,7 @@
 ---
 
 ## 47. Tối ưu đổi màu chữ Desktop Widget tức thì (`<0.3ms`, 0 IPC) & đúng từng màn hình (v2.3.10)
+
 - **Files:** `src/windows/desktopwidget/main.ts`, `src/windows/desktopwidget/canvas-themes.ts`, `src-tauri/src/commands/windows/desktop_widget.rs`, `src/core/tauri-bridge.ts`.
 - **Đã triển khai:**
   - Thêm `sampleMediaRegionColor` (canvas `24×16` tái sử dụng, tính đúng crop `object-fit: cover` ngay vùng đồng hồ) chạy đồng bộ `<0.3ms` ngay lúc chuyển slide ảnh, `loadeddata` của video nền, và `setOnWallpaperChanged` của hình nền Windows (không còn trễ 120–350ms và không bị kẹt hysteresis khi đổi ảnh).
@@ -539,6 +588,7 @@
 ---
 
 ## 48. Chế độ Đổi màu chữ Đa vùng thông minh (`smart`) + Bóng bảo vệ nền loang lổ (v2.3.11)
+
 - **Files:** `src/core/state.ts`, `desktopwidget.html`, `src/windows/desktopwidget/main.ts`, `src/windows/desktopwidget/canvas-themes.ts`, `src/windows/settings/tabs/widget.ts`, `src/windows/settings/ui-helpers.ts`, `RELEASE_NOTES.md`.
 - **Đã triển khai:** Thêm chế độ `clockColor = "smart"` (`🌈 Đa vùng`) đo riêng 4 vùng (`--ink-clock`, `--ink-date`, `--ink-music`/`--mute-music`, `--ink-sys`) + tính độ lệch chuẩn độ sáng `stdDev` để tự bật bóng bảo vệ `--halo-*` khi vùng nền loang lổ (`stdDev > 40`); tự xóa biến đa vùng khi chuyển về `auto`/`light`/`dark`/màu tùy chọn.
 - **Bất biến cần giữ:** Luôn gọi `clearMultiZoneVars()` khi rời chế độ `"smart"` để không dính màu vùng cũ sang chế độ màu cố định.
@@ -546,6 +596,7 @@
 ---
 
 ## 49. Sửa lỗi hộp thoại Explorer chọn thư mục bị nằm phía sau cửa sổ Cài đặt không thao tác được
+
 - **Files:** `src-tauri/src/core/window_manager.rs`, `src-tauri/src/commands/windows/desktop_widget.rs`.
 - **Nguyên nhân:** `pick_wallpaper_folder` trước đây gọi đồng bộ `IFileOpenDialog::Show(None)` không truyền owner `HWND` trong khi cửa sổ `settings` luôn là `HWND_TOPMOST` và `enforce_z_order()` liên tục đẩy `settings` lên `HWND_TOPMOST` mỗi lần chuyển focus, khiến cửa sổ Explorer chọn thư mục bị chôn hẳn phía sau Cài đặt và không bấm vào được.
 - **Đã sửa:**
@@ -556,6 +607,7 @@
 ---
 
 ## 50. Khắc phục triệt để thanh Dock bị giật / nháy khi `Alt+Tab` trong lúc chơi game Fullscreen
+
 - **Files:** `src-tauri/src/win/fullscreen.rs`, `src-tauri/src/workers/mod.rs`, `src/windows/dock/main.ts`.
 - **Nguyên nhân:**
   1. Worker `fullscreen` không kiểm tra `is_alt_tab_switcher_active()` / `GetForegroundWindow() == NULL` (DXGI mode switch), nên ngay khoảnh khắc giữ `Alt+Tab` trong game, `is_fullscreen_active_on_monitor` trả `false` → lập tức bật lại Dock, đăng ký lại `set_appbar()` làm dịch chuyển vùng làm việc, rồi lại ẩn ngay khi thả `Alt+Tab` hoặc game giật focus lại.
@@ -569,6 +621,7 @@
 ---
 
 ## 51. Khử lỗi nháy nền cũ ~0.5–1 giây khi chuyển mẫu Widget Desktop
+
 - **Files:** `src/windows/desktopwidget/main.ts`.
 - **Nguyên nhân:**
   1. Khi không phát nhạc, vòng lặp `loop()` chạy chế độ tiết kiệm 2 FPS (`500ms/frame`). `applyTheme()` không reset `lastFrameAt = 0` và không xóa/vẽ lại `#viz` ngay khi đổi mẫu → nền của mẫu Canvas cũ bị giữ cứng trên `#viz` tới `500ms`.
@@ -579,6 +632,7 @@
 ---
 
 ## 52. Danh sách bài hát (Playlist / Up Next + Nguồn phát + Lịch sử gần đây) phía trên Popup nhạc
+
 - **Files:** `browser-extension/manifest.json`, `browser-extension/media-queue.js`, `browser-extension/background.js`, `src-tauri/src/bridge/browser_ws.rs`, `src-tauri/src/win/media.rs`, `src-tauri/src/commands/media.rs`, `src-tauri/src/commands/windows/popups.rs`, `src-tauri/src/lib.rs`, `src/core/tauri-bridge.ts`, `src/windows/contextmenu/main.ts`, `src/styles/popups.css`.
 - **Đã triển khai:**
   1. **Extension `antiSky Dock Bridge v1.1.0` (`media-queue.js`):** Trích xuất danh sách phát / Up Next từ YouTube, YouTube Music, Spotify Web, SoundCloud qua WebSocket sẵn có (`127.0.0.1:47891`), hỗ trợ bấm chọn bài phát trực tiếp trong tab mà không cần tải lại trang.
@@ -589,6 +643,7 @@
 ---
 
 ## 53. Sửa đứng theme Vòng số (`dial`), thay khung mẫu video ở Khung nổi (`frame`) bằng thumb YouTube / ảnh thư mục & nâng cấp UX/UI Depth Studio
+
 - **Files:** `src/windows/desktopwidget/canvas-themes.ts`, `src/windows/desktopwidget/main.ts`, `src/windows/settings/depth-studio.ts`, `src/styles/settings-pro.css`.
 - **Đã sửa & nâng cấp:**
   1. **Hết đứng/đơ khi chuyển sang theme Vòng số (`dial`):** Đưa `"dial"` vào danh sách `isAnimatedCanvas` (chạy mượt thay vì bị khóa 2 FPS), gom 72 tia sóng nhạc vào 1 lệnh `stroke()` duy nhất, reset `g.shadowBlur = 0` cuối `case "dial"` và bọc `try/catch` quanh `renderCanvasTheme` trong `loop()` để lỗi 1 frame không bao giờ làm chết vòng lặp `rAF`.
@@ -601,6 +656,7 @@
 ---
 
 ## 54. Tự bung Dynamic Island khi kéo file chạm đỉnh màn hình & hỗ trợ Video nền trong Depth Studio
+
 - **Files:** `src-tauri/src/workers/mod.rs`, `src/windows/island/main.ts`, `src/windows/settings/depth-studio.ts`, `src/styles/settings-pro.css`.
 - **Đã triển khai:**
   1. **Tự bung Dynamic Island khi kéo file chạm đỉnh (`workers/mod.rs` + `island/main.ts`):** Thêm worker `"island-drag-edge"` phát hiện giữ chuột trái (`VK_LBUTTON`) đưa lên dải giữa đỉnh màn hình (`y <= m.y + 18`), loại trừ kéo tiêu đề cửa sổ bằng `GetGUIThreadInfo` (`GUI_INMOVESIZE`), tự gọi `position_dynamic_island(true, true, true)` (bung cả khi đang bật Tự ẩn) + phát `"island:file-drag-over"`, và tự thu gọn/ẩn lại khi nhả chuột hoặc rời vùng đỉnh.
@@ -610,6 +666,7 @@
 ---
 
 ## 55. Thiết kế lại Depth Studio theo bố cục 3 cột hiện đại, dải 16 thẻ đồng hồ tương tác thật & bộ lọc Ảnh / Video
+
 - **Files:** `src/windows/settings/depth-studio.ts`, `src/styles/settings-pro.css`.
 - **Đã triển khai:**
   1. **Bố cục 3 cột Pro (`204px | 1fr | 316px`):** Cột trái quản lý Thư mục + Quét + bộ lọc **`Tất cả / Ảnh / Video`** + danh sách thumbnail; cột giữa hiển thị Stage xem trước lớn + dải **16 thẻ mẫu đồng hồ** (2 hàng × 8 cột, lăn chuột dọc cuộn ngang); cột phải gồm 3 thẻ đánh số **`1 Tách nền`** · **`2 Chỉnh mép bằng cọ`** · **`3 Màu chữ và cỡ`** (tự ẩn thẻ 1 & 2 khi đang xem Video).
@@ -620,6 +677,7 @@
 ---
 
 ## 56. Render giao diện thật 100% của cả 16 mẫu Widget trực tiếp trong Depth Studio (cả Ảnh & Video)
+
 - **Files:** `settings.html`, `src/windows/settings/depth-studio.ts`, `src/styles/settings-pro.css`.
 - **Đã triển khai:**
   1. Thay bản xem trước `"10:24"` giả bằng **engine render thật** (`renderCanvasTheme` từ `canvas-themes.ts` cho 10 mẫu Canvas + sóng/đồng hồ/ngày/nhạc thật cho 6 mẫu Sóng cổ điển), chạy live ~20 FPS khi mở Studio (tự dừng `0% CPU` khi đóng hoặc chuyển sang tab Phủ đỏ / Chỉ chủ thể / Bộ ảnh riêng).
@@ -630,6 +688,7 @@
 ---
 
 ## 57. Gán mẫu đồng hồ riêng cho từng Ảnh / Video (`desktopWidgetMediaThemeMap`) & sửa kẹt slideshow 1 ảnh
+
 - **Files:** `src/core/state.ts`, `src/windows/desktopwidget/main.ts`, `src/windows/settings/depth-studio.ts`.
 - **Nguyên nhân:** Nút `Gán cho mẫu` trước đây lưu vào `desktopWidgetThemePresets[theme].selectedMedia`, dẫn đến 2 vấn đề: (1) đổi sang mẫu đồng hồ khác bị mất dấu sao `★` vì sao gắn theo theme thay vì theo file; (2) gán 1 ảnh làm `playlist` bị lọc còn đúng 1 phần tử (`playlist.length === 1`) khiến slider đứng yên mãi ở 1 ảnh & 1 mẫu.
 - **Đã sửa:**
@@ -641,10 +700,26 @@
 ---
 
 ## 58. Khử lỗi Widget Desktop nháy lên màn hình 1 nhịp khi mở hộp thoại Explorer trong trình duyệt / app khác
+
 - **Files:** `src-tauri/src/commands/windows/desktop_widget.rs`.
 - **Nguyên nhân:** Khi trình duyệt (Chrome/Cốc Cốc) hoặc app khác mở hộp thoại Explorer (`Open`/`Save`), Windows tạm tạo các cửa sổ helper ẩn / cloaked ngay phía trên `desktop_host` (`Progman`/`WorkerW`). `anchor_desktop_widgets_above_host` trước đây gọi thẳng `SetWindowPos(dw_hwnd, prev, ...)` với `prev` là cửa sổ ẩn/cloaked/topmost đó → DWM nhảy `desktopwidget` lên trên cửa sổ trình duyệt trong 1 frame rồi mới hạ xuống, gây nháy.
 - **Đã sửa:** Trong `anchor_desktop_widgets_above_host`, duyệt `GW_HWNDPREV` bỏ qua mọi cửa sổ ẩn (`!IsWindowVisible`), `DWMWA_CLOAKED` và `WS_EX_TOPMOST`: nếu toàn bộ `desktopwidget` đã nằm dưới cửa sổ app hiển thị thấp nhất (và trên `desktop_host`) thì thoát ngay với **0 lệnh `SetWindowPos`**; chỉ neo `dw_hwnd` dưới một cửa sổ app thường thực sự hiển thị (`first_visible_app`).
 - **Bất biến cần giữ:** Không bao giờ truyền `HWND` ẩn, `DWMWA_CLOAKED`, hoặc `WS_EX_TOPMOST` vào `SetWindowPos(dw_hwnd, anchor, ...)` trong `anchor_desktop_widgets_above_host`.
+
+---
+
+## 59. Chặn Dynamic Island tự bật khi bấm tab trình duyệt & nâng cấp Ngăn kéo Island thành File Shelf thật (Kéo thả OLE + Copy file thật `CF_HDROP`)
+- **Files:** `src-tauri/src/core/state.rs`, `src-tauri/src/workers/mod.rs`, `src-tauri/src/win/clipboard.rs`, `src-tauri/src/commands/system.rs`, `src-tauri/src/lib.rs`, `src/core/tauri-bridge.ts`, `src/windows/island/main.ts`, `src/styles/island.css`.
+- **Nguyên nhân:**
+  1. Worker `island-drag-edge` chỉ kiểm tra `VK_LBUTTON` + `pt.y <= 18` nên mỗi lần bấm hoặc kéo tab trình duyệt (nằm ngay mép trên màn hình) là Island bị hiểu nhầm thành đang kéo file và tự bung ra.
+  2. Ngăn kéo file trước đây chỉ lưu chuỗi đường dẫn và gọi `setClipboardText(item.path)`, không copy được file thật, không có thumbnail/icon, không kéo thả file ngược ra app khác được.
+- **Đã sửa:**
+  1. **Chặn nhận nhầm tab trình duyệt:** `island-drag-edge` ghi nhận tọa độ điểm nhấn chuột (`drag_start_pt`), bỏ qua hoàn toàn mọi thao tác xuất phát từ dải 84px trên cùng (tab bar/titlebar), yêu cầu quãng kéo `>= 36px`, kiểm tra `SysDragImage` (cửa sổ ghost kéo file thật của Windows Shell), chặn fallback trên tiến trình trình duyệt (`chrome`, `msedge`, `brave`, `firefox`, `opera`, `vivaldi`, `coccoc`, `arc`, `zen`, ...) và tạm ngưng khi đang kéo file ra ngoài (`ISLAND_DRAG_OUT_ACTIVE`).
+  2. **File Shelf thật chuẩn macOS Dropover:**
+     - **Kéo thả ngược ra ngoài (`start_file_drag`):** dùng Windows Shell `SHCreateShellItemArrayFromIDLists` → `IShellItemArray::BindToHandler(BHID_DataObject)` → `SHDoDragDrop` để kéo từng file hoặc **`🧲 Kéo hết`** thả trực tiếp ra Explorer, Desktop, Zalo, Telegram, Chrome, Discord, Photoshop... kèm hình bóng kéo chuẩn Windows.
+     - **Copy file thật (`copy_files_to_clipboard`):** ghi `CF_HDROP` + `DROPFILES` vào Windows Clipboard để nhấn `Ctrl+V` dán thẳng file thật (1 file hoặc toàn bộ ngăn kéo).
+     - **Ảnh thumbnail & icon thật + dung lượng + Mở thư mục (`inspect_shelf_files`, `reveal_in_explorer`)** và lưu bền danh sách qua `localStorage`.
+- **Bất biến cần giữ:** `island-drag-edge` không bao giờ được kích hoạt cho thao tác nhấn chuột bắt đầu ở dải trên cùng (`y <= m.y + 84`) khi không có `SysDragImage`, và luôn kiểm tra `ISLAND_DRAG_OUT_ACTIVE` để không tự pop đè lúc đang kéo file ra khỏi Island.
 
 
 

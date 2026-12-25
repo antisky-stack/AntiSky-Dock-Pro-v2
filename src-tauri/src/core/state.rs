@@ -65,6 +65,7 @@ pub static HIDE_TASKBAR_ONLY: AtomicBool = AtomicBool::new(false);
 pub static PINNED_BAR_ON: AtomicBool = AtomicBool::new(false);
 pub static DYNAMIC_ISLAND_ON: AtomicBool = AtomicBool::new(false);
 pub static ISLAND_WANT_VISIBLE: AtomicBool = AtomicBool::new(false);
+pub static ISLAND_DRAG_OUT_ACTIVE: AtomicBool = AtomicBool::new(false);
 pub static DESKTOP_WIDGET_ON: AtomicBool = AtomicBool::new(false);
 pub static ACTIVE_MONITOR_IDX: AtomicUsize = AtomicUsize::new(0);
 pub static LAST_EXTERNAL_FG_HWND: AtomicIsize = AtomicIsize::new(0);

@@ -361,6 +361,34 @@ export function setClipboardText(text: string): Promise<void> {
   return safeInvoke("set_clipboard_text", { text });
 }
 
+export interface ShelfFileInfo {
+  path: string;
+  name: string;
+  ext: string;
+  sizeBytes: number;
+  sizeLabel: string;
+  isDir: boolean;
+  kind: "image" | "video" | "audio" | "archive" | "doc" | "folder" | "file";
+  iconDataUrl?: string | null;
+  exists: boolean;
+}
+
+export function copyFilesToClipboard(paths: string[]): Promise<number | undefined> {
+  return safeInvoke<number>("copy_files_to_clipboard", { paths });
+}
+
+export function inspectShelfFiles(paths: string[]): Promise<ShelfFileInfo[] | undefined> {
+  return safeInvoke<ShelfFileInfo[]>("inspect_shelf_files", { paths });
+}
+
+export function revealInExplorer(path: string): Promise<void> {
+  return safeInvoke("reveal_in_explorer", { path });
+}
+
+export function startFileDrag(paths: string[]): Promise<boolean | undefined> {
+  return safeInvoke<boolean>("start_file_drag", { paths });
+}
+
 export function sendBrowserCommand(payload: Record<string, unknown>): Promise<void> {
   return safeInvoke("browser_command", { payload });
 }

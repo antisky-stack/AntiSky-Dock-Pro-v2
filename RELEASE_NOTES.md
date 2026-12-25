@@ -1,7 +1,9 @@
-## ⭐ Gán mẫu đồng hồ riêng cho từng Ảnh/Video & khử nháy Widget khi mở Explorer trong app (v2.3.19)
+## 🧲 Ngăn kéo Island File Shelf thật (Kéo thả OLE + Copy file `CF_HDROP`) & chặn tự bật khi bấm tab trình duyệt (v2.3.20)
 
-- **Lưu mẫu đồng hồ riêng cho từng Ảnh & từng Video (`desktopWidgetMediaThemeMap`):**
-  - Trong **Depth Studio**, bấm **`Gán cho file này`** (hoặc **`Đổi sang <Mẫu>`**) để gán riêng 1 trong 16 mẫu đồng hồ cho từng ảnh / video; mỗi thumbnail giữ cố định nhãn **`★ <Tên mẫu>`** (không mất khi chuyển mẫu) và tự chọn đúng mẫu khi bấm lại vào file đó.
-  - Khi slider chạy tới ảnh/video nào sẽ tự bật đúng mẫu đồng hồ + màu chữ/cỡ chữ đã gán mà **không lọc hay khóa vòng lặp slideshow** ở 1 file.
-- **Khử lỗi Widget Desktop nháy lên màn hình 1 nhịp khi mở Explorer trong trình duyệt / app khác:**
-  - `anchor_desktop_widgets_above_host` bỏ qua toàn bộ cửa sổ helper ẩn (`!IsWindowVisible`), `DWMWA_CLOAKED` và `WS_EX_TOPMOST` khi duyệt `GW_HWNDPREV` — giữ nguyên vị trí với **0 lệnh `SetWindowPos`** thừa.
+- **Chặn Dynamic Island tự bật khi bấm / kéo tab trình duyệt:**
+  - `island-drag-edge` ghi nhận tọa độ điểm nhấn chuột (`drag_start_pt`), bỏ qua hoàn toàn các thao tác xuất phát trong dải `84px` trên cùng (thanh tab Chrome/Edge/Cốc Cốc/Firefox, thanh tiêu đề) khi không có `SysDragImage`.
+  - Yêu cầu quãng kéo thực `>= 36px`, kiểm tra cửa sổ kéo file thật `SysDragImage` của Windows Shell và tự tạm ngưng khi đang kéo file từ Island ra ngoài (`ISLAND_DRAG_OUT_ACTIVE`).
+- **Nâng cấp Ngăn kéo Island thành File Shelf thật (không còn chỉ lưu đường dẫn):**
+  - **Kéo thả file ngược ra ngoài (`SHDoDragDrop`):** Giữ & kéo từng thẻ file hoặc nút **`🧲 Kéo hết`** thả trực tiếp vào Explorer, Desktop, Zalo, Telegram, Chrome, Discord, Photoshop... kèm hình bóng kéo chuẩn Windows.
+  - **Copy file thật (`CF_HDROP`):** Bấm **`📋`** (1 file) hoặc **`📋 Copy file`** (tất cả) để ghi file thật vào Windows Clipboard — nhấn **`Ctrl+V`** dán thẳng file vào app khác.
+  - **Thumbnail ảnh / Icon Windows native + Dung lượng + Mở thư mục (`📂`)** và tự lưu bền danh sách qua `localStorage`.
