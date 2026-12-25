@@ -100,7 +100,26 @@ let fpsCap: 30 | 60 = 30;
 let autoRotateTheme = false;
 let currentOpacityPct = 100;
 let hasShownFirstSlide = false;
+let lastSyncedDefaultTheme: WallTheme | null = null;
 let rafId = 0;
+
+function normMediaPath(p: string): string {
+  return (p || "").trim().replace(/\\/g, "/").toLowerCase();
+}
+
+function lookupMappedTheme(
+  map: Record<string, WallTheme> | undefined,
+  filePath: string | undefined
+): WallTheme | undefined {
+  if (!map || !filePath) return undefined;
+  const target = normMediaPath(filePath);
+  const direct = map[filePath.toLowerCase()] || map[target];
+  if (direct && ALL_THEMES.includes(direct)) return direct;
+  for (const [k, v] of Object.entries(map)) {
+    if (normMediaPath(k) === target && ALL_THEMES.includes(v)) return v;
+  }
+  return undefined;
+}
 
 const ALL_THEMES: WallTheme[] = [
   "aurora",
@@ -303,12 +322,13 @@ function showSlideAt(idx: number): void {
   }
   playlistIdx = idx;
   const item = playlist[idx];
+  currentSlideKind = item.kind;
   window.clearTimeout(slideTimer);
   slideTimer = 0;
   slideRemainingMs = 0;
 
   // Per-file (image or video) clock theme assignment takes highest priority!
-  const mappedTheme = latestSettings?.desktopWidgetMediaThemeMap?.[item.path.toLowerCase()];
+  const mappedTheme = lookupMappedTheme(latestSettings?.desktopWidgetMediaThemeMap, item.path);
   if (mappedTheme && ALL_THEMES.includes(mappedTheme)) {
     applyEffectiveThemeParams(mappedTheme, false);
     applyTheme(mappedTheme, solidBgMode, currentOpacityPct);
@@ -465,9 +485,9 @@ async function syncFolderPlaylist(
   onlyMappedPaths?: string[]
 ): Promise<void> {
   const clean = folder.trim();
-  const selList = Array.isArray(selectedMedia) ? selectedMedia.map((p) => p.toLowerCase()) : [];
-  const excList = Array.isArray(excludedMedia) ? excludedMedia.map((p) => p.toLowerCase()) : [];
-  const mapList = Array.isArray(onlyMappedPaths) ? onlyMappedPaths.map((p) => p.toLowerCase()).sort() : [];
+  const selList = Array.isArray(selectedMedia) ? selectedMedia.map(normMediaPath) : [];
+  const excList = Array.isArray(excludedMedia) ? excludedMedia.map(normMediaPath) : [];
+  const mapList = Array.isArray(onlyMappedPaths) ? onlyMappedPaths.map(normMediaPath).sort() : [];
   const nextSig = `${clean}|sel:${selList.join(",")}|exc:${excList.join(",")}|map:${mapList.join(",")}`;
   if (mediaMode !== "folder" || !clean) {
     activeFolderPath = "";
@@ -483,15 +503,15 @@ async function syncFolderPlaylist(
   const rawItems = await listWallpaperFolderMedia(clean);
   if (mediaMode !== "folder" || activePlaylistSig !== nextSig) return;
   const excSet = new Set(excList);
-  const nonExcluded = rawItems.filter((it) => !excSet.has(it.path.toLowerCase()));
+  const nonExcluded = rawItems.filter((it) => !excSet.has(normMediaPath(it.path)));
   let items = nonExcluded;
   if (mapList.length > 0) {
     const mapSet = new Set(mapList);
-    const mappedOnly = nonExcluded.filter((it) => mapSet.has(it.path.toLowerCase()));
+    const mappedOnly = nonExcluded.filter((it) => mapSet.has(normMediaPath(it.path)));
     if (mappedOnly.length > 0) items = mappedOnly;
   } else if (selList.length > 0) {
     const selSet = new Set(selList);
-    const filtered = nonExcluded.filter((it) => selSet.has(it.path.toLowerCase()));
+    const filtered = nonExcluded.filter((it) => selSet.has(normMediaPath(it.path)));
     if (filtered.length > 0) items = filtered;
   }
   playlist = items;
@@ -537,14 +557,17 @@ function applyEffectiveThemeParams(targetTheme: WallTheme, syncPlaylist = true):
       (s.desktopWidgetMediaFolders && s.desktopWidgetMediaFolders[resolvedMonIdx]) ||
       s.desktopWidgetMediaFolder ||
       "";
-    const effectiveFolder = (preset?.mediaFolder || "").trim() || baseFolder;
     const onlyMappedPaths = s.desktopWidgetOnlyMappedMedia
       ? Object.keys(s.desktopWidgetMediaThemeMap || {})
       : undefined;
+    // When "Only Mapped Media ★" is enabled, always scan the base folder so no single-theme preset folder hijacks the list
+    const effectiveFolder = onlyMappedPaths?.length
+      ? baseFolder
+      : (preset?.mediaFolder || "").trim() || baseFolder;
     void syncFolderPlaylist(
       effectiveFolder,
       false,
-      preset?.selectedMedia,
+      onlyMappedPaths?.length ? undefined : preset?.selectedMedia,
       s.desktopWidgetExcludedMedia,
       onlyMappedPaths
     );
@@ -1066,7 +1089,19 @@ const settingsSyncReady = safeListen<DockSettings>("settings:sync", (s) => {
     bgVideoEl.muted = videoMuted;
     bgVideoEl.loop = videoLoopsTarget === 0 || playlist.length === 1;
   }
-  applyEffectiveThemeParams(valid);
+  const userChangedDefaultTheme = lastSyncedDefaultTheme !== null && lastSyncedDefaultTheme !== valid;
+  lastSyncedDefaultTheme = valid;
+  const activeSlide = mediaMode === "folder" && playlistIdx >= 0 ? playlist[playlistIdx] : undefined;
+  const activeSlideMapped = activeSlide ? lookupMappedTheme(s.desktopWidgetMediaThemeMap, activeSlide.path) : undefined;
+  // Never clobber an active slide's ★ mapped theme (or auto-rotated theme) back to the default theme on unrelated settings:sync!
+  const effectiveTheme: WallTheme =
+    !userChangedDefaultTheme && activeSlideMapped
+      ? activeSlideMapped
+      : !userChangedDefaultTheme && mediaMode === "folder" && hasShownFirstSlide && autoRotateTheme
+        ? theme
+        : valid;
+
+  applyEffectiveThemeParams(effectiveTheme);
   updatePauseState();
 
   // Avoid Dock overlap: reserve clean padding above bottom dock (or below top dock)
@@ -1080,7 +1115,7 @@ const settingsSyncReady = safeListen<DockSettings>("settings:sync", (s) => {
   depthY = Math.max(0.15, Math.min(0.8, (s.desktopWidgetDepthY ?? 45) / 100));
   trackEl.classList.toggle("hidden", !showMusic);
   sysHudEl.classList.toggle("on", showSys);
-  applyTheme(valid, Boolean(s.desktopWidgetThemeBg), currentOpacityPct);
+  applyTheme(effectiveTheme, Boolean(s.desktopWidgetThemeBg), currentOpacityPct);
   if (s.desktopWidget && !s.off && !syncedVisibleOnce) {
     syncedVisibleOnce = true;
     void syncDesktopWidget(

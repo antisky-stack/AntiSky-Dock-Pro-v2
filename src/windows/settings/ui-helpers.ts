@@ -10,12 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.22";
+export const APP_VERSION = "2.3.23";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🌈 Nhận diện màu chữ hài hòa HSL & Đa vùng chuẩn thật cho cả 16 mẫu Widget Desktop (v2.3.22)",
-  "- **Đa vùng chuẩn cho cả 16 mẫu (6 Classic + 10 Canvas):** Tự lấy mẫu đúng tọa độ thật của từng vùng (**Đồng hồ**, **Ngày tháng**, **Tên bài hát ở mép dưới**) trên cả **Ảnh** lẫn **Video nền** (cập nhật tự động mỗi 3.5 giây theo cảnh video) — không còn bị gom chung 1 màu như trước.",
-  "- **Màu chữ & Màu nhấn hài hòa theo BG (HSL Adaptive):** Trích trực tiếp Hue/Saturation của ảnh nền để tạo chữ pastel sáng hài hòa (nền tối) hoặc mực màu đậm sâu (nền sáng) rõ nét (WCAG AA+); khi bật **`✨ Theo màu chữ`**, sóng nhạc/viền/HUD sẽ tự lấy **tông nhấn tươi cùng họ màu nền** thay vì bị bệt giống hệt chữ đồng hồ.",
+  "### ⭐ Sửa lỗi mẫu đồng hồ đã gán ★ bị ghi đè ngược về mẫu mặc định khi đổi nền (v2.3.23)",
+  "- **Không còn bị dính mẫu mặc định (`Polaroid`):** `settings:sync` giữ nguyên mẫu đồng hồ `★` của slide đang phát (hoặc mẫu đang xoay tự động) khi người dùng không chủ động đổi mẫu mặc định.",
+  "- **Chuẩn hóa lọc danh sách `Chỉ chạy ảnh/video đã gán ★`:** Chuẩn hóa đường dẫn `\\` / `/` khi tra cứu `desktopWidgetMediaThemeMap` và luôn quét từ thư mục gốc để không bị preset đơn lẻ chen ngang.",
 ].join("\n");
 
 export interface NavGroup {

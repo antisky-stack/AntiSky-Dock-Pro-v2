@@ -746,6 +746,17 @@
   1. **Bộ sinh màu hài hòa HSL liên tục (`pickHarmoniousAdaptivePalette`):** trích Hue/Saturation thực của từng vùng ảnh/video để tạo màu chữ pastel sáng hài hòa (nền tối) hoặc mực màu đậm sâu (nền sáng) giữ nguyên bản sắc màu nền ở chuẩn đọc rõ WCAG AA+ (`>= 5.2:1`), kèm màu nhấn tương đồng rực rỡ (`resolvedAdaptiveAccent`) khi chọn `Màu nhấn = Theo màu chữ`.
   2. **Đa vùng chuẩn cho cả 16 mẫu (`getThemeZoneBoxes` + `canvas-themes.ts`):** lấy mẫu đúng tọa độ thật của từng vùng Đồng hồ / Ngày / Tên bài hát (mép dưới) cho từng mẫu Canvas và Classic, truyền riêng `inkColor` (Đồng hồ), `dateCol` (Ngày), `trackCol` (Tên bài hát) vào toàn bộ 10 mẫu Canvas; tự lấy mẫu lại mỗi 3.5 giây khi đang phát Video nền để chữ đổi màu hài hòa theo cảnh video.
 
+---
+
+## 62. Sửa lỗi `settings:sync` ghi đè mẫu đồng hồ đã gán `★` quay ngược lại mẫu mặc định (`Polaroid`)
+- **Files:** `src/windows/desktopwidget/main.ts`.
+- **Nguyên nhân:** Mỗi khi nhận sự kiện `settings:sync` (bật/tắt bất kỳ công tắc nào, mở/đóng Cài đặt hoặc Dock đồng bộ lại trạng thái), `desktopwidget/main.ts` gọi vô điều kiện `applyTheme(valid, ...)` với `valid = s.desktopWidgetTheme` (ví dụ `polaroid`), ghi đè luôn mẫu đồng hồ `★` của slide đang phát (hoặc mẫu đang xoay tự động) quay ngược về `Polaroid`. Đồng thời `syncFolderPlaylist` chưa chuẩn hóa `\`/`/` khi so khớp `desktopWidgetMediaThemeMap` và có thể bị `preset.mediaFolder` của 1 mẫu đơn lẻ chen ngang khi bật `Chỉ chạy ảnh/video đã gán ★`.
+- **Đã sửa:**
+  1. Theo dõi `lastSyncedDefaultTheme`: trong `settings:sync`, nếu người dùng không chủ động đổi `desktopWidgetTheme`, luôn giữ nguyên `mappedTheme` (`★`) của slide đang phát (hoặc mẫu đang xoay khi bật `autoRotateTheme`) — không bao giờ ghi đè ngược về mẫu mặc định.
+  2. Chuẩn hóa đường dẫn bằng `normMediaPath()` (`\` → `/` + lowercase) trong `lookupMappedTheme()` và `syncFolderPlaylist()`; khi bật `Chỉ chạy ảnh/video đã gán ★`, luôn quét từ `baseFolder` và bỏ qua `preset.mediaFolder`/`preset.selectedMedia` riêng lẻ.
+  3. Cập nhật `currentSlideKind = item.kind` trước khi gọi `applyTheme(...)` trong `showSlideAt()` để chuyển đổi giữa mẫu Classic ↔ Canvas hiển thị nền ảnh/video đúng ngay frame đầu.
+- **Bất biến cần giữ:** `settings:sync` tuyệt đối không được gọi `applyTheme(valid, ...)` đè lên `activeSlideMapped` khi `s.desktopWidgetTheme` không đổi.
+
 
 
 
