@@ -89,10 +89,31 @@ pub fn spawn_browser_ws_server(app: AppHandle) {
                                         let _ = app_clone.emit("browser:preview", &val);
                                     }
                                     "media-queue" => {
+                                        let has_items = val
+                                            .get("items")
+                                            .and_then(|v| v.as_array())
+                                            .map(|a| !a.is_empty())
+                                            .unwrap_or(false);
+                                        let mut should_emit = true;
                                         if let Ok(mut guard) = media_queue_cache().lock() {
-                                            *guard = Some(val.clone());
+                                            if has_items {
+                                                *guard = Some(val.clone());
+                                            } else {
+                                                let same_tab = guard
+                                                    .as_ref()
+                                                    .and_then(|g| g.get("tabId"))
+                                                    .and_then(|v| v.as_u64())
+                                                    == val.get("tabId").and_then(|v| v.as_u64());
+                                                if same_tab {
+                                                    *guard = None;
+                                                } else {
+                                                    should_emit = false;
+                                                }
+                                            }
                                         }
-                                        let _ = app_clone.emit("browser:media-queue", &val);
+                                        if should_emit {
+                                            let _ = app_clone.emit("browser:media-queue", &val);
+                                        }
                                     }
                                     _ => {}
                                 }

@@ -1,7 +1,32 @@
 const WS_URL = "ws://127.0.0.1:47891";
 let ws = null;
 let syncTimer = null;
+let lastMediaQueue = null;
 const previewCache = new Map(); // tabId -> dataUrl
+
+async function requestMediaQueueFromTabs() {
+  if (lastMediaQueue && Array.isArray(lastMediaQueue.items) && lastMediaQueue.items.length > 0) {
+    sendJson(lastMediaQueue);
+  }
+  try {
+    const tabs = await chrome.tabs.query({
+      url: [
+        "*://*.youtube.com/*",
+        "*://open.spotify.com/*",
+        "*://soundcloud.com/*",
+      ],
+    });
+    // Scan audible (currently playing) tabs last so they win if multiple tabs are open
+    tabs.sort((a, b) => Number(Boolean(a.audible)) - Number(Boolean(b.audible)));
+    for (const t of tabs) {
+      if (typeof t.id === "number") {
+        chrome.tabs.sendMessage(t.id, { cmd: "scan-media-queue" }).catch(() => {});
+      }
+    }
+  } catch {
+    // ignore
+  }
+}
 
 function detectBrowserName() {
   const ua = navigator.userAgent || "";
@@ -93,10 +118,13 @@ async function handleCommand(msg) {
   try {
     if (msg.cmd === "sync") {
       await pushAllTabs();
+      await requestMediaQueueFromTabs();
       const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (activeTab && activeTab.id && activeTab.windowId) {
         await captureActivePreview(activeTab.windowId, activeTab.id);
       }
+    } else if (msg.cmd === "sync-media-queue") {
+      await requestMediaQueueFromTabs();
     } else if (msg.cmd === "capture" && typeof msg.tabId === "number" && typeof msg.windowId === "number") {
       await captureActivePreview(msg.windowId, msg.tabId);
     } else if (msg.cmd === "activate" && typeof msg.tabId === "number") {
@@ -140,6 +168,7 @@ function connect() {
     ws = new WebSocket(WS_URL);
     ws.onopen = async () => {
       await pushAllTabs();
+      await requestMediaQueueFromTabs();
       try {
         const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
         if (activeTab && activeTab.id && activeTab.windowId) {
@@ -177,28 +206,20 @@ function connect() {
 chrome.alarms.create("antisky-keepalive", { periodInMinutes: 0.4 });
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "antisky-keepalive") {
-    chrome.runtime.onMessage.addListener((msg, sender) => {
-  if (!msg || msg.type !== "media-queue") return;
-  const tab = sender && sender.tab;
-  if (!tab || typeof tab.id !== "number") return;
-  sendJson({
-    type: "media-queue",
-    browser: detectBrowserName(),
-    tabId: tab.id,
-    windowId: tab.windowId,
-    site: msg.site || "Media",
-    tabUrl: msg.tabUrl || tab.url || "",
-    items: Array.isArray(msg.items) ? msg.items.slice(0, 20) : [],
-  });
-});
-
-connect();
+    connect();
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      void requestMediaQueueFromTabs();
+    }
   }
 });
 
 chrome.tabs.onCreated.addListener(scheduleSync);
 chrome.tabs.onRemoved.addListener((tabId) => {
   previewCache.delete(tabId);
+  if (lastMediaQueue && lastMediaQueue.tabId === tabId) {
+    lastMediaQueue = null;
+    sendJson({ type: "media-queue", tabId, items: [] });
+  }
   scheduleSync();
 });
 chrome.tabs.onMoved.addListener(scheduleSync);
@@ -208,6 +229,15 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   }
   if (changeInfo.title || changeInfo.url || changeInfo.favIconUrl || changeInfo.status === "complete") {
     scheduleSync();
+  }
+  if (
+    (changeInfo.status === "complete" || changeInfo.audible === true) &&
+    tab.url &&
+    /(youtube\.com|open\.spotify\.com|soundcloud\.com)/i.test(tab.url)
+  ) {
+    setTimeout(() => {
+      chrome.tabs.sendMessage(tabId, { cmd: "scan-media-queue" }).catch(() => {});
+    }, 1200);
   }
 });
 chrome.tabs.onActivated.addListener((activeInfo) => {
@@ -226,15 +256,36 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
   if (!msg || msg.type !== "media-queue") return;
   const tab = sender && sender.tab;
   if (!tab || typeof tab.id !== "number") return;
-  sendJson({
+  const items = Array.isArray(msg.items) ? msg.items.slice(0, 20) : [];
+  // Ignore empty queue from non-owner tabs (e.g. YouTube Home) so they never wipe the playing tab's playlist!
+  if (items.length === 0) {
+    if (!lastMediaQueue || lastMediaQueue.tabId !== tab.id) return;
+  }
+  // If another tab is currently audible and already owns a queue, don't let a silent background tab hijack it
+  if (
+    lastMediaQueue &&
+    lastMediaQueue.tabId !== tab.id &&
+    lastMediaQueue.items.length > 0 &&
+    !tab.audible &&
+    !tab.active
+  ) {
+    return;
+  }
+  const payload = {
     type: "media-queue",
     browser: detectBrowserName(),
     tabId: tab.id,
     windowId: tab.windowId,
     site: msg.site || "Media",
     tabUrl: msg.tabUrl || tab.url || "",
-    items: Array.isArray(msg.items) ? msg.items.slice(0, 20) : [],
-  });
+    items,
+  };
+  lastMediaQueue = items.length > 0 ? payload : null;
+  if (!ws || ws.readyState !== WebSocket.OPEN) {
+    connect();
+  } else {
+    sendJson(payload);
+  }
 });
 
 connect();

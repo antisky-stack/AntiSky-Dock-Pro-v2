@@ -32,7 +32,11 @@ pub async fn media_control(
 
 #[tauri::command]
 pub fn get_media_queue() -> Option<serde_json::Value> {
-    browser_ws::get_cached_media_queue()
+    let cached = browser_ws::get_cached_media_queue();
+    if cached.is_none() {
+        browser_ws::send_browser_command(serde_json::json!({ "cmd": "sync-media-queue" }));
+    }
+    cached
 }
 
 #[tauri::command]

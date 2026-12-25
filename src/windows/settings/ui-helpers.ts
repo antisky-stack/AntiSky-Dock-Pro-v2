@@ -10,13 +10,13 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.13";
+export const APP_VERSION = "2.3.14";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🎵 Danh sách bài hát phía trên Popup nhạc & khử nháy nền khi đổi Widget (v2.3.13)",
-  "- **Danh sách phát / Up Next phía trên Popup nhạc:** Khi cài Extension `antiSky Dock Bridge v1.1.0`, tự động hiển thị danh sách bài từ **YouTube, YouTube Music, Spotify Web, SoundCloud** — bấm chọn bài nào phát ngay bài đó không cần tải lại trang.",
-  "- **Fallback không cần Extension:** Tự liệt kê tất cả nguồn phát SMTC đang mở (Chrome, Cốc Cốc, Spotify, Edge…) để bấm chuyển nhanh + tự lưu lịch sử 15 bài vừa nghe gần đây trong phiên.",
-  "- **Khử triệt để lỗi nháy nền cũ (~0.5–1s) khi chuyển mẫu Widget Desktop:** Reset bộ đếm nhịp idle 2 FPS, đồng bộ ngay lớp ảnh nền `data-media-img`/`data-depth-classic` và vẽ tức thì khung hình đầu tiên của mẫu mới trong `0ms`.",
+  "### 🎧 Ổn định đồng bộ Playlist YouTube / Spotify qua Extension Bridge v1.1.1 (v2.3.14)",
+  "- **Chống xóa trắng danh sách phát khi mở nhiều tab YouTube:** Chặn các tab không phát nhạc (như Trang chủ YouTube / Shorts) ghi đè rỗng `items: []` ở cả Extension (`background.js`) và Rust (`browser_ws.rs`), ưu tiên tab đang phát tiếng (`audible`).",
+  "- **Tự động đồng bộ lại khi mở Popup nhạc & thức dậy Service Worker:** `get_media_queue` chủ động gửi `sync-media-queue` nếu cache trống; `background.js` tự kết nối lại WebSocket và đẩy ngay danh sách đã lưu khi nhận tin từ tab.",
+  "- **Tương thích giao diện YouTube 2025/2026 (`-wiz`):** Bổ sung selector mới + bộ quét dự phòng tổng quát `#playlist`/`#secondary` và mở rộng match `*://*.youtube.com/*`.",
 ].join("\n");
 
 export interface NavGroup {

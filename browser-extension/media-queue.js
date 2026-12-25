@@ -52,29 +52,75 @@
       if (items.length > 0) return { site: "YouTube Playlist", items };
     }
 
-    // 2. Fallback: Up Next / Related videos sidebar on watch page
-    const related = document.querySelectorAll("ytd-compact-video-renderer, yt-lockup-view-model");
+    // 2. Fallback: Up Next / Related videos sidebar on watch page (classic + 2025/2026 yt-lockup-view-model-wiz)
+    const related = document.querySelectorAll(
+      "ytd-compact-video-renderer, yt-lockup-view-model, ytd-playlist-video-renderer"
+    );
     related.forEach((row, idx) => {
       if (items.length >= 16) return;
-      const link = row.querySelector("a#thumbnail, a.yt-lockup-view-model__content-image, a[href*='/watch?v=']");
+      const link = row.querySelector("a[href*='/watch?v='], a#thumbnail, a#video-title");
       const href = link ? link.getAttribute("href") || "" : "";
       const id = extractYouTubeId(href);
       if (!id || seen.has(id)) return;
-      const title = cleanText(
-        row.querySelector("#video-title, .yt-lockup-metadata-view-model__title, h3 a, h3")
+      const titleEl = row.querySelector(
+        "#video-title, .yt-lockup-metadata-view-model-wiz__title, .yt-lockup-metadata-view-model__title, h3 a, h3 span.yt-core-attributed-string, h3"
       );
+      const title = cleanText(titleEl) || (link ? (link.getAttribute("title") || "").trim() : "");
       if (!title) return;
       seen.add(id);
       const artist = cleanText(
-        row.querySelector("ytd-channel-name #text, .yt-content-metadata-view-model__metadata-text")
+        row.querySelector(
+          "ytd-channel-name #text, .yt-content-metadata-view-model-wiz__metadata-text, .yt-content-metadata-view-model__metadata-text, #channel-name #text"
+        )
       );
       const duration = cleanText(
-        row.querySelector("span.ytd-thumbnail-overlay-time-status-renderer, .badge-shape-wiz__text, .yt-badge-shape__text")
+        row.querySelector(
+          "span.ytd-thumbnail-overlay-time-status-renderer, .badge-shape-wiz__text, .yt-badge-shape__text, badge-shape"
+        )
       );
       const thumb = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
       const url = href ? new URL(href, location.origin).href : `https://www.youtube.com/watch?v=${id}`;
       items.push({ id, title, artist, duration, thumb, url, active: id === curId, index: idx, kind: "upnext" });
     });
+
+    // 3. Universal DOM fallback (immune to YouTube CSS class renames): scan #playlist / #secondary watch links
+    if (items.length === 0) {
+      const scope =
+        document.querySelector("ytd-playlist-panel-renderer, #secondary-inner, #secondary, #related") ||
+        document.body;
+      if (scope) {
+        const links = scope.querySelectorAll('a[href*="/watch?v="], a[href*="watch?v="]');
+        links.forEach((a, idx) => {
+          if (items.length >= 16) return;
+          const href = a.getAttribute("href") || "";
+          const id = extractYouTubeId(href);
+          if (!id || id === curId || seen.has(id)) return;
+          const title = (
+            a.getAttribute("title") ||
+            a.getAttribute("aria-label") ||
+            cleanText(a) ||
+            ""
+          )
+            .replace(/\s+/g, " ")
+            .trim();
+          // Skip bare thumbnail links with no title text (wait for the title <a> with same video id)
+          if (!title || title.length < 3 || /^\d+:\d+/.test(title)) return;
+          seen.add(id);
+          const url = new URL(href, location.origin).href;
+          items.push({
+            id,
+            title,
+            artist: "",
+            duration: "",
+            thumb: `https://i.ytimg.com/vi/${id}/mqdefault.jpg`,
+            url,
+            active: false,
+            index: idx,
+            kind: "upnext",
+          });
+        });
+      }
+    }
 
     return { site: "YouTube", items };
   }
@@ -138,6 +184,9 @@
     } catch {
       return;
     }
+
+    // Never overwrite another playing tab's queue with an empty array from YouTube Home/Search
+    if (res.items.length === 0 && !force) return;
 
     const sig = res.site + "|" + res.items.map((x) => `${x.id}:${x.active ? 1 : 0}`).join(",");
     if (!force && sig === lastSig) return;
