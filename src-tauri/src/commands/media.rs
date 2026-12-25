@@ -1,8 +1,9 @@
+use crate::bridge::browser_ws;
 use crate::core::window_manager::enforce_z_order;
 use crate::storage;
 use crate::win;
 use crate::win::audio::{AppAudioSession, AudioOutputDevice, AudioState};
-use crate::win::media::MediaState;
+use crate::win::media::{MediaSessionSummary, MediaState};
 use tauri::{AppHandle, Emitter, Manager};
 
 #[tauri::command]
@@ -21,6 +22,57 @@ pub async fn media_control(
     let state = tauri::async_runtime::spawn_blocking(move || -> Result<MediaState, String> {
         win::media::media_command(&cmd, seek_secs)?;
         std::thread::sleep(std::time::Duration::from_millis(75));
+        Ok(win::media::get_media_state())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let _ = app.emit("media:sync", &state);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_media_queue() -> Option<serde_json::Value> {
+    browser_ws::get_cached_media_queue()
+}
+
+#[tauri::command]
+pub fn play_media_queue_item(
+    client_id: Option<u64>,
+    tab_id: u64,
+    window_id: Option<u64>,
+    index: i64,
+    url: Option<String>,
+    kind: Option<String>,
+    id: Option<String>,
+) -> Result<(), String> {
+    let mut payload = serde_json::json!({
+        "cmd": "play-queue-item",
+        "tabId": tab_id,
+        "windowId": window_id,
+        "index": index,
+        "url": url.unwrap_or_default(),
+        "kind": kind.unwrap_or_default(),
+        "id": id.unwrap_or_default(),
+    });
+    if let Some(cid) = client_id {
+        payload["clientId"] = serde_json::json!(cid);
+    }
+    browser_ws::send_browser_command(payload);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn list_media_sessions() -> Vec<MediaSessionSummary> {
+    tauri::async_runtime::spawn_blocking(win::media::list_media_sessions)
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn switch_media_session(app: AppHandle, source_app_id: String) -> Result<(), String> {
+    let state = tauri::async_runtime::spawn_blocking(move || -> Result<MediaState, String> {
+        win::media::switch_media_session(&source_app_id)?;
+        std::thread::sleep(std::time::Duration::from_millis(90));
         Ok(win::media::get_media_state())
     })
     .await

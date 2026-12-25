@@ -455,7 +455,7 @@ pub fn show_media_popup(
     };
     let mon_idx = ACTIVE_MONITOR_IDX.load(Ordering::SeqCst);
     let m = get_monitor_metrics_by_index(&app, mon_idx);
-    let size = clamp_popup_size(m, 340.0, 188.0);
+    let size = clamp_popup_size(m, 348.0, 384.0);
 
     let _ = ctx.set_size(size);
     win::vibrancy::apply_rounded_rgn_win10(&ctx, size.width, size.height, (8.0 * m.scale).round() as i32);

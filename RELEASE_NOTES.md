@@ -1,8 +1,7 @@
-## 🛡️ Sửa hộp thoại Explorer bị che sau Cài đặt & chống giật Dock khi Alt+Tab game (v2.3.12)
+## 🎵 Danh sách bài hát phía trên Popup nhạc & khử nháy nền khi đổi Widget (v2.3.13)
 
-- **Hộp thoại Explorer chọn thư mục luôn nổi trên Cài đặt:**
-  - Chuyển lệnh chọn thư mục (`Thư mục Ảnh + Video` và `Depth Effect Studio`) sang bất đồng bộ (`async` + `spawn_blocking`), tạm hạ cửa sổ Cài đặt xuống `HWND_NOTOPMOST`, khóa `enforce_z_order` trong suốt lúc hộp thoại đang mở và gắn owner modal để Explorer luôn hiện trên cùng, thao tác mượt và không làm kẹt nút tắt Cài đặt.
-- **Khắc phục triệt để thanh Dock bị giật / nháy khi `Alt+Tab` trong lúc chơi game Fullscreen:**
-  - Đóng băng chuyển trạng thái fullscreen khi bảng `Alt+Tab` đang mở hoặc lúc game DXGI/Vulkan chuyển chế độ (`GetForegroundWindow() == NULL`).
-  - Yêu cầu 2 nhịp ổn định liên tiếp trước khi hiện lại Dock & đăng ký lại AppBar (vào game vẫn ẩn tức thì `0ms`).
-  - Gộp `SetWindowPos` nguyên tử, chống đua `set_appbar`/`enforce_z_order` giữa các worker bằng cửa sổ nghỉ `550ms`, và bỏ qua FLIP morph lúc WebView2 vừa tỉnh dậy từ game để Dock hiện gọn trong đúng 1 frame.
+- **Danh sách bài hát ngay phía trên Popup nhạc (`348×384`):**
+  - **Có Extension (`antiSky Dock Bridge v1.1.0`):** Tự động lấy danh sách phát / Up Next từ **YouTube, YouTube Music, Spotify Web, SoundCloud** qua WebSocket nội bộ — bấm vào bất kỳ bài nào để chuyển phát trực tiếp trong tab mà không cần tải lại trang.
+  - **Không cần Extension (Fallback tự động):** Liệt kê tất cả nguồn phát SMTC đang mở (Chrome, Cốc Cốc, Spotify, Edge…) để chuyển nguồn nhanh + tự động lưu lịch sử 15 bài vừa nghe gần đây trong phiên.
+- **Khử lỗi nháy nền cũ (~0.5–1 giây) khi chuyển mẫu Widget Desktop:**
+  - Reset nhịp idle 2 FPS, đồng bộ ngay `data-media-img` / `data-depth-classic`, xóa `#viz` và vẽ đồng bộ khung hình đầu tiên của mẫu mới ngay trong tick đổi mẫu (`0ms` độ trễ).

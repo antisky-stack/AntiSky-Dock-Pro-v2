@@ -109,6 +109,23 @@ async function handleCommand(msg) {
       previewCache.delete(msg.tabId);
     } else if (msg.cmd === "move" && typeof msg.tabId === "number" && typeof msg.index === "number") {
       await chrome.tabs.move(msg.tabId, { index: msg.index });
+    } else if (msg.cmd === "play-queue-item" && typeof msg.tabId === "number") {
+      let played = false;
+      try {
+        const res = await chrome.tabs.sendMessage(msg.tabId, {
+          cmd: "play-queue-item",
+          index: msg.index,
+          url: msg.url || "",
+          kind: msg.kind || "",
+          id: msg.id || "",
+        });
+        played = Boolean(res && res.ok);
+      } catch {
+        played = false;
+      }
+      if (!played && typeof msg.url === "string" && msg.url.startsWith("http")) {
+        await chrome.tabs.update(msg.tabId, { url: msg.url });
+      }
     }
   } catch {
     // ignore closed tab errors
@@ -160,7 +177,22 @@ function connect() {
 chrome.alarms.create("antisky-keepalive", { periodInMinutes: 0.4 });
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "antisky-keepalive") {
-    connect();
+    chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (!msg || msg.type !== "media-queue") return;
+  const tab = sender && sender.tab;
+  if (!tab || typeof tab.id !== "number") return;
+  sendJson({
+    type: "media-queue",
+    browser: detectBrowserName(),
+    tabId: tab.id,
+    windowId: tab.windowId,
+    site: msg.site || "Media",
+    tabUrl: msg.tabUrl || tab.url || "",
+    items: Array.isArray(msg.items) ? msg.items.slice(0, 20) : [],
+  });
+});
+
+connect();
   }
 });
 
@@ -188,6 +220,21 @@ chrome.windows.onFocusChanged.addListener((windowId) => {
   if (windowId !== chrome.windows.WINDOW_ID_NONE) {
     scheduleSync();
   }
+});
+
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (!msg || msg.type !== "media-queue") return;
+  const tab = sender && sender.tab;
+  if (!tab || typeof tab.id !== "number") return;
+  sendJson({
+    type: "media-queue",
+    browser: detectBrowserName(),
+    tabId: tab.id,
+    windowId: tab.windowId,
+    site: msg.site || "Media",
+    tabUrl: msg.tabUrl || tab.url || "",
+    items: Array.isArray(msg.items) ? msg.items.slice(0, 20) : [],
+  });
 });
 
 connect();

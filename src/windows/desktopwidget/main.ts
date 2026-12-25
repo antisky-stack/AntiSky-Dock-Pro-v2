@@ -721,25 +721,85 @@ function tickClock(): void {
 tickClock();
 window.setInterval(tickClock, 5000);
 
+function buildCanvasRenderCtx(now: number, dt: number) {
+  return {
+    g,
+    W,
+    H,
+    t: now / 1000,
+    dt,
+    now,
+    playing,
+    showMusic,
+    solidBg: solidBgMode,
+    title: currentTrackTitle,
+    coverDataUrl: currentCoverDataUrl,
+    hdCoverUrl: currentHdCoverUrl,
+    scale: widgetScale,
+    textScale: widgetTextScale,
+    bassScale: widgetBassScale,
+    barWidthScale: widgetBarWidthScale,
+    posOffX: widgetPosOffX,
+    posOffY: widgetPosOffY,
+    depthEffect: theme === "depth" || theme === "frame" ? widgetDepthEffect !== false : widgetDepthEffect,
+    accentHex: resolveEffectiveAccent(),
+    inkColor: resolvedInkColor,
+    muteColor: resolvedMuteColor,
+    musicInkColor: resolvedMusicInkColor || resolvedInkColor,
+    musicMuteColor: resolvedMusicMuteColor || resolvedMuteColor,
+    clockHaloColor: resolvedClockHaloColor,
+    safeTop: safeTopPx,
+    safeBottom: safeBottomPx,
+    depthTol,
+    depthX,
+    depthY,
+  };
+}
+
 function applyTheme(next: WallTheme, solidBg: boolean, opacityPct: number): void {
+  const prevTheme = theme;
   theme = next;
   solidBgMode = solidBg;
   const isCanvas = isCanvasTheme(next);
+  const showClassicMediaImg = !isCanvas && mediaMode === "folder" && currentSlideKind === "image";
+  const showClassicDepth = !isCanvas && widgetDepthEffect && currentSlideKind !== "video";
   root.dataset.theme = next;
   root.dataset.canvasMode = isCanvas ? "1" : "0";
-  root.dataset.depthClassic = !isCanvas && widgetDepthEffect ? "1" : "0";
+  root.dataset.mediaImg = showClassicMediaImg ? "1" : "0";
+  root.dataset.depthClassic = showClassicDepth ? "1" : "0";
   root.dataset.bg = solidBg ? "solid" : "transparent";
   root.style.setProperty("--dw-op", String(Math.max(0.4, Math.min(1, opacityPct / 100))));
 
+  // Reset idle 2-FPS frame throttle & clear `#viz` immediately on theme switch so the old
+  // theme's background NEVER lingers for 500–1000ms while waiting for the next idle tick!
+  if (prevTheme !== next) {
+    lastFrameAt = 0;
+    g.clearRect(0, 0, W, H);
+  }
+
   if (isCanvas) {
-    if (next === "depth" || next === "frame" || next === "polaroid" || widgetDepthEffect) {
+    if (
+      next === "depth" ||
+      next === "frame" ||
+      next === "polaroid" ||
+      next === "film" ||
+      next === "ripple" ||
+      next === "collage" ||
+      widgetDepthEffect
+    ) {
       ensureWallpaperLoaded();
+    }
+    if (prevTheme !== next && !isOccludedPaused() && W > 0 && H > 0) {
+      const now = performance.now();
+      lastFrameAt = now;
+      t = now / 1000;
+      renderCanvasTheme(next, buildCanvasRenderCtx(now, 0.016));
     }
     return;
   }
 
-  if (widgetDepthEffect && bgDepthCv && fgDepthCv) {
-    renderClassicDepthLayers(bgDepthCv, fgDepthCv, W, H, depthTol);
+  if ((showClassicDepth || showClassicMediaImg) && bgDepthCv && fgDepthCv) {
+    renderClassicDepthLayers(bgDepthCv, fgDepthCv, W, H, depthTol, showClassicDepth);
   }
 
   mode = THEME_MODE[next] || "wave";
@@ -878,38 +938,7 @@ function loop(ts: number): void {
 
   if (isCanvasTheme(theme)) {
     g.clearRect(0, 0, W, H);
-    renderCanvasTheme(theme, {
-      g,
-      W,
-      H,
-      t,
-      dt,
-      now: ts,
-      playing,
-      showMusic,
-      solidBg: solidBgMode,
-      title: currentTrackTitle,
-      coverDataUrl: currentCoverDataUrl,
-      hdCoverUrl: currentHdCoverUrl,
-      scale: widgetScale,
-      textScale: widgetTextScale,
-      bassScale: widgetBassScale,
-      barWidthScale: widgetBarWidthScale,
-      posOffX: widgetPosOffX,
-      posOffY: widgetPosOffY,
-      depthEffect: theme === "depth" || theme === "frame" ? widgetDepthEffect !== false : widgetDepthEffect,
-      accentHex: resolveEffectiveAccent(),
-      inkColor: resolvedInkColor,
-      muteColor: resolvedMuteColor,
-      musicInkColor: resolvedMusicInkColor || resolvedInkColor,
-      musicMuteColor: resolvedMusicMuteColor || resolvedMuteColor,
-      clockHaloColor: resolvedClockHaloColor,
-      safeTop: safeTopPx,
-      safeBottom: safeBottomPx,
-      depthTol,
-      depthX,
-      depthY,
-    });
+    renderCanvasTheme(theme, buildCanvasRenderCtx(ts, dt));
     rafId = requestAnimationFrame(loop);
     return;
   }

@@ -14,6 +14,17 @@ pub struct MediaState {
     pub cover_data_url: Option<String>,
 }
 
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaSessionSummary {
+    pub id: String,
+    pub source_app: String,
+    pub title: String,
+    pub artist: String,
+    pub playing: bool,
+    pub active: bool,
+}
+
 impl Default for MediaState {
     fn default() -> Self {
         Self {
@@ -386,6 +397,134 @@ pub fn media_command(cmd: &str, seek_secs: Option<u64>) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(target_os = "windows")]
+pub fn list_media_sessions() -> Vec<MediaSessionSummary> {
+    use windows::Media::Control::{
+        GlobalSystemMediaTransportControlsSessionManager,
+        GlobalSystemMediaTransportControlsSessionPlaybackStatus,
+    };
+    use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+    }
+
+    let Ok(op) = GlobalSystemMediaTransportControlsSessionManager::RequestAsync() else {
+        return Vec::new();
+    };
+    let Ok(mgr) = op.get() else {
+        return Vec::new();
+    };
+    let best_id = pick_best_session(&mgr)
+        .and_then(|s| s.SourceAppUserModelId().ok())
+        .map(|s| s.to_string())
+        .unwrap_or_default();
+
+    let Ok(list) = mgr.GetSessions() else {
+        return Vec::new();
+    };
+    let count = list.Size().unwrap_or(0);
+    let mut out = Vec::with_capacity(count as usize);
+    for i in 0..count {
+        let Ok(s) = list.GetAt(i) else {
+            continue;
+        };
+        let raw_id = s
+            .SourceAppUserModelId()
+            .map(|x| x.to_string())
+            .unwrap_or_default();
+        if raw_id.is_empty() {
+            continue;
+        }
+        let playing = s
+            .GetPlaybackInfo()
+            .ok()
+            .and_then(|info| info.PlaybackStatus().ok())
+            .map(|st| st == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing)
+            .unwrap_or(false);
+        let props = s
+            .TryGetMediaPropertiesAsync()
+            .ok()
+            .and_then(|p| p.get().ok());
+        let title = props
+            .as_ref()
+            .and_then(|p| p.Title().ok())
+            .map(|x| x.to_string())
+            .unwrap_or_default();
+        let artist = props
+            .as_ref()
+            .and_then(|p| p.Artist().ok())
+            .map(|x| x.to_string())
+            .unwrap_or_default();
+        if title.is_empty() && !playing {
+            continue;
+        }
+        let pretty = raw_id
+            .rsplit('\\')
+            .next()
+            .unwrap_or(&raw_id)
+            .split('!')
+            .next()
+            .unwrap_or(&raw_id)
+            .trim_end_matches(".exe")
+            .to_string();
+        out.push(MediaSessionSummary {
+            active: raw_id == best_id,
+            id: raw_id,
+            source_app: pretty,
+            title,
+            artist,
+            playing,
+        });
+    }
+    out
+}
+
+#[cfg(target_os = "windows")]
+pub fn switch_media_session(source_app_id: &str) -> Result<(), String> {
+    use windows::Media::Control::{
+        GlobalSystemMediaTransportControlsSessionManager,
+        GlobalSystemMediaTransportControlsSessionPlaybackStatus,
+    };
+    use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+    }
+
+    let mgr = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
+        .map_err(|e| e.to_string())?
+        .get()
+        .map_err(|e| e.to_string())?;
+    let list = mgr.GetSessions().map_err(|e| e.to_string())?;
+    let count = list.Size().unwrap_or(0);
+    for i in 0..count {
+        let Ok(s) = list.GetAt(i) else {
+            continue;
+        };
+        let raw_id = s
+            .SourceAppUserModelId()
+            .map(|x| x.to_string())
+            .unwrap_or_default();
+        let playing = s
+            .GetPlaybackInfo()
+            .ok()
+            .and_then(|info| info.PlaybackStatus().ok())
+            .map(|st| st == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing)
+            .unwrap_or(false);
+        if raw_id == source_app_id {
+            if !playing {
+                let _ = s.TryPlayAsync().and_then(|o| o.get());
+            } else {
+                let _ = s.TryPauseAsync().and_then(|o| o.get());
+            }
+        } else if playing {
+            let _ = s.TryPauseAsync().and_then(|o| o.get());
+        }
+    }
+    Ok(())
+}
+
 #[cfg(not(target_os = "windows"))]
 pub fn get_media_state() -> MediaState {
     MediaState::default()
@@ -393,5 +532,15 @@ pub fn get_media_state() -> MediaState {
 
 #[cfg(not(target_os = "windows"))]
 pub fn media_command(_cmd: &str, _seek_secs: Option<u64>) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn list_media_sessions() -> Vec<MediaSessionSummary> {
+    Vec::new()
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn switch_media_session(_source_app_id: &str) -> Result<(), String> {
     Ok(())
 }

@@ -10,13 +10,13 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.12";
+export const APP_VERSION = "2.3.13";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🛡️ Sửa hộp thoại Explorer bị che sau Cài đặt & chống giật Dock khi Alt+Tab game (v2.3.12)",
-  "- **Sửa hộp thoại chọn thư mục Explorer bị nằm phía sau Cài đặt:** Chuyển `pick_wallpaper_folder` sang bất đồng bộ (`async` + `spawn_blocking`), tạm hạ Cài đặt xuống `HWND_NOTOPMOST`, khóa `enforce_z_order` trong lúc mở hộp thoại và gắn owner modal để Explorer luôn nổi trên cùng, thao tác mượt và không làm treo nút đóng Cài đặt.",
-  "- **Chống giật / nháy thanh Dock khi `Alt+Tab` trong game Fullscreen:** Đóng băng trạng thái fullscreen khi bảng `Alt+Tab` đang mở hoặc `GetForegroundWindow()` tạm trống lúc chuyển chế độ DXGI, yêu cầu 2 nhịp ổn định liên tiếp (`~440ms`) trước khi hiện lại Dock & đăng ký AppBar.",
-  "- **Hiện lại Dock mượt trong 1 frame sau khi thoát game:** Dùng `SetWindowPos` nguyên tử thay vì tách rời vị trí/kích thước, thêm cửa sổ nghỉ `550ms` chống đua AppBar/Z-order giữa các worker và bỏ qua FLIP morph ngay lúc WebView2 vừa tỉnh.",
+  "### 🎵 Danh sách bài hát phía trên Popup nhạc & khử nháy nền khi đổi Widget (v2.3.13)",
+  "- **Danh sách phát / Up Next phía trên Popup nhạc:** Khi cài Extension `antiSky Dock Bridge v1.1.0`, tự động hiển thị danh sách bài từ **YouTube, YouTube Music, Spotify Web, SoundCloud** — bấm chọn bài nào phát ngay bài đó không cần tải lại trang.",
+  "- **Fallback không cần Extension:** Tự liệt kê tất cả nguồn phát SMTC đang mở (Chrome, Cốc Cốc, Spotify, Edge…) để bấm chuyển nhanh + tự lưu lịch sử 15 bài vừa nghe gần đây trong phiên.",
+  "- **Khử triệt để lỗi nháy nền cũ (~0.5–1s) khi chuyển mẫu Widget Desktop:** Reset bộ đếm nhịp idle 2 FPS, đồng bộ ngay lớp ảnh nền `data-media-img`/`data-depth-classic` và vẽ tức thì khung hình đầu tiên của mẫu mới trong `0ms`.",
 ].join("\n");
 
 export interface NavGroup {

@@ -13,9 +13,18 @@ struct WsClient {
 
 static NEXT_CLIENT_ID: AtomicU64 = AtomicU64::new(1);
 static CLIENTS: OnceLock<Mutex<Vec<WsClient>>> = OnceLock::new();
+static CACHED_MEDIA_QUEUE: OnceLock<Mutex<Option<serde_json::Value>>> = OnceLock::new();
 
 fn clients() -> &'static Mutex<Vec<WsClient>> {
     CLIENTS.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+fn media_queue_cache() -> &'static Mutex<Option<serde_json::Value>> {
+    CACHED_MEDIA_QUEUE.get_or_init(|| Mutex::new(None))
+}
+
+pub fn get_cached_media_queue() -> Option<serde_json::Value> {
+    media_queue_cache().lock().ok().and_then(|g| g.clone())
 }
 
 pub fn send_browser_command(payload: serde_json::Value) {
@@ -79,6 +88,12 @@ pub fn spawn_browser_ws_server(app: AppHandle) {
                                     "preview" => {
                                         let _ = app_clone.emit("browser:preview", &val);
                                     }
+                                    "media-queue" => {
+                                        if let Ok(mut guard) = media_queue_cache().lock() {
+                                            *guard = Some(val.clone());
+                                        }
+                                        let _ = app_clone.emit("browser:media-queue", &val);
+                                    }
                                     _ => {}
                                 }
                             }
@@ -101,6 +116,17 @@ pub fn spawn_browser_ws_server(app: AppHandle) {
                 // Remove disconnected browser client and notify Dock to clear only its tabs
                 if let Ok(mut list) = clients().lock() {
                     list.retain(|c| c.id != conn_id);
+                }
+                if let Ok(mut guard) = media_queue_cache().lock() {
+                    if guard
+                        .as_ref()
+                        .and_then(|v| v.get("clientId"))
+                        .and_then(|v| v.as_u64())
+                        == Some(conn_id)
+                    {
+                        *guard = None;
+                        let _ = app_clone.emit("browser:media-queue", serde_json::json!({ "items": [] }));
+                    }
                 }
                 let _ = app_clone.emit(
                     "browser:disconnect",

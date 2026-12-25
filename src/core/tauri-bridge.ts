@@ -184,12 +184,75 @@ export function setHideShortcutArrow(hide: boolean): Promise<void> {
   return safeInvoke("set_hide_shortcut_arrow", { hide });
 }
 
+export interface MediaQueueItem {
+  id: string;
+  title: string;
+  artist?: string;
+  duration?: string;
+  thumb?: string;
+  url?: string;
+  active?: boolean;
+  index: number;
+  kind?: string;
+}
+
+export interface MediaQueuePayload {
+  clientId?: number;
+  tabId?: number;
+  windowId?: number;
+  browser?: string;
+  site?: string;
+  tabUrl?: string;
+  items: MediaQueueItem[];
+}
+
+export interface MediaSessionSummary {
+  id: string;
+  sourceApp: string;
+  title: string;
+  artist: string;
+  playing: boolean;
+  active: boolean;
+}
+
 export function getMediaState(): Promise<MediaState | undefined> {
   return safeInvoke<MediaState>("get_media_state");
 }
 
 export function mediaControl(cmd: "toggle" | "next" | "prev" | "seek", seekSecs?: number): Promise<void> {
   return safeInvoke("media_control", { cmd, seekSecs: seekSecs ?? null });
+}
+
+export function getMediaQueue(): Promise<MediaQueuePayload | null> {
+  return safeInvoke<MediaQueuePayload | null>("get_media_queue").then((v) => v ?? null);
+}
+
+export function playMediaQueueItem(params: {
+  clientId?: number;
+  tabId: number;
+  windowId?: number;
+  index: number;
+  url?: string;
+  kind?: string;
+  id?: string;
+}): Promise<void> {
+  return safeInvoke("play_media_queue_item", {
+    clientId: params.clientId ?? null,
+    tabId: params.tabId,
+    windowId: params.windowId ?? null,
+    index: params.index,
+    url: params.url ?? null,
+    kind: params.kind ?? null,
+    id: params.id ?? null,
+  });
+}
+
+export function listMediaSessions(): Promise<MediaSessionSummary[]> {
+  return safeInvoke<MediaSessionSummary[]>("list_media_sessions").then((v) => v ?? []);
+}
+
+export function switchMediaSession(sourceAppId: string): Promise<void> {
+  return safeInvoke("switch_media_session", { sourceAppId });
 }
 
 export function getAudioState(): Promise<AudioState | undefined> {

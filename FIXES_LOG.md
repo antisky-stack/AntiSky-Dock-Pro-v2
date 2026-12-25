@@ -566,6 +566,26 @@
   3. `dock/main.ts`: đặt `skipMorphUntil = Date.now() + 900` khi vừa thoát fullscreen game để Dock khớp thẳng trạng thái trong 1 frame không bị giật FLIP morph.
 - **Bất biến cần giữ:** Không bao giờ chuyển trạng thái `hidden_for_fs` khi `is_alt_tab_or_transition_active()` đang `true`, và luôn giữ hysteresis `>= 2` nhịp khi thoát game fullscreen.
 
+---
+
+## 51. Khử lỗi nháy nền cũ ~0.5–1 giây khi chuyển mẫu Widget Desktop
+- **Files:** `src/windows/desktopwidget/main.ts`.
+- **Nguyên nhân:**
+  1. Khi không phát nhạc, vòng lặp `loop()` chạy chế độ tiết kiệm 2 FPS (`500ms/frame`). `applyTheme()` không reset `lastFrameAt = 0` và không xóa/vẽ lại `#viz` ngay khi đổi mẫu → nền của mẫu Canvas cũ bị giữ cứng trên `#viz` tới `500ms`.
+  2. `applyTheme()` không đồng bộ `root.dataset.mediaImg` và chỉ gọi `renderClassicDepthLayers()` khi `widgetDepthEffect === true` — nên khi chuyển giữa mẫu Canvas và mẫu Sóng cổ điển trong chế độ Thư mục ảnh, `#bg-depth` giữ ảnh cũ hoặc ẩn sai cho tới nhịp `Math.floor(t * 2)` kế tiếp (`500–1000ms`).
+- **Đã sửa:** `applyTheme()` cập nhật ngay `data-media-img` + `data-depth-classic`, reset `lastFrameAt = 0`, xóa `#viz` ngay khi `prevTheme !== next`, vẽ đồng bộ khung đầu tiên của mẫu Canvas mới ngay trong tick đổi mẫu (`renderCanvasTheme`) hoặc vẽ ngay `#bg-depth`/`#fg-depth` cho mẫu cổ điển (`0ms` độ trễ).
+- **Bất biến cần giữ:** Mọi thao tác đổi `theme` trong `desktopwidget/main.ts` phải reset `lastFrameAt = 0` và đồng bộ cả `data-media-img` lẫn `data-depth-classic` ngay lập tức.
+
+---
+
+## 52. Danh sách bài hát (Playlist / Up Next + Nguồn phát + Lịch sử gần đây) phía trên Popup nhạc
+- **Files:** `browser-extension/manifest.json`, `browser-extension/media-queue.js`, `browser-extension/background.js`, `src-tauri/src/bridge/browser_ws.rs`, `src-tauri/src/win/media.rs`, `src-tauri/src/commands/media.rs`, `src-tauri/src/commands/windows/popups.rs`, `src-tauri/src/lib.rs`, `src/core/tauri-bridge.ts`, `src/windows/contextmenu/main.ts`, `src/styles/popups.css`.
+- **Đã triển khai:**
+  1. **Extension `antiSky Dock Bridge v1.1.0` (`media-queue.js`):** Trích xuất danh sách phát / Up Next từ YouTube, YouTube Music, Spotify Web, SoundCloud qua WebSocket sẵn có (`127.0.0.1:47891`), hỗ trợ bấm chọn bài phát trực tiếp trong tab mà không cần tải lại trang.
+  2. **Fallback không cần Extension:** Liệt kê tất cả nguồn SMTC đang mở (`list_media_sessions` / `switch_media_session`) để chuyển nhanh giữa Chrome/Cốc Cốc/Spotify + tự ghi lịch sử tối đa 15 bài vừa nghe trong phiên.
+  3. **Giao diện popup nhạc (`348×384`):** Hiện danh sách bài cuộn mượt ở nửa trên, thẻ điều khiển Now Playing cố định ở nửa dưới (vẫn giữ fast-path chỉ cập nhật thanh tua mỗi giây, `flex-shrink: 0` chống nén item).
+- **Bất biến cần giữ:** Mọi item `.p2-mc-qitem` trong `.p2-mc-qlist` đều phải giữ `flex-shrink: 0`; luôn giữ fast-path cập nhật `#p2-mc-pg`/`#p2-mc-pos` khi `media:sync` không đổi tên bài.
+
 
 
 

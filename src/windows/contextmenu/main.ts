@@ -31,11 +31,13 @@ import {
   executeMacro,
   focusWindowInput,
   getDockApps,
+  getMediaQueue,
   getQuickToggles,
   invokeSystrayIcon,
   launchAppAsAdmin,
   listBrightnessMonitors,
   listInstalledApps,
+  listMediaSessions,
   listWifiNetworks,
   listWindowsNotifications,
   mediaControl,
@@ -46,6 +48,7 @@ import {
   openTrayOverflow,
   openWifiSettings,
   pinApp,
+  playMediaQueueItem,
   pushNotification,
   refreshSystrayIcons,
   safeEmit,
@@ -56,6 +59,9 @@ import {
   setMasterVolume,
   setMonitorBrightness,
   switchInputLanguage,
+  switchMediaSession,
+  type MediaQueuePayload,
+  type MediaSessionSummary,
   type MonitorBrightnessInfo,
   type WifiNetworkInfo,
   type WinNotificationItem,
@@ -84,6 +90,37 @@ let quickToggles: QuickTogglesState = {
 };
 let weatherData: WeatherForecastPayload | null = null;
 let mediaData: MediaState | null = null;
+let mediaQueue: MediaQueuePayload | null = null;
+let mediaSessions: MediaSessionSummary[] = [];
+let mediaQueueTab: "queue" | "history" = "queue";
+interface MediaHistoryEntry {
+  title: string;
+  artist: string;
+  sourceApp: string;
+  coverDataUrl: string | null;
+}
+let mediaHistory: MediaHistoryEntry[] = [];
+
+function recordMediaHistory(m: MediaState | null | undefined): void {
+  if (!m || !m.hasSession || !m.title?.trim()) return;
+  const title = m.title.trim();
+  const artist = (m.artist || "").trim();
+  const key = `${title.toLowerCase()}|${artist.toLowerCase()}`;
+  const existingIdx = mediaHistory.findIndex(
+    (x) => `${x.title.toLowerCase()}|${x.artist.toLowerCase()}` === key
+  );
+  const entry: MediaHistoryEntry = {
+    title,
+    artist,
+    sourceApp: m.sourceApp || "Media",
+    coverDataUrl: m.coverDataUrl || null,
+  };
+  if (existingIdx >= 0) {
+    mediaHistory.splice(existingIdx, 1);
+  }
+  mediaHistory.unshift(entry);
+  if (mediaHistory.length > 15) mediaHistory.length = 15;
+}
 let quickState = {
   online: true,
   layout: "VIE",
@@ -750,7 +787,95 @@ function renderMediaPopup(): void {
     ? `<img class="p2-mc-art" src="${esc(m.coverDataUrl)}" alt="" />`
     : `<div class="p2-mc-art">🎵</div>`;
 
+  const qItems = mediaQueue?.items || [];
+  const hasQueue = qItems.length > 0 && typeof mediaQueue?.tabId === "number";
+  const activeTab: "queue" | "history" = hasQueue ? mediaQueueTab : "history";
+
+  let queueListHtml = "";
+  if (activeTab === "queue" && hasQueue) {
+    queueListHtml = qItems
+      .map((item, i) => {
+        const isCurrent =
+          Boolean(item.active) ||
+          (Boolean(m.title) &&
+            item.title.toLowerCase().trim() === m.title.toLowerCase().trim());
+        const thumb = item.thumb
+          ? `<img class="p2-mc-qthumb" src="${esc(item.thumb)}" alt="" loading="lazy" />`
+          : `<div class="p2-mc-qthumb">♪</div>`;
+        return (
+          `<button type="button" class="p2-mc-qitem${isCurrent ? " on" : ""}" data-mc-qidx="${i}">` +
+          thumb +
+          `<span class="p2-mc-qmeta">` +
+          `<b title="${esc(item.title)}">${esc(item.title)}</b>` +
+          `<small>${esc(item.artist || mediaQueue?.site || "")}</small>` +
+          `</span>` +
+          (item.duration
+            ? `<span class="p2-mc-qdur">${esc(item.duration)}</span>`
+            : isCurrent
+              ? `<span class="p2-mc-qdur">▶</span>`
+              : "") +
+          `</button>`
+        );
+      })
+      .join("");
+  } else {
+    const sessChips =
+      mediaSessions.length > 1
+        ? `<div class="p2-mc-sbar">` +
+          mediaSessions
+            .map(
+              (s) =>
+                `<button type="button" class="p2-mc-schip${s.active ? " on" : ""}" data-mc-sess="${esc(s.id)}" title="${esc(s.title || s.sourceApp)}">${s.playing ? "▶ " : ""}${esc(s.sourceApp)}</button>`
+            )
+            .join("") +
+          `</div>`
+        : "";
+    const histRows =
+      mediaHistory.length > 0
+        ? mediaHistory
+            .map((h) => {
+              const isCurrent =
+                Boolean(m.title) &&
+                h.title.toLowerCase() === m.title.toLowerCase().trim();
+              const thumb = h.coverDataUrl
+                ? `<img class="p2-mc-qthumb" src="${esc(h.coverDataUrl)}" alt="" />`
+                : `<div class="p2-mc-qthumb">♪</div>`;
+              return (
+                `<div class="p2-mc-qitem hist${isCurrent ? " on" : ""}">` +
+                thumb +
+                `<span class="p2-mc-qmeta">` +
+                `<b title="${esc(h.title)}">${esc(h.title)}</b>` +
+                `<small>${esc(h.artist || h.sourceApp)}</small>` +
+                `</span>` +
+                (isCurrent ? `<span class="p2-mc-qdur">Đang phát</span>` : "") +
+                `</div>`
+              );
+            })
+            .join("")
+        : `<div class="p2-mc-qempty">Mở YouTube / Spotify hoặc cài Extension <b>antiSky Dock Bridge</b> để xem & chọn bài trong danh sách phát</div>`;
+    queueListHtml = sessChips + histRows;
+  }
+
+  const headerTitle =
+    activeTab === "queue" && hasQueue
+      ? `${esc(mediaQueue?.site || "Danh sách phát")} · ${qItems.length}`
+      : mediaSessions.length > 1
+        ? `Nguồn phát (${mediaSessions.length}) & Vừa nghe`
+        : `Vừa nghe gần đây${mediaHistory.length ? ` · ${mediaHistory.length}` : ""}`;
+
+  const tabSwitcher = hasQueue
+    ? `<div class="p2-mc-qtabs">` +
+      `<button type="button" class="${activeTab === "queue" ? "on" : ""}" data-mc-qtab="queue">Danh sách</button>` +
+      `<button type="button" class="${activeTab === "history" ? "on" : ""}" data-mc-qtab="history">Gần đây</button>` +
+      `</div>`
+    : "";
+
   ctx.innerHTML =
+    `<div class="p2-mc-wrap">` +
+    `<div class="p2-mc-queue">` +
+    `<div class="p2-mc-qhead"><span>${headerTitle}</span>${tabSwitcher}</div>` +
+    `<div class="p2-mc-qlist">${queueListHtml}</div>` +
+    `</div>` +
     `<div class="p2-mc-card">` +
     `<div class="p2-mc-top">` +
     art +
@@ -771,7 +896,7 @@ function renderMediaPopup(): void {
         : `<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>`
     }</button>` +
     `<button type="button" data-mc-cmd="next" title="Bài sau"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>` +
-    `</div></div>`;
+    `</div></div></div>`;
 }
 
 ctx.addEventListener("input", (e) => {
@@ -1452,6 +1577,42 @@ ctx.addEventListener("click", (e) => {
     return;
   }
 
+  const mcQtab = target.closest<HTMLElement>("[data-mc-qtab]");
+  if (mcQtab?.dataset.mcQtab) {
+    mediaQueueTab = mcQtab.dataset.mcQtab === "history" ? "history" : "queue";
+    renderMediaPopup();
+    return;
+  }
+
+  const mcQitem = target.closest<HTMLElement>("[data-mc-qidx]");
+  if (mcQitem?.dataset.mcQidx !== undefined && mediaQueue && typeof mediaQueue.tabId === "number") {
+    const idx = Number(mcQitem.dataset.mcQidx);
+    const item = mediaQueue.items[idx];
+    if (item) {
+      void playMediaQueueItem({
+        clientId: mediaQueue.clientId,
+        tabId: mediaQueue.tabId,
+        windowId: mediaQueue.windowId,
+        index: item.index,
+        url: item.url,
+        kind: item.kind,
+        id: item.id,
+      });
+    }
+    return;
+  }
+
+  const mcSess = target.closest<HTMLElement>("[data-mc-sess]");
+  if (mcSess?.dataset.mcSess) {
+    void switchMediaSession(mcSess.dataset.mcSess).then(() => {
+      void listMediaSessions().then((list) => {
+        mediaSessions = list;
+        if (popupMode === "media") renderMediaPopup();
+      });
+    });
+    return;
+  }
+
   const mcCmd = target.closest<HTMLElement>("[data-mc-cmd]");
   if (mcCmd?.dataset.mcCmd) {
     void mediaControl(mcCmd.dataset.mcCmd as "toggle" | "next" | "prev");
@@ -1800,14 +1961,32 @@ void safeListen<WeatherForecastPayload>("ctxmenu:weather", (w) => {
 void safeListen<MediaState>("ctxmenu:media", (m) => {
   openedAt = Date.now();
   window.clearTimeout(blurTimer);
-  if (m && m.title !== undefined) mediaData = m;
+  if (m && m.title !== undefined) {
+    mediaData = m;
+    recordMediaHistory(m);
+  }
   renderMediaPopup();
+  void Promise.all([getMediaQueue(), listMediaSessions()]).then(([q, sessions]) => {
+    if (q && Array.isArray(q.items)) mediaQueue = q;
+    mediaSessions = sessions;
+    if (popupMode === "media") renderMediaPopup();
+  });
+});
+
+void safeListen<MediaQueuePayload>("browser:media-queue", (q) => {
+  if (q && Array.isArray(q.items)) {
+    mediaQueue = q.items.length > 0 ? q : null;
+    if (popupMode === "media") renderMediaPopup();
+  }
 });
 
 void safeListen<MediaState>("media:sync", (m) => {
   const prevPlaying = mediaData?.playing;
   const prevTitle = mediaData?.title;
   mediaData = m;
+  if (m?.title && m.title !== prevTitle) {
+    recordMediaHistory(m);
+  }
   if (popupMode === "media") {
     const pg = document.querySelector<HTMLElement>("#p2-mc-pg");
     const posEl = document.querySelector<HTMLElement>("#p2-mc-pos");
