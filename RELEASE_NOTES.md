@@ -1,9 +1,8 @@
-## 🎨 Thiết kế lại Depth Studio 3 cột Pro, 16 mẫu đồng hồ tương tác & lọc Ảnh / Video (v2.3.17)
+## 🎬 Xem trước 100% giao diện thực tế (Live) của cả 16 mẫu Widget trong Depth Studio (v2.3.18)
 
-- **Bố cục 3 cột hoàn toàn mới:**
-  - **Cột trái:** Nút **`Thư mục`** & **`Quét`**, bộ lọc **`Tất cả` · `Ảnh (N)` · `Video (N)`** và danh sách thumbnail trực quan.
-  - **Cột giữa:** Stage xem trước lớn (Ảnh tách nền / Video lặp trực tiếp) + dải **16 thẻ mẫu đồng hồ** (2 hàng × 8 cột, hỗ trợ lăn chuột dọc để cuộn ngang).
-  - **Cột phải:** 3 thẻ đánh số rõ ràng **`1 Tách nền`** · **`2 Chỉnh mép bằng cọ`** · **`3 Màu chữ và cỡ`** (tự ẩn thẻ 1 & 2 khi đang xem Video).
-- **16 thẻ mẫu đồng hồ tương tác trực tiếp:**
-  - Bấm bất kỳ thẻ mẫu nào sẽ đổi ngay kiểu đồng hồ đặc trưng của mẫu đó trên Stage (cả Ảnh lẫn Video), đồng bộ luôn màu chữ / màu nhấn / cỡ chữ và nút **`Dùng <Mẫu>`** / **`Gán cho mẫu`** trên thanh tiêu đề.
-- **Phối màu nút phân cấp trực quan:** Xanh ngọc `#5ee6c8` cho hành động chính, tím xanh cho `Cắt bằng AI`, đỏ hồng dịu cho `Tắt tách nền`, vàng hổ phách cho `Đã gán mẫu`.
+- **Render giao diện thật trực tiếp trong Depth Studio:**
+  - **10 mẫu Canvas (`Chiều sâu`, `Khung nổi`, `Lật số`, `Cột dọc`, `Vòng số`, `HUD Sci-Fi`, `Polaroid`, `Cuộn phim`, `Giọt nhạc`, `Chồng ảnh`):** Dùng trực tiếp engine `renderCanvasTheme()` thật — hiện đầy đủ sóng nhạc, khung nổi, Polaroid, dải phim nhựa với ảnh thật trong thư mục, vòng số xoay, radar HUD, gợn nước, ngày tháng & tên bài hát.
+  - **6 mẫu Sóng cổ điển (`Aurora`, `Vòng sáng`, `Góc sáng`, `Xếp dọc`, `Dải lụa`, `Cạnh dọc`):** Vẽ đúng vị trí đồng hồ, font chữ, đường sóng động, ngày tháng & thanh nhạc như ngoài màn hình chính.
+- **Tương thích cả Ảnh tách nền & Video nền:**
+  - Trên **Ảnh:** Chồng trực tiếp lớp `maskCanvas` chỉnh tay lên trên giao diện mẫu thật.
+  - Trên **Video:** Chạy live canvas overlay (~20 FPS, tự tắt `0% CPU` khi đóng Studio) trực tiếp phía trên video đang phát.

@@ -15,7 +15,16 @@ import {
   saveDepthMaskCache,
   type WallpaperMediaItem,
 } from "../../core/tauri-bridge";
-import { computeSkyMaskForStudio, runAiSegByMode } from "../desktopwidget/canvas-themes";
+import {
+  clearGalleryImages,
+  computeSkyMaskForStudio,
+  isCanvasTheme,
+  renderCanvasTheme,
+  runAiSegByMode,
+  setCustomBackgroundImage,
+  setGalleryImages,
+  setVideoBackgroundActive,
+} from "../desktopwidget/canvas-themes";
 import { showSettingsToast } from "./toast";
 
 export const THEME_LABELS: Record<DesktopWidgetTheme, string> = {
@@ -72,6 +81,60 @@ let maskCanvas: HTMLCanvasElement | null = null;
 let undoStack: ImageData[] = [];
 let isPainting = false;
 let lastPt: { x: number; y: number } | null = null;
+let previewRaf = 0;
+let lastPreviewTick = 0;
+let studioGalleryLoadedFor = "";
+
+function stopPreviewLoop(): void {
+  if (previewRaf) {
+    window.cancelAnimationFrame(previewRaf);
+    previewRaf = 0;
+  }
+}
+
+function startPreviewLoopIfNeeded(): void {
+  if (previewRaf) return;
+  const tick = (ts: number) => {
+    if (!modalEl?.classList.contains("open") || studioTab !== "depth") {
+      previewRaf = 0;
+      return;
+    }
+    const cur = getActiveItem();
+    const isVid = cur?.kind === "video";
+    if (!cur || (!isVid && previewView !== "clock")) {
+      previewRaf = 0;
+      return;
+    }
+    // Smooth ~20 FPS live preview (only while Depth Studio is open; 0% CPU when closed)
+    if (ts - lastPreviewTick >= 48) {
+      lastPreviewTick = ts;
+      if (isVid) {
+        renderVideoOverlayCanvas(ts);
+      } else if (srcImg) {
+        renderStageCanvas(ts);
+      }
+    }
+    previewRaf = window.requestAnimationFrame(tick);
+  };
+  previewRaf = window.requestAnimationFrame(tick);
+}
+
+async function syncStudioGalleryThumbs(): Promise<void> {
+  const imgs = folderItems.filter((it) => it.kind === "image").slice(0, 6);
+  const sig = imgs.map((i) => i.path).join("|");
+  if (sig === studioGalleryLoadedFor) return;
+  studioGalleryLoadedFor = sig;
+  if (!imgs.length) {
+    clearGalleryImages();
+    return;
+  }
+  const loaded: HTMLImageElement[] = [];
+  for (const it of imgs) {
+    const im = await loadImage(it.url);
+    if (im) loaded.push(im);
+  }
+  setGalleryImages(loaded);
+}
 
 function getEffectiveBaseFolder(S: DockSettings): string {
   return (
@@ -137,7 +200,250 @@ function drawMaskCanvasFromSource(src: HTMLCanvasElement | HTMLImageElement): vo
   g.drawImage(src, 0, 0, mc.width, mc.height);
 }
 
-function renderStageCanvas(): void {
+function renderRealThemePreview(
+  g: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  nowMs: number,
+  isVideo: boolean
+): void {
+  const S = ctxRef?.getSettings();
+  if (!S) return;
+  const preset = S.desktopWidgetThemePresets?.[targetTheme];
+  const effClockColor = preset?.clockColor ?? S.desktopWidgetClockColor ?? "auto";
+  const effCustomInk = (preset?.clockCustomColor ?? S.desktopWidgetClockCustomColor ?? "").trim();
+  const effAccent = (preset?.accent ?? S.desktopWidgetAccent ?? "").trim();
+  const effScale = Math.max(0.5, Math.min(1.5, (preset?.scale ?? S.desktopWidgetScale ?? 100) / 100));
+  const effTextScale = Math.max(0.7, Math.min(1.4, (S.desktopWidgetTextScale ?? 100) / 100));
+  const effBassScale = Math.max(0.4, Math.min(2.0, (S.desktopWidgetBassScale ?? 100) / 100));
+  const effBarWidth = Math.max(0.5, Math.min(2.0, (S.desktopWidgetBarWidth ?? 100) / 100));
+  const effOffX = Math.max(-0.4, Math.min(0.4, (preset?.posX ?? S.desktopWidgetPosX ?? 0) / 100));
+  const effOffY = Math.max(-0.35, Math.min(0.35, (preset?.posY ?? S.desktopWidgetPosY ?? 0) / 100));
+
+  let inkColor = "#eafcff";
+  let muteColor = "rgba(215, 240, 248, 0.82)";
+  if (effCustomInk && effCustomInk.startsWith("#")) {
+    inkColor = effCustomInk;
+    muteColor = effCustomInk;
+  } else if (effClockColor === "dark") {
+    inkColor = "#0f172a";
+    muteColor = "rgba(15, 23, 42, 0.74)";
+  }
+  const accentHex = effAccent === "ink" ? inkColor : effAccent;
+  const cur = getActiveItem();
+  const t = nowMs / 1000;
+
+  if (isCanvasTheme(targetTheme)) {
+    setVideoBackgroundActive(isVideo);
+    setCustomBackgroundImage(isVideo ? null : srcImg, cur?.cacheKey || "");
+    try {
+      renderCanvasTheme(targetTheme, {
+        g,
+        W: w,
+        H: h,
+        t,
+        dt: 0.05,
+        now: nowMs,
+        playing: true,
+        showMusic: S.desktopWidgetShowMusic !== false,
+        solidBg: Boolean(S.desktopWidgetThemeBg),
+        title: "antiSky Live Preview — Đang phát nhạc",
+        coverDataUrl: null,
+        hdCoverUrl: null,
+        scale: effScale,
+        textScale: effTextScale,
+        bassScale: effBassScale,
+        barWidthScale: effBarWidth,
+        posOffX: effOffX,
+        posOffY: effOffY,
+        depthEffect: false,
+        accentHex,
+        inkColor,
+        muteColor,
+        safeTop: 0,
+        safeBottom: 0,
+        depthTol: skyTol,
+        depthX: (S.desktopWidgetDepthX ?? 50) / 100,
+        depthY: (S.desktopWidgetDepthY ?? 45) / 100,
+      });
+    } catch {
+      // ignore single preview frame error
+    }
+    return;
+  }
+
+  // Exact real preview for the 6 Classic Wave themes (aurora, ring, corner, stack, ribbon, edge)
+  if (!isVideo && srcImg) {
+    g.drawImage(srcImg, 0, 0, w, h);
+  }
+  const CLASSIC_PALETTE: Record<string, { a: string; b: string; font: string; weight: string }> = {
+    aurora: { a: "#5eead4", b: "#a78bfa", font: '"Outfit", sans-serif', weight: "200" },
+    ring: { a: "#ff5d8f", b: "#ffd166", font: '"Sora", sans-serif', weight: "200" },
+    corner: { a: "#38bdf8", b: "#60a5fa", font: '"Space Grotesk", sans-serif', weight: "300" },
+    stack: { a: "#f472b6", b: "#c084fc", font: '"Sora", sans-serif', weight: "200" },
+    ribbon: { a: "#ffe29a", b: "#ff7a7a", font: '"Instrument Serif", Georgia, serif', weight: "400" },
+    edge: { a: "#86efac", b: "#22d3ee", font: '"Space Grotesk", sans-serif', weight: "300" },
+  };
+  const pal = CLASSIC_PALETTE[targetTheme] || CLASSIC_PALETTE.aurora;
+  const colA = accentHex || pal.a;
+  const colB = accentHex || pal.b;
+
+  // 1) Classic live wave matching desktopwidget/main.ts DRAW_MODES
+  const env = (u: number) => Math.sin(Math.PI * u);
+  const sig = (u: number, k: number) =>
+    (Math.sin(u * 9 + t * 1.7 * k) * 0.5 + Math.sin(u * 23 - t * 2.3) * 0.3 + Math.sin(u * 41 + t * 3.1) * 0.2) *
+    (0.45 + 0.55 * Math.abs(Math.sin(t * 0.9 + u * 3)));
+  const energy = 0.95 * effBassScale;
+
+  g.save();
+  g.lineWidth = Math.max(1.2, 1.5 * effBarWidth);
+  g.lineCap = "round";
+  g.shadowColor = colA;
+  g.shadowBlur = 8;
+  const grad = g.createLinearGradient(0, 0, w, 0);
+  grad.addColorStop(0, colA);
+  grad.addColorStop(1, colB);
+  g.strokeStyle = grad;
+
+  const drawWave = (n: number, fn: (u: number) => [number, number]) => {
+    g.beginPath();
+    for (let i = 0; i <= n; i++) {
+      const [px, py] = fn(i / n);
+      if (i) g.lineTo(px, py);
+      else g.moveTo(px, py);
+    }
+    g.stroke();
+  };
+
+  if (targetTheme === "aurora") {
+    drawWave(140, (u) => [u * w, h * 0.58 + sig(u, 1) * h * 0.1 * energy * env(u)]);
+  } else if (targetTheme === "ring") {
+    const cx = w * 0.5;
+    const cy = h * 0.48;
+    const r = Math.min(w, h) * 0.31;
+    const A = r * 0.14 * energy;
+    g.beginPath();
+    for (let i = 0; i <= 140; i++) {
+      const a = (i / 140) * Math.PI * 2;
+      const s = Math.sin(a * 6 + t * 1.5) * 0.5 + Math.sin(a * 13 - t * 2) * 0.3;
+      const rr = r + s * A;
+      const px = cx + Math.cos(a - Math.PI / 2) * rr;
+      const py = cy + Math.sin(a - Math.PI / 2) * rr;
+      if (i) g.lineTo(px, py);
+      else g.moveTo(px, py);
+    }
+    g.closePath();
+    g.stroke();
+  } else if (targetTheme === "corner") {
+    drawWave(180, (u) => {
+      const s = sig(u * 1.6, 1);
+      return [u * w, h * 0.88 - Math.pow(Math.abs(s), 3) * Math.sign(s) * h * 0.095 * energy];
+    });
+  } else if (targetTheme === "stack") {
+    const x0 = w * 0.52;
+    const x1 = w * 0.94;
+    const cy = h * 0.45;
+    g.beginPath();
+    for (let x = x0; x <= x1; x += 6) {
+      const u = (x - x0) / Math.max(1, x1 - x0);
+      const hh = (0.05 + Math.abs(sig(u, 1))) * h * 0.2 * energy * env(u) + 2;
+      g.moveTo(x, cy - hh);
+      g.lineTo(x, cy + hh);
+    }
+    g.stroke();
+  } else if (targetTheme === "ribbon") {
+    for (let k = 0; k < 3; k++) {
+      g.globalAlpha = 1 - k * 0.3;
+      drawWave(140, (u) => [u * w, h * 0.5 + sig(u + k * 0.17, 1 + k * 0.2) * h * 0.13 * energy * env(u)]);
+    }
+    g.globalAlpha = 1;
+  } else if (targetTheme === "edge") {
+    const vGrad = g.createLinearGradient(0, 0, 0, h);
+    vGrad.addColorStop(0, colA);
+    vGrad.addColorStop(1, colB);
+    g.strokeStyle = vGrad;
+    drawWave(140, (u) => [w * 0.1 + sig(u, 1) * w * 0.045 * energy * env(u), u * h]);
+  }
+  g.restore();
+
+  // 2) Exact Classic clock, date & music track label
+  const d = new Date();
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  const dateStr = d.toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long" });
+  const U = Math.min(w, h);
+  const ox = effOffX * w;
+  const oy = effOffY * h;
+
+  g.save();
+  g.fillStyle = inkColor;
+  g.shadowColor = effClockColor === "dark" ? "rgba(255,255,255,0.45)" : "rgba(0,0,0,0.52)";
+  g.shadowBlur = 14;
+  g.textBaseline = "middle";
+
+  if (targetTheme === "stack") {
+    const sz = Math.round(U * 0.24 * effScale);
+    g.textAlign = "left";
+    g.font = `${pal.weight} ${sz}px ${pal.font}`;
+    g.fillText(hh, w * 0.08 + ox, h * 0.34 + oy);
+    g.fillText(mm, w * 0.08 + ox, h * 0.34 + sz * 0.92 + oy);
+    g.font = `400 ${Math.round(U * 0.036 * effTextScale)}px "Be Vietnam Pro", sans-serif`;
+    g.fillStyle = muteColor;
+    g.fillText(dateStr, w * 0.08 + ox, h * 0.34 + sz * 1.62 + oy);
+  } else if (targetTheme === "corner") {
+    const sz = Math.round(U * 0.2 * effScale);
+    g.textAlign = "left";
+    g.font = `${pal.weight} ${sz}px ${pal.font}`;
+    g.fillText(`${hh}:${mm}`, w * 0.07 + ox, h * 0.22 + oy);
+    g.font = `400 ${Math.round(U * 0.036 * effTextScale)}px "Be Vietnam Pro", sans-serif`;
+    g.fillStyle = muteColor;
+    g.fillText(dateStr, w * 0.07 + ox, h * 0.22 + sz * 0.72 + oy);
+  } else if (targetTheme === "edge") {
+    const sz = Math.round(U * 0.24 * effScale);
+    g.textAlign = "right";
+    g.font = `${pal.weight} ${sz}px ${pal.font}`;
+    g.fillText(`${hh}:${mm}`, w * 0.93 + ox, h * 0.44 + oy);
+    g.font = `400 ${Math.round(U * 0.036 * effTextScale)}px "Be Vietnam Pro", sans-serif`;
+    g.fillStyle = muteColor;
+    g.fillText(dateStr, w * 0.93 + ox, h * 0.44 + sz * 0.72 + oy);
+  } else {
+    // aurora / ring / ribbon centered
+    const sz = Math.round(U * (targetTheme === "ring" ? 0.2 : 0.24) * effScale);
+    const cy = h * (targetTheme === "ring" ? 0.46 : 0.38) + oy;
+    g.textAlign = "center";
+    g.font = `${targetTheme === "ribbon" ? "italic " : ""}${pal.weight} ${sz}px ${pal.font}`;
+    g.fillText(`${hh}:${mm}`, w * 0.5 + ox, cy);
+    g.font = `400 ${Math.round(U * 0.036 * effTextScale)}px "Be Vietnam Pro", sans-serif`;
+    g.fillStyle = muteColor;
+    g.fillText(dateStr, w * 0.5 + ox, cy + sz * 0.72);
+  }
+
+  if (S.desktopWidgetShowMusic !== false) {
+    g.textAlign = "center";
+    g.font = `500 ${Math.round(U * 0.032 * effTextScale)}px "Be Vietnam Pro", sans-serif`;
+    g.fillStyle = muteColor;
+    g.fillText("▶  antiSky Live Preview — Đang phát nhạc", w * 0.5, h * 0.91);
+  }
+  g.restore();
+}
+
+function renderVideoOverlayCanvas(nowMs = performance.now()): void {
+  const cv = modalEl?.querySelector<HTMLCanvasElement>("#ds-vid-overlay-cv");
+  const vid = modalEl?.querySelector<HTMLVideoElement>("#ds-stage-vid");
+  if (!cv || !vid) return;
+  const r = vid.getBoundingClientRect();
+  const w = Math.max(1, Math.round(r.width));
+  const h = Math.max(1, Math.round(r.height));
+  if (cv.width !== w || cv.height !== h) {
+    cv.width = w;
+    cv.height = h;
+  }
+  const g = cv.getContext("2d")!;
+  g.clearRect(0, 0, w, h);
+  renderRealThemePreview(g, w, h, nowMs, true);
+}
+
+function renderStageCanvas(nowMs = performance.now()): void {
   const cv = modalEl?.querySelector<HTMLCanvasElement>("#ds-stage-cv");
   if (!cv || !srcImg) return;
   const wrap = cv.parentElement;
@@ -168,18 +474,17 @@ function renderStageCanvas(): void {
     return;
   }
 
-  // Draw original image
-  g.drawImage(srcImg, 0, 0, w, h);
-
   if (previewView === "clock") {
-    const S = ctxRef?.getSettings();
-    const clk = S ? getClockPreviewStyle(S) : { font: '"Anton", sans-serif', fillCol: "#ffffff", accentCol: "", scale: 1, isDark: false };
-    drawStyledClockOnCanvas(g, w, h, targetTheme, clk);
+    renderRealThemePreview(g, w, h, nowMs, false);
     if (maskCanvas) {
       g.drawImage(maskCanvas, 0, 0, w, h);
     }
-  } else if (previewView === "overlay" && maskCanvas) {
-    // Tint foreground mask in translucent red so errors stand out immediately
+    return;
+  }
+
+  // Draw original image + translucent red mask overlay
+  g.drawImage(srcImg, 0, 0, w, h);
+  if (previewView === "overlay" && maskCanvas) {
     const tint = createSizedCanvas(w, h);
     const tg = tint.getContext("2d")!;
     tg.drawImage(maskCanvas, 0, 0, w, h);
@@ -583,8 +888,6 @@ function renderDepthTab(S: DockSettings): string {
   const effAccent = (preset.accent ?? S.desktopWidgetAccent ?? "").trim();
   const effScale = preset.scale ?? S.desktopWidgetScale ?? 100;
   const aiMode: DesktopWidgetDepthAiMode = S.desktopWidgetDepthAiMode || "fast";
-  const clkStyle = getClockPreviewStyle(S);
-  const thIdx = Math.max(0, THEME_IDS.indexOf(targetTheme));
 
   const modeBadge = isVideo
     ? `🎬 Video · Mẫu ${THEME_LABELS[targetTheme]}`
@@ -675,7 +978,7 @@ function renderDepthTab(S: DockSettings): string {
       ? isVideo
         ? `<div class="ds-vid-stage">` +
           `<video id="ds-stage-vid" src="${esc(cur.url)}" autoplay loop muted playsinline></video>` +
-          `<div class="ds-vid-big"><b id="ds-vid-clock" class="ds-cs ds-cs-${thIdx}" style="font-family:${esc(clkStyle.font)};color:${esc(clkStyle.fillCol)};transform:scale(${clkStyle.scale.toFixed(2)});${clkStyle.accentCol ? `-webkit-text-stroke:2px ${esc(clkStyle.accentCol)};` : ""}text-shadow:0 6px 24px ${clkStyle.isDark ? "rgba(255,255,255,0.55)" : "rgba(0,0,0,0.55)"}">${targetTheme === "stack" ? "10<br>24" : "10:24"}</b></div>` +
+          `<canvas id="ds-vid-overlay-cv" class="ds-vid-overlay-cv"></canvas>` +
           `</div>`
         : `<canvas id="ds-stage-cv"></canvas>`
       : `<div class="ds-empty">Chọn một ảnh hoặc video bên trái để xem trước &amp; chỉnh sửa.</div>`) +
@@ -825,8 +1128,24 @@ function renderModal(): void {
     `</div>` +
     `</div>`;
 
-  if (studioTab === "depth" && srcImg) {
-    window.requestAnimationFrame(() => renderStageCanvas());
+  if (studioTab === "depth") {
+    void syncStudioGalleryThumbs();
+    if (cur?.kind === "video") {
+      window.requestAnimationFrame(() => {
+        renderVideoOverlayCanvas();
+        startPreviewLoopIfNeeded();
+      });
+    } else if (srcImg) {
+      window.requestAnimationFrame(() => {
+        renderStageCanvas();
+        if (previewView === "clock") startPreviewLoopIfNeeded();
+        else stopPreviewLoop();
+      });
+    } else {
+      stopPreviewLoop();
+    }
+  } else {
+    stopPreviewLoop();
   }
 }
 
@@ -885,9 +1204,8 @@ function bindModalEvents(el: HTMLElement): void {
       if (ctxRef && (ctxRef.getSettings().desktopWidgetTheme || "aurora") === targetTheme) {
         ctxRef.patchSettings({ desktopWidgetScale: sc });
       }
-      const vc = el.querySelector<HTMLElement>("#ds-vid-clock");
-      if (vc) vc.style.transform = `scale(${(sc / 100).toFixed(2)})`;
       renderStageCanvas();
+      renderVideoOverlayCanvas();
       return;
     }
     if (inp.dataset.dsInkPick) {
@@ -895,9 +1213,8 @@ function bindModalEvents(el: HTMLElement): void {
       if (ctxRef && (ctxRef.getSettings().desktopWidgetTheme || "aurora") === targetTheme) {
         ctxRef.patchSettings({ desktopWidgetClockCustomColor: inp.value });
       }
-      const vc = el.querySelector<HTMLElement>("#ds-vid-clock");
-      if (vc) vc.style.color = inp.value;
       renderStageCanvas();
+      renderVideoOverlayCanvas();
       return;
     }
     if (inp.dataset.dsAccPick) {
@@ -905,9 +1222,8 @@ function bindModalEvents(el: HTMLElement): void {
       if (ctxRef && (ctxRef.getSettings().desktopWidgetTheme || "aurora") === targetTheme) {
         ctxRef.patchSettings({ desktopWidgetAccent: inp.value });
       }
-      const vc = el.querySelector<HTMLElement>("#ds-vid-clock");
-      if (vc) vc.style.webkitTextStroke = `2px ${inp.value}`;
       renderStageCanvas();
+      renderVideoOverlayCanvas();
     }
   });
 
@@ -1254,6 +1570,7 @@ export function openDepthStudio(
 }
 
 export function closeDepthStudio(): void {
+  stopPreviewLoop();
   if (!modalEl) return;
   modalEl.classList.remove("open");
   srcImg = null;

@@ -617,6 +617,16 @@
   3. **Bảng màu nút phân cấp trực quan:** Nhấn chính xanh ngọc `#5ee6c8` cho hành động chính (`Dùng mẫu`, `Lưu mask`, trạng thái đang chọn), tím xanh nhẹ cho `Cắt bằng AI`, đỏ hồng dịu cho `Tắt tách nền`, vàng hổ phách cho `Đã gán mẫu`.
 - **Bất biến cần giữ:** Mọi mẫu trong `THEME_LABELS` đều phải có preview riêng trong `drawStyledClockOnCanvas()` và `ds-cs-*` để bấm chọn mẫu đồng hồ luôn phản hồi trực quan ngay lập tức.
 
+---
+
+## 56. Render giao diện thật 100% của cả 16 mẫu Widget trực tiếp trong Depth Studio (cả Ảnh & Video)
+- **Files:** `settings.html`, `src/windows/settings/depth-studio.ts`, `src/styles/settings-pro.css`.
+- **Đã triển khai:**
+  1. Thay bản xem trước `"10:24"` giả bằng **engine render thật** (`renderCanvasTheme` từ `canvas-themes.ts` cho 10 mẫu Canvas + sóng/đồng hồ/ngày/nhạc thật cho 6 mẫu Sóng cổ điển), chạy live ~20 FPS khi mở Studio (tự dừng `0% CPU` khi đóng hoặc chuyển sang tab Phủ đỏ / Chỉ chủ thể / Bộ ảnh riêng).
+  2. Chồng trực tiếp `maskCanvas` lên trên kết quả render thật khi xem Ảnh, và phủ `<canvas id="ds-vid-overlay-cv">` trực tiếp lên trên `<video>` đang chạy khi xem Video.
+  3. Nạp thêm bộ Google Fonts của Desktop Widget vào `settings.html` và nạp sẵn ảnh thư mục vào `setGalleryImages` để các mẫu nhiều ảnh (`Cuộn phim`, `Chồng ảnh`, `Khung nổi`) hiển thị giống 100% ngoài màn hình chính.
+- **Bất biến cần giữ:** `closeDepthStudio()` phải luôn gọi `stopPreviewLoop()` để không chạy `requestAnimationFrame` ngầm khi đóng Studio.
+
 
 
 

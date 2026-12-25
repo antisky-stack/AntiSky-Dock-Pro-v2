@@ -10,13 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.17";
+export const APP_VERSION = "2.3.18";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🎨 Thiết kế lại Depth Studio 3 cột Pro, 16 mẫu đồng hồ tương tác trực tiếp & lọc Ảnh / Video (v2.3.17)",
-  "- **Bố cục 3 cột hiện đại (`Thư viện trái` · `Stage & 16 đồng hồ giữa` · `3 bước chỉnh phải`):** Gọn gàng, trực quan hơn với 3 thẻ đánh số **`1 Tách nền`**, **`2 Chỉnh mép bằng cọ`**, **`3 Màu chữ và cỡ`** (tự ẩn thẻ 1 & 2 khi xem Video).",
-  "- **16 thẻ mẫu đồng hồ tương tác thật:** Bấm chọn bất kỳ mẫu nào trong 16 mẫu sẽ cập nhật tức thì kiểu đồng hồ đặc trưng của mẫu đó ngay trên nền Ảnh (sau lớp tách nền) hoặc trên nền Video, đồng bộ màu chữ, màu nhấn và nút **`Dùng <Mẫu>`** / **`Gán cho mẫu`**.",
-  "- **Bộ lọc Ảnh / Video riêng ở cột trái:** Thêm thanh lọc **`Tất cả` · `Ảnh (N)` · `Video (N)`** ngay dưới nút Thư mục & Quét cùng bảng màu nút phân cấp trực quan.",
+  "### 🎬 Xem trước 100% giao diện thực tế (Live) của cả 16 mẫu Widget trong Depth Studio (v2.3.18)",
+  "- **Render thật 100% trong Depth Studio:** Bấm bất kỳ mẫu nào trong **16 mẫu đồng hồ** (cả 10 mẫu Canvas lẫn 6 mẫu Sóng cổ điển) sẽ chạy trực tiếp đúng giao diện thực tế — đủ sóng nhạc, khung nổi, thẻ Polaroid, cuộn phim với ảnh thật từ thư mục, vòng số xoay, radar HUD, gợn nước, ngày tháng & thanh bài hát.",
+  "- **Hoạt động sống động trên cả Ảnh tách nền & Video nền:** Chồng trực tiếp lớp mask chỉnh tay lên trên giao diện mẫu thật khi xem Ảnh, và phủ canvas live (~20 FPS, tự tắt `0% CPU` khi đóng Studio) trực tiếp lên trên Video đang phát.",
 ].join("\n");
 
 export interface NavGroup {
