@@ -10,12 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.23";
+export const APP_VERSION = "2.3.24";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### ⭐ Sửa lỗi mẫu đồng hồ đã gán ★ bị ghi đè ngược về mẫu mặc định khi đổi nền (v2.3.23)",
-  "- **Không còn bị dính mẫu mặc định (`Polaroid`):** `settings:sync` giữ nguyên mẫu đồng hồ `★` của slide đang phát (hoặc mẫu đang xoay tự động) khi người dùng không chủ động đổi mẫu mặc định.",
-  "- **Chuẩn hóa lọc danh sách `Chỉ chạy ảnh/video đã gán ★`:** Chuẩn hóa đường dẫn `\\` / `/` khi tra cứu `desktopWidgetMediaThemeMap` và luôn quét từ thư mục gốc để không bị preset đơn lẻ chen ngang.",
+  "### 🛠️ Sửa lỗi nút ⏭️ Chuyển tiếp & Tự đổi mẫu đồng hồ đứng yên 1 mẫu (v2.3.24)",
+  "- **Nút `⏭️ Chuyển tiếp` luôn có tác dụng ngay lập tức:** Khi bật Smart Pause (có cửa sổ phóng to sau Settings), bấm `⏭️ Chuyển tiếp` nay ép vẽ ngay 1 frame mới trên Canvas để thấy slide & mẫu đồng hồ mới tức thì; nếu chưa chọn thư mục hoặc chỉ có 1 file mà đang bật `Tự đổi mẫu đồng hồ`, nút `Chuyển tiếp` cũng tự chuyển ngay sang mẫu đồng hồ kế tiếp (và báo nhắc rõ nếu chưa chọn thư mục).",
+  "- **Sửa bật `Tự đổi mẫu đồng hồ` bị đứng yên 1 mẫu:** Bổ sung bộ đếm tự xoay mẫu đồng hồ độc lập theo `Thời gian giữ mỗi ảnh` khi không có thư mục nhiều file (hoặc dùng hình nền Windows tĩnh), tự đổi ngay 1 mẫu lúc vừa gạt bật để phản hồi trực quan và giữ nguyên mẫu đã xoay khi nhận `settings:sync`.",
 ].join("\n");
 
 export interface NavGroup {

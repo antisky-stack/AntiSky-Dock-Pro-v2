@@ -1047,6 +1047,18 @@ cd.addEventListener("click", (e) => {
     return;
   }
   if (t.dataset.dwNextSlide) {
+    const hasAnyFolder = Boolean(
+      (S.desktopWidgetMediaFolder || "").trim() ||
+        Object.values(S.desktopWidgetMediaFolders || {}).some((v) => Boolean(v && v.trim())) ||
+        Object.values(S.desktopWidgetThemePresets || {}).some((p) => Boolean(p?.mediaFolder && p.mediaFolder.trim()))
+    );
+    if (S.desktopWidgetMediaMode === "folder" && !hasAnyFolder && !S.desktopWidgetAutoRotateTheme) {
+      showSettingsToast(
+        "📂 Chưa chọn thư mục Ảnh+Video",
+        "Hãy bấm '📂 Chọn' ở mục Thư mục Màn 1 phía trên (hoặc bật Tự đổi mẫu đồng hồ)"
+      );
+      return;
+    }
     void safeEmit("desktopwidget:next-slide", {});
     return;
   }

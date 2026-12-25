@@ -98,6 +98,8 @@ let workstationLocked = false;
 let smartPauseEnabled = true;
 let fpsCap: 30 | 60 = 30;
 let autoRotateTheme = false;
+let hasAutoRotatedOnce = false;
+let themeRotateTimer = 0;
 let currentOpacityPct = 100;
 let hasShownFirstSlide = false;
 let lastSyncedDefaultTheme: WallTheme | null = null;
@@ -140,17 +142,50 @@ const ALL_THEMES: WallTheme[] = [
   "collage",
 ];
 
-function rotateToNextTheme(): void {
-  if (!autoRotateTheme) return;
+function renderCanvasOnceNow(): void {
+  if (!isCanvasTheme(theme) || W <= 0 || H <= 0) return;
+  const now = performance.now();
+  lastFrameAt = now;
+  t = now / 1000;
+  try {
+    renderCanvasTheme(theme, buildCanvasRenderCtx(now, 0.016));
+  } catch {
+    // keep rAF loop alive
+  }
+}
+
+function syncThemeAutoRotateTimer(): void {
+  window.clearTimeout(themeRotateTimer);
+  themeRotateTimer = 0;
+  // When a multi-file folder slideshow is active, `showSlideAt()` drives theme rotation on every slide change.
+  // When there is no folder, only 1 file, or static Windows wallpaper, rotate the clock on `slideIntervalSec`!
+  const needsStandaloneTimer =
+    autoRotateTheme &&
+    !isOccludedPaused() &&
+    (mediaMode !== "folder" || playlist.length <= 1);
+  if (!needsStandaloneTimer) return;
+  const waitMs = Math.max(5, slideIntervalSec) * 1000;
+  themeRotateTimer = window.setTimeout(() => {
+    themeRotateTimer = 0;
+    if (!autoRotateTheme || isOccludedPaused()) return;
+    if (mediaMode === "folder" && playlist.length > 1) return;
+    rotateToNextTheme(false);
+    syncThemeAutoRotateTimer();
+  }, waitMs);
+}
+
+function rotateToNextTheme(force = false): void {
+  if (!force && !autoRotateTheme) return;
   const curIdx = ALL_THEMES.indexOf(theme);
   let nextIdx: number;
-  if (shuffleMode) {
+  if (shuffleMode || force) {
     nextIdx = Math.floor(Math.random() * ALL_THEMES.length);
     if (nextIdx === curIdx) nextIdx = (curIdx + 1) % ALL_THEMES.length;
   } else {
     nextIdx = (curIdx + 1) % ALL_THEMES.length;
   }
   const nextTheme = ALL_THEMES[nextIdx];
+  hasAutoRotatedOnce = true;
   applyEffectiveThemeParams(nextTheme, false);
   applyTheme(nextTheme, solidBgMode, currentOpacityPct);
   const isCanvas = isCanvasTheme(nextTheme);
@@ -163,6 +198,9 @@ function rotateToNextTheme(): void {
     if (!isCanvas && bgDepthCv && fgDepthCv) {
       renderClassicDepthLayers(bgDepthCv, fgDepthCv, W, H, depthTol, widgetDepthEffect);
     }
+  }
+  if (isCanvas) {
+    renderCanvasOnceNow();
   }
 }
 
@@ -259,6 +297,10 @@ function updatePauseState(): void {
       const elapsed = Math.max(0, Date.now() - slideStartedAt);
       slideRemainingMs = Math.max(1000, slideRemainingMs - elapsed);
     }
+    if (themeRotateTimer) {
+      window.clearTimeout(themeRotateTimer);
+      themeRotateTimer = 0;
+    }
   } else {
     if (!rafId) {
       lastFrameAt = 0;
@@ -270,6 +312,7 @@ function updatePauseState(): void {
     if (currentSlideKind === "image" && playlist.length > 1 && !slideTimer) {
       scheduleNextSlide(slideRemainingMs > 0 ? slideRemainingMs : slideIntervalSec * 1000);
     }
+    syncThemeAutoRotateTimer();
   }
 }
 
@@ -391,6 +434,9 @@ function showSlideAt(idx: number): void {
     if (!isCanvasTheme(theme) && bgDepthCv && fgDepthCv) {
       renderClassicDepthLayers(bgDepthCv, fgDepthCv, W, H, depthTol, widgetDepthEffect);
       triggerSlideCrossfade();
+    } else if (isCanvasTheme(theme)) {
+      // Force 1 immediate paint so manual "⏭️ Chuyển tiếp" updates visibly even when Smart Pause is active
+      renderCanvasOnceNow();
     }
     if (playlist.length > 1) {
       const waitMs = slideIntervalSec * 1000;
@@ -422,9 +468,17 @@ function showSlideAt(idx: number): void {
   img.src = item.url;
 }
 
-function advanceSlide(): void {
-  if (mediaMode !== "folder" || !playlist.length) return;
-  showSlideAt(pickNextSlideIndex());
+function advanceSlide(manual = false): void {
+  if (mediaMode === "folder" && playlist.length > 1) {
+    showSlideAt(pickNextSlideIndex());
+    return;
+  }
+  // When no folder is chosen, only 1 file exists, or using static Windows wallpaper:
+  // clicking "⏭️ Chuyển tiếp" rotates to another clock theme immediately if Auto-Rotate is enabled!
+  if (manual && autoRotateTheme) {
+    rotateToNextTheme(true);
+    syncThemeAutoRotateTimer();
+  }
 }
 
 if (bgVideoEl) {
@@ -523,6 +577,7 @@ async function syncFolderPlaylist(
   }
   showSlideAt(shuffleMode ? Math.floor(Math.random() * playlist.length) : 0);
   void preloadFolderGallery(playlist);
+  syncThemeAutoRotateTimer();
 }
 
 function applyEffectiveThemeParams(targetTheme: WallTheme, syncPlaylist = true): void {
@@ -1049,6 +1104,7 @@ function loop(ts: number): void {
 let receivedSettingsSync = false;
 
 const settingsSyncReady = safeListen<DockSettings>("settings:sync", (s) => {
+  const wasInitialized = receivedSettingsSync;
   receivedSettingsSync = true;
   const raw = s.desktopWidgetTheme as string | undefined;
   const valid: WallTheme =
@@ -1078,7 +1134,11 @@ const settingsSyncReady = safeListen<DockSettings>("settings:sync", (s) => {
   lowEndMode = Boolean(s.lowEndMode);
   smartPauseEnabled = s.desktopWidgetSmartPause !== false;
   fpsCap = s.desktopWidgetFpsCap === 60 ? 60 : 30;
+  const prevAutoRotate = autoRotateTheme;
   autoRotateTheme = Boolean(s.desktopWidgetAutoRotateTheme);
+  if (!autoRotateTheme) {
+    hasAutoRotatedOnce = false;
+  }
   resolvedMonIdx = myMonitorIdx >= 0 ? myMonitorIdx : s.monitorIndex || 0;
   mediaMode = s.desktopWidgetMediaMode === "folder" ? "folder" : "wallpaper";
   videoLoopsTarget = Math.max(0, Math.min(10, Math.round(s.desktopWidgetVideoLoops ?? 1)));
@@ -1090,6 +1150,9 @@ const settingsSyncReady = safeListen<DockSettings>("settings:sync", (s) => {
     bgVideoEl.loop = videoLoopsTarget === 0 || playlist.length === 1;
   }
   const userChangedDefaultTheme = lastSyncedDefaultTheme !== null && lastSyncedDefaultTheme !== valid;
+  if (userChangedDefaultTheme) {
+    hasAutoRotatedOnce = false;
+  }
   lastSyncedDefaultTheme = valid;
   const activeSlide = mediaMode === "folder" && playlistIdx >= 0 ? playlist[playlistIdx] : undefined;
   const activeSlideMapped = activeSlide ? lookupMappedTheme(s.desktopWidgetMediaThemeMap, activeSlide.path) : undefined;
@@ -1097,7 +1160,7 @@ const settingsSyncReady = safeListen<DockSettings>("settings:sync", (s) => {
   const effectiveTheme: WallTheme =
     !userChangedDefaultTheme && activeSlideMapped
       ? activeSlideMapped
-      : !userChangedDefaultTheme && mediaMode === "folder" && hasShownFirstSlide && autoRotateTheme
+      : !userChangedDefaultTheme && autoRotateTheme && (hasAutoRotatedOnce || (mediaMode === "folder" && hasShownFirstSlide))
         ? theme
         : valid;
 
@@ -1116,6 +1179,11 @@ const settingsSyncReady = safeListen<DockSettings>("settings:sync", (s) => {
   trackEl.classList.toggle("hidden", !showMusic);
   sysHudEl.classList.toggle("on", showSys);
   applyTheme(effectiveTheme, Boolean(s.desktopWidgetThemeBg), currentOpacityPct);
+  if (wasInitialized && !prevAutoRotate && autoRotateTheme) {
+    // Give instant visual feedback when user toggles ON "Tự đổi mẫu đồng hồ"
+    rotateToNextTheme(true);
+  }
+  syncThemeAutoRotateTimer();
   if (s.desktopWidget && !s.off && !syncedVisibleOnce) {
     syncedVisibleOnce = true;
     void syncDesktopWidget(
@@ -1251,7 +1319,7 @@ void safeListen("system:wallpaper-changed", () => {
 });
 
 void safeListen("desktopwidget:next-slide", () => {
-  advanceSlide();
+  advanceSlide(true);
 });
 
 void safeListen("desktopwidget:depth-status-request", () => {
