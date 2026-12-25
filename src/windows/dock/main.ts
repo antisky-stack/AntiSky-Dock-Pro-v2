@@ -130,7 +130,7 @@ let hasInitialMaximizedSync = false;
 function applyMaximizedVisual(maximized: boolean): void {
   const isMax = Boolean(maximized);
   document.documentElement.classList.toggle("has-max-win", isMax && Boolean(store.settings.adaptiveGlass));
-  const skipAnim = !hasInitialMaximizedSync || Boolean(store.settings.lowEndMode);
+  const skipAnim = !hasInitialMaximizedSync || Boolean(store.settings.lowEndMode) || Date.now() < skipMorphUntil;
   hasInitialMaximizedSync = true;
   pro2Bar.animateMaximizedMorph(isMax, skipAnim);
 }
@@ -534,7 +534,13 @@ void safeListen("dock:toggle-profile", () => {
   });
 });
 
+let skipMorphUntil = 0;
+
 void safeListen<boolean>("dock:fullscreen-state", (fs) => {
+  if (!fs) {
+    // Snap cleanly without FLIP spring morph right after waking WebView2 from a fullscreen game
+    skipMorphUntil = Date.now() + 900;
+  }
   const S = store.settings;
   if (!fs && S.desktopWidget && !S.off) {
     window.setTimeout(() => {

@@ -1,9 +1,8 @@
-## 🌈 Chế độ Đổi màu chữ Đa vùng thông minh (v2.3.11)
+## 🛡️ Sửa hộp thoại Explorer bị che sau Cài đặt & chống giật Dock khi Alt+Tab game (v2.3.12)
 
-- **Đo màu & tính tương phản độc lập cho 4 vùng (`🌈 Đa vùng`):**
-  - Bật trong **Cài đặt → Widget Desktop → Màu chữ → `🌈 Đa vùng`**.
-  - Đọc trực tiếp trong bộ nhớ (`<0.5ms`, 0 IPC) 4 vùng riêng biệt: **Đồng hồ**, **Ngày tháng**, **Tên bài nhạc & thanh tiến độ**, và **HUD CPU/RAM/GPU**.
-  - Mỗi vùng tự chọn bảng màu tương phản chuẩn **WCAG ≥ 7.0** riêng — ví dụ trời sáng ở trên thì đồng hồ chữ tối, thành phố tối ở dưới thì tên bài nhạc chữ sáng, không bao giờ bị chìm chữ khi ảnh có nhiều mảng sáng-tối khác nhau.
-- **Tự bật bóng bảo vệ khi nền loang lổ (`lumStdDev > 40`):**
-  - Tự phát hiện vùng nền vừa có mảng sáng vừa có mảng tối đan xen ngay sau cùng 1 dòng chữ và bật viền bóng tương phản ngược chiều mềm mại chỉ riêng cho vùng đó.
-- Tương thích hoàn toàn với **Preset riêng từng Theme** (có thể lưu `🌈 Đa vùng` cho riêng từng mẫu đồng hồ).
+- **Hộp thoại Explorer chọn thư mục luôn nổi trên Cài đặt:**
+  - Chuyển lệnh chọn thư mục (`Thư mục Ảnh + Video` và `Depth Effect Studio`) sang bất đồng bộ (`async` + `spawn_blocking`), tạm hạ cửa sổ Cài đặt xuống `HWND_NOTOPMOST`, khóa `enforce_z_order` trong suốt lúc hộp thoại đang mở và gắn owner modal để Explorer luôn hiện trên cùng, thao tác mượt và không làm kẹt nút tắt Cài đặt.
+- **Khắc phục triệt để thanh Dock bị giật / nháy khi `Alt+Tab` trong lúc chơi game Fullscreen:**
+  - Đóng băng chuyển trạng thái fullscreen khi bảng `Alt+Tab` đang mở hoặc lúc game DXGI/Vulkan chuyển chế độ (`GetForegroundWindow() == NULL`).
+  - Yêu cầu 2 nhịp ổn định liên tiếp trước khi hiện lại Dock & đăng ký lại AppBar (vào game vẫn ẩn tức thì `0ms`).
+  - Gộp `SetWindowPos` nguyên tử, chống đua `set_appbar`/`enforce_z_order` giữa các worker bằng cửa sổ nghỉ `550ms`, và bỏ qua FLIP morph lúc WebView2 vừa tỉnh dậy từ game để Dock hiện gọn trong đúng 1 frame.

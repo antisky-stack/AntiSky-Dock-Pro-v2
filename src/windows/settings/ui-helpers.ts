@@ -10,13 +10,13 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.11";
+export const APP_VERSION = "2.3.12";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🌈 Chế độ Đổi màu chữ Đa vùng thông minh (v2.3.11)",
-  "- **Tùy chọn `🌈 Đa vùng` trong Cài đặt → Widget Desktop → Màu chữ:** Đo màu & tính tương phản WCAG ≥ 7.0 **độc lập cho 4 vùng** (`Đồng hồ`, `Ngày tháng`, `Tên bài nhạc & thanh tiến độ`, `HUD CPU/RAM/GPU`) trong `<0.5ms` — giải quyết triệt để cảnh ảnh có trời sáng trên đầu nhưng nền tối phía dưới làm chìm chữ.",
-  "- **Tự phát hiện nền loang lổ sáng-tối (`stdDev > 40`):** Tự động bật viền bóng bảo vệ ngược màu chữ (`--halo-*`) chỉ riêng cho vùng bị loang lổ để chữ luôn nổi bật 100% mà không đóng hộp nền thô.",
-  "- Lưu được riêng cho từng mẫu trong 16 mẫu đồng hồ qua tính năng **Preset theo Theme**.",
+  "### 🛡️ Sửa hộp thoại Explorer bị che sau Cài đặt & chống giật Dock khi Alt+Tab game (v2.3.12)",
+  "- **Sửa hộp thoại chọn thư mục Explorer bị nằm phía sau Cài đặt:** Chuyển `pick_wallpaper_folder` sang bất đồng bộ (`async` + `spawn_blocking`), tạm hạ Cài đặt xuống `HWND_NOTOPMOST`, khóa `enforce_z_order` trong lúc mở hộp thoại và gắn owner modal để Explorer luôn nổi trên cùng, thao tác mượt và không làm treo nút đóng Cài đặt.",
+  "- **Chống giật / nháy thanh Dock khi `Alt+Tab` trong game Fullscreen:** Đóng băng trạng thái fullscreen khi bảng `Alt+Tab` đang mở hoặc `GetForegroundWindow()` tạm trống lúc chuyển chế độ DXGI, yêu cầu 2 nhịp ổn định liên tiếp (`~440ms`) trước khi hiện lại Dock & đăng ký AppBar.",
+  "- **Hiện lại Dock mượt trong 1 frame sau khi thoát game:** Dùng `SetWindowPos` nguyên tử thay vì tách rời vị trí/kích thước, thêm cửa sổ nghỉ `550ms` chống đua AppBar/Z-order giữa các worker và bỏ qua FLIP morph ngay lúc WebView2 vừa tỉnh.",
 ].join("\n");
 
 export interface NavGroup {

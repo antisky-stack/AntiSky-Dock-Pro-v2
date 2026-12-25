@@ -1,7 +1,8 @@
 use crate::core::state::ACTIVE_MONITOR_IDX;
 use crate::core::window_manager::{
-    destroy_window_deferred, enforce_z_order, get_monitor_metrics_by_index, list_monitors,
-    trim_hidden_window_memory, wake_webview_visibility,
+    bring_popup_above_dock, destroy_window_deferred, enforce_z_order,
+    get_monitor_metrics_by_index, list_monitors, set_settings_native_dialog_open,
+    trim_hidden_window_memory, try_acquire_settings_native_dialog, wake_webview_visibility,
 };
 use crate::win;
 use serde::Serialize;
@@ -68,38 +69,116 @@ fn percent_encode_path(input: &str) -> String {
 }
 
 #[tauri::command]
-pub fn pick_wallpaper_folder() -> Option<String> {
+pub async fn pick_wallpaper_folder(app: AppHandle) -> Option<String> {
     #[cfg(target_os = "windows")]
     {
+        use windows::core::w;
+        use windows::Win32::Foundation::HWND;
         use windows::Win32::System::Com::{
-            CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_INPROC_SERVER,
+            CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER,
             COINIT_APARTMENTTHREADED,
         };
         use windows::Win32::UI::Shell::{
             FileOpenDialog, IFileOpenDialog, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS,
             SIGDN_FILESYSPATH,
         };
-        unsafe {
-            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-            let dialog: IFileOpenDialog =
-                CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
-            let opts = dialog.GetOptions().unwrap_or_default();
-            let _ = dialog.SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
-            if dialog.Show(None).is_err() {
-                return None;
-            }
-            let item = dialog.GetResult().ok()?;
-            let pw = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
-            let s = pw.to_string().ok();
-            CoTaskMemFree(Some(pw.0 as *const _));
-            if let Some(ref p) = s {
-                register_allowed_wallpaper_dir(Path::new(p));
-            }
-            s
+        use windows::Win32::UI::WindowsAndMessaging::{
+            SetWindowPos, HWND_NOTOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        };
+
+        // Prevent duplicate Explorer dialogs if the user double-clicks the button.
+        if !try_acquire_settings_native_dialog() {
+            return None;
         }
+
+        struct SettingsDialogGuard {
+            app: AppHandle,
+            was_settings_visible: bool,
+        }
+        impl Drop for SettingsDialogGuard {
+            fn drop(&mut self) {
+                set_settings_native_dialog_open(false);
+                let app_ui = self.app.clone();
+                let restore_visible = self.was_settings_visible;
+                let _ = self.app.run_on_main_thread(move || {
+                    if let Some(w) = app_ui.get_webview_window("settings") {
+                        let _ = w.set_always_on_top(true);
+                        if restore_visible && w.is_visible().unwrap_or(false) {
+                            bring_popup_above_dock(&app_ui, &w, true);
+                        }
+                    }
+                    enforce_z_order(&app_ui);
+                });
+            }
+        }
+
+        // Capture Settings HWND and temporarily drop it out of HWND_TOPMOST so the native
+        // Explorer folder picker NEVER opens behind the topmost Settings window.
+        let mut settings_hwnd_raw: isize = 0;
+        let mut was_settings_visible = false;
+        if let Some(w) = app.get_webview_window("settings") {
+            if w.is_visible().unwrap_or(false) {
+                was_settings_visible = true;
+                let _ = w.set_always_on_top(false);
+                if let Ok(raw) = w.hwnd() {
+                    settings_hwnd_raw = raw.0 as isize;
+                    unsafe {
+                        let _ = SetWindowPos(
+                            HWND(raw.0),
+                            HWND_NOTOPMOST,
+                            0,
+                            0,
+                            0,
+                            0,
+                            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                        );
+                    }
+                }
+            }
+        }
+
+        let _guard = SettingsDialogGuard {
+            app: app.clone(),
+            was_settings_visible,
+        };
+
+        tauri::async_runtime::spawn_blocking(move || unsafe {
+            let com_ok = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+            let result = (|| -> Option<String> {
+                let dialog: IFileOpenDialog =
+                    CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+                let opts = dialog.GetOptions().unwrap_or_default();
+                let _ = dialog.SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
+                let _ = dialog.SetTitle(w!("Chọn thư mục Ảnh + Video"));
+                let owner = if settings_hwnd_raw != 0 {
+                    HWND(settings_hwnd_raw as *mut _)
+                } else {
+                    HWND::default()
+                };
+                if dialog.Show(owner).is_err() {
+                    return None;
+                }
+                let item = dialog.GetResult().ok()?;
+                let pw = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+                let s = pw.to_string().ok();
+                CoTaskMemFree(Some(pw.0 as *const _));
+                if let Some(ref p) = s {
+                    register_allowed_wallpaper_dir(Path::new(p));
+                }
+                s
+            })();
+            if com_ok {
+                CoUninitialize();
+            }
+            result
+        })
+        .await
+        .ok()
+        .flatten()
     }
     #[cfg(not(target_os = "windows"))]
     {
+        let _ = app;
         None
     }
 }

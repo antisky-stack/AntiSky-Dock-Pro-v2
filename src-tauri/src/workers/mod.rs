@@ -253,6 +253,13 @@ pub fn spawn_all_workers(app: AppHandle) {
 
     // 1. Event-driven Apps & Instant Maximized-State watcher (wakes in <16ms on SetWinEventHook!)
     static LAST_MAXIMIZED_STATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static FS_EXIT_GRACE_UNTIL_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    fn now_epoch_ms() -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0)
+    }
     {
         let app = app.clone();
         let mut last_sig = String::new();
@@ -267,9 +274,10 @@ pub fn spawn_all_workers(app: AppHandle) {
                 return Duration::from_millis(50);
             }
 
-            // Instant maximized-state check on every WinEvent (skip while Alt+Tab switcher is open so Dock never jumps!)
+            // Instant maximized-state check on every WinEvent (skip while Alt+Tab switcher is open or in fullscreen game!)
             let alt_tab_open = win::fullscreen::is_alt_tab_switcher_active();
-            if !alt_tab_open {
+            let in_fs_game = GAME_FULLSCREEN_ACTIVE.load(Ordering::SeqCst);
+            if !alt_tab_open && !in_fs_game {
                 if let Some(dock) = app.get_webview_window("dock") {
                     let mon_idx = ACTIVE_MONITOR_IDX.load(Ordering::SeqCst);
                     let m = get_monitor_metrics_by_index(&app, mon_idx);
@@ -304,7 +312,11 @@ pub fn spawn_all_workers(app: AppHandle) {
                 if get_external_foreground_hwnd().is_some() {
                     let _ = app.emit("window:switched", ());
                 }
-                if !alt_tab_open && !is_dock_off() && !GAME_FULLSCREEN_ACTIVE.load(Ordering::SeqCst) {
+                if !alt_tab_open
+                    && !is_dock_off()
+                    && !GAME_FULLSCREEN_ACTIVE.load(Ordering::SeqCst)
+                    && now_epoch_ms() >= FS_EXIT_GRACE_UNTIL_MS.load(Ordering::Relaxed)
+                {
                     let cfg = crate::core::state::get_replace_cfg();
                     if cfg.enabled {
                         win::taskbar::preserve_hidden_taskbar_now();
@@ -475,6 +487,7 @@ pub fn spawn_all_workers(app: AppHandle) {
     {
         let app = app.clone();
         let mut hidden_for_fs = false;
+        let mut fs_exit_streak: u8 = 0;
         let mut last_overlapped = false;
         let mut last_maximized = false;
         let mut last_mon_sig: (i32, i32, i32, i32, i32) = (0, 0, 0, 0, 0);
@@ -499,8 +512,10 @@ pub fn spawn_all_workers(app: AppHandle) {
             let mon_sig = (m.x, m.y, m.w, m.h, (m.scale * 100.0).round() as i32);
             if last_mon_sig.2 != 0 && mon_sig != last_mon_sig {
                 last_mon_sig = mon_sig;
-                reset_last_dock_geo();
-                let _ = app.emit("dock:reposition", ());
+                if !hidden_for_fs {
+                    reset_last_dock_geo();
+                    let _ = app.emit("dock:reposition", ());
+                }
             } else {
                 last_mon_sig = mon_sig;
             }
@@ -538,7 +553,7 @@ pub fn spawn_all_workers(app: AppHandle) {
                     last_maximized = false;
                     let _ = app.emit("dock:maximized-state", false);
                 }
-            } else if !win::fullscreen::is_alt_tab_switcher_active() {
+            } else if !hidden_for_fs && !win::fullscreen::is_alt_tab_switcher_active() {
                 if let Some(dock) = app.get_webview_window("dock") {
                     let dock_hwnd = dock.hwnd().map(|h| h.0 as isize).unwrap_or(0);
                     let maximized = win::fullscreen::is_any_window_maximized_on_monitor(
@@ -578,11 +593,19 @@ pub fn spawn_all_workers(app: AppHandle) {
             };
             let dock_hwnd = dock.hwnd().map(|h| h.0 as isize).unwrap_or(0);
 
+            // Freeze fullscreen hide/show transitions while Alt+Tab switcher is active or
+            // foreground is transiently NULL during DXGI mode switch — prevents Dock flashing/jitter!
+            if win::fullscreen::is_alt_tab_or_transition_active() {
+                fs_exit_streak = 0;
+                return Duration::from_millis(200);
+            }
+
             let fs = win::fullscreen::is_fullscreen_active_on_monitor(m.x, m.y, m.w, m.h, dock_hwnd);
-            if !fs {
+            if !fs && !hidden_for_fs {
                 crate::commands::windows::keep_desktop_widget_visible_on_desktop(&app);
             }
             if fs && !hidden_for_fs {
+                fs_exit_streak = 0;
                 hidden_for_fs = true;
                 GAME_FULLSCREEN_ACTIVE.store(true, Ordering::SeqCst);
                 win::appbar::remove_appbar();
@@ -598,12 +621,22 @@ pub fn spawn_all_workers(app: AppHandle) {
                 crate::commands::windows::hide_all_desktop_widgets(&app);
                 let _ = app.emit("dock:fullscreen-state", true);
             } else if fs && hidden_for_fs {
+                fs_exit_streak = 0;
                 // Guard: if any event tried to re-show Island while still inside fullscreen game, re-hide immediately
                 if let Some(isl) = app.get_webview_window("island") {
                     win::vibrancy::hide_overlay_now(&isl);
                 }
             } else if !fs && hidden_for_fs {
+                // Require 2 consecutive stable non-fullscreen checks (~220ms apart) before restoring
+                // Dock & AppBar so quick Alt+Tab bounces or DXGI focus glitches NEVER flash/jitter the Dock!
+                fs_exit_streak = fs_exit_streak.saturating_add(1);
+                if fs_exit_streak < 2 {
+                    return Duration::from_millis(220);
+                }
+                fs_exit_streak = 0;
                 hidden_for_fs = false;
+                // Hold a 550ms grace window so the `apps` worker does not race set_appbar/enforce_z_order
+                FS_EXIT_GRACE_UNTIL_MS.store(now_epoch_ms().saturating_add(550), Ordering::SeqCst);
                 GAME_FULLSCREEN_ACTIVE.store(false, Ordering::SeqCst);
                 let last_geo = crate::core::state::get_last_dock_geo();
                 let show_island = DYNAMIC_ISLAND_ON.load(Ordering::SeqCst)
@@ -611,9 +644,25 @@ pub fn spawn_all_workers(app: AppHandle) {
                 let app_ui = app.clone();
                 let _ = app.run_on_main_thread(move || {
                     if let Some(dock_w) = app_ui.get_webview_window("dock") {
+                        #[cfg(target_os = "windows")]
                         if last_geo.2 > 20 && last_geo.3 > 20 {
-                            let _ = dock_w.set_position(tauri::PhysicalPosition::new(last_geo.0, last_geo.1));
-                            let _ = dock_w.set_size(tauri::PhysicalSize::new(last_geo.2, last_geo.3));
+                            if let Ok(raw) = dock_w.hwnd() {
+                                use windows::Win32::Foundation::HWND;
+                                use windows::Win32::UI::WindowsAndMessaging::{
+                                    SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE,
+                                };
+                                unsafe {
+                                    let _ = SetWindowPos(
+                                        HWND(raw.0),
+                                        HWND_TOPMOST,
+                                        last_geo.0,
+                                        last_geo.1,
+                                        last_geo.2 as i32,
+                                        last_geo.3 as i32,
+                                        SWP_NOACTIVATE,
+                                    );
+                                }
+                            }
                         }
                         wake_webview_visibility(&app_ui, &dock_w);
                         win::vibrancy::show_overlay_no_alttab(&dock_w, false);

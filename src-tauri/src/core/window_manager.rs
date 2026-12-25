@@ -6,10 +6,23 @@ use crate::core::state::{
 use crate::win;
 use crate::win::appbar::AppBarEdge;
 use serde::Serialize;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
 static GEO_GENERATION: AtomicU64 = AtomicU64::new(0);
+static SETTINGS_NATIVE_DIALOG_OPEN: AtomicBool = AtomicBool::new(false);
+
+pub fn set_settings_native_dialog_open(open: bool) {
+    SETTINGS_NATIVE_DIALOG_OPEN.store(open, Ordering::SeqCst);
+}
+
+pub fn try_acquire_settings_native_dialog() -> bool {
+    !SETTINGS_NATIVE_DIALOG_OPEN.swap(true, Ordering::SeqCst)
+}
+
+pub fn is_settings_native_dialog_open() -> bool {
+    SETTINGS_NATIVE_DIALOG_OPEN.load(Ordering::Relaxed)
+}
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -162,8 +175,12 @@ pub fn enforce_z_order(app: &AppHandle) {
     // so `island` ALWAYS stays above `settings`, and `snip` (Alt+S) ALWAYS sits on the very top above
     // Settings, Dock, Island, and every popup so screenshot drag works everywhere!
     let higher_tiers = ["settings", "preview", "contextmenu", "launcher", "island", "snip"];
+    let skip_settings = is_settings_native_dialog_open();
     let mut visible_higher: Vec<WebviewWindow> = Vec::new();
     for lbl in higher_tiers {
+        if skip_settings && lbl == "settings" {
+            continue;
+        }
         if let Some(w) = app.get_webview_window(lbl) {
             if w.is_visible().unwrap_or(false) {
                 visible_higher.push(w);

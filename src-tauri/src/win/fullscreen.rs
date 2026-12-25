@@ -49,6 +49,24 @@ pub fn is_alt_tab_switcher_active() -> bool {
     false
 }
 
+/// Returns true while the Alt+Tab switcher is open OR foreground is transiently NULL
+/// (common during DXGI/Vulkan exclusive-fullscreen Alt+Tab mode switches).
+#[cfg(target_os = "windows")]
+pub fn is_alt_tab_or_transition_active() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    unsafe {
+        if GetForegroundWindow().0.is_null() {
+            return true;
+        }
+    }
+    is_alt_tab_switcher_active()
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn is_alt_tab_or_transition_active() -> bool {
+    false
+}
+
 #[cfg(target_os = "windows")]
 unsafe fn is_desktop_shell_window(hwnd: windows::Win32::Foundation::HWND, cls: &str) -> bool {
     use windows::core::w;

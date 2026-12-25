@@ -543,6 +543,29 @@
 - **Đã triển khai:** Thêm chế độ `clockColor = "smart"` (`🌈 Đa vùng`) đo riêng 4 vùng (`--ink-clock`, `--ink-date`, `--ink-music`/`--mute-music`, `--ink-sys`) + tính độ lệch chuẩn độ sáng `stdDev` để tự bật bóng bảo vệ `--halo-*` khi vùng nền loang lổ (`stdDev > 40`); tự xóa biến đa vùng khi chuyển về `auto`/`light`/`dark`/màu tùy chọn.
 - **Bất biến cần giữ:** Luôn gọi `clearMultiZoneVars()` khi rời chế độ `"smart"` để không dính màu vùng cũ sang chế độ màu cố định.
 
+---
+
+## 49. Sửa lỗi hộp thoại Explorer chọn thư mục bị nằm phía sau cửa sổ Cài đặt không thao tác được
+- **Files:** `src-tauri/src/core/window_manager.rs`, `src-tauri/src/commands/windows/desktop_widget.rs`.
+- **Nguyên nhân:** `pick_wallpaper_folder` trước đây gọi đồng bộ `IFileOpenDialog::Show(None)` không truyền owner `HWND` trong khi cửa sổ `settings` luôn là `HWND_TOPMOST` và `enforce_z_order()` liên tục đẩy `settings` lên `HWND_TOPMOST` mỗi lần chuyển focus, khiến cửa sổ Explorer chọn thư mục bị chôn hẳn phía sau Cài đặt và không bấm vào được.
+- **Đã sửa:**
+  1. Thêm cờ `SETTINGS_NATIVE_DIALOG_OPEN` (`try_acquire_settings_native_dialog` / `set_settings_native_dialog_open` / `is_settings_native_dialog_open`) trong `window_manager.rs` để `enforce_z_order()` bỏ qua `"settings"` trong suốt thời gian hộp thoại native đang mở.
+  2. Chuyển `pick_wallpaper_folder` sang `async` + `spawn_blocking` kèm `SettingsDialogGuard` (RAII): tạm hạ `settings` xuống `HWND_NOTOPMOST` (`set_always_on_top(false)`), truyền `Some(settings_hwnd)` làm owner modal cho `IFileOpenDialog::Show(owner)` để Explorer luôn nổi trên Cài đặt & nhận focus ngay, và tự khôi phục `always_on_top(true)` + `enforce_z_order` + focus lại `settings` ngay khi đóng hộp thoại.
+- **Bất biến cần giữ:** Mọi hộp thoại Windows native (`IFileOpenDialog` / `FolderBrowserDialog`) mở từ cửa sổ `HWND_TOPMOST` (`settings`) phải bật `SETTINGS_NATIVE_DIALOG_OPEN`, tạm hạ `settings` xuống `HWND_NOTOPMOST`, chạy trên `spawn_blocking` và truyền `Some(settings_hwnd)` làm owner.
+
+---
+
+## 50. Khắc phục triệt để thanh Dock bị giật / nháy khi `Alt+Tab` trong lúc chơi game Fullscreen
+- **Files:** `src-tauri/src/win/fullscreen.rs`, `src-tauri/src/workers/mod.rs`, `src/windows/dock/main.ts`.
+- **Nguyên nhân:**
+  1. Worker `fullscreen` không kiểm tra `is_alt_tab_switcher_active()` / `GetForegroundWindow() == NULL` (DXGI mode switch), nên ngay khoảnh khắc giữ `Alt+Tab` trong game, `is_fullscreen_active_on_monitor` trả `false` → lập tức bật lại Dock, đăng ký lại `set_appbar()` làm dịch chuyển vùng làm việc, rồi lại ẩn ngay khi thả `Alt+Tab` hoặc game giật focus lại.
+  2. Không có độ trễ xác nhận (hysteresis) khi thoát game fullscreen; tách rời `set_position` + `set_size` thành 2 bước khi hiện lại; worker `apps` chạy đua `set_appbar()` / `enforce_z_order()` cùng lúc với worker `fullscreen`; và frontend chạy hiệu ứng FLIP Spring Morph 380ms ngay lúc WebView2 vừa tỉnh dậy từ game.
+- **Đã sửa:**
+  1. `fullscreen.rs`: thêm `is_alt_tab_or_transition_active()` (đóng băng chuyển trạng thái fullscreen khi bảng `Alt+Tab` đang mở hoặc `GetForegroundWindow()` tạm `NULL` lúc chuyển chế độ DXGI).
+  2. `workers/mod.rs`: yêu cầu 2 nhịp ổn định liên tiếp (`fs_exit_streak >= 2`, mỗi nhịp `220ms`) trước khi thoát fullscreen; giữ `GAME_FULLSCREEN_ACTIVE` bỏ qua `dock:maximized-state` và hoãn `dock:reposition` lúc đang trong game; dùng 1 lệnh `SetWindowPos` nguyên tử trước `show_overlay_no_alttab`; thêm `FS_EXIT_GRACE_UNTIL_MS` (`550ms`) để worker `apps` không chạy đua `set_appbar`/`enforce_z_order`.
+  3. `dock/main.ts`: đặt `skipMorphUntil = Date.now() + 900` khi vừa thoát fullscreen game để Dock khớp thẳng trạng thái trong 1 frame không bị giật FLIP morph.
+- **Bất biến cần giữ:** Không bao giờ chuyển trạng thái `hidden_for_fs` khi `is_alt_tab_or_transition_active()` đang `true`, và luôn giữ hysteresis `>= 2` nhịp khi thoát game fullscreen.
+
 
 
 
