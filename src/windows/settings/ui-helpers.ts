@@ -10,13 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.15";
+export const APP_VERSION = "2.3.16";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### ✨ Nâng cấp UX/UI Depth Studio, sửa đứng theme Vòng số & Khung nổi video (v2.3.15)",
-  "- **Sửa đứng/đơ khi chuyển sang theme Vòng số (`dial`):** Đưa `dial` vào luồng hoạt ảnh mượt thay vì bị ghìm 2 FPS, gom 72 tia sóng nhạc vào 1 lệnh vẽ duy nhất, reset `shadowBlur` và bọc `try/catch` bảo vệ vòng lặp `requestAnimationFrame`.",
-  "- **Theme Khung nổi (`frame`) khi phát video nền:** Tự lấy **thumbnail HD YouTube / ảnh bìa nhạc** đang phát (hoặc ảnh thật trong thư mục hình nền) hiển thị trong khung nổi thay cho khung nền mẫu cũ.",
-  "- **Nâng cấp UX/UI Depth Effect Studio:** Chọn trực tiếp cả 16 mẫu đồng hồ & nút `▶ Dùng mẫu này` ngay trên thanh tiêu đề, nút `📂` đổi thư mục & `☆ Gán cho mẫu`, bố trí lại 3 cụm công cụ gọn gàng (**Cọ chỉnh tay** · **Tách nền & Cắt lại** · **Màu chữ / Màu nhấn / Cỡ đồng hồ**) với xem trước trực tiếp trên canvas.",
+  "### 🧲 Tự bung Dynamic Island khi kéo file chạm đỉnh & xem trước Video trong Depth Studio (v2.3.16)",
+  "- **Tự bung Dynamic Island khi kéo file chạm đỉnh màn hình:** Khi kéo file từ Explorer/Desktop lên mép giữa đỉnh màn hình, Dynamic Island tự động hiện & mở rộng sẵn (kể cả khi đang bật Tự ẩn) để thả lưu nhanh vào Ngăn kéo tạm — tự động phân biệt và bỏ qua lúc kéo thanh tiêu đề cửa sổ (Aero Snap).",
+  "- **Hỗ trợ Video nền ngay trong Depth Studio:** Cột trái hiển thị đầy đủ cả **Ảnh & Video** kèm thumbnail `🎬`; bấm vào video sẽ phát xem trước trực tiếp cùng lớp đồng hồ để chọn bất kỳ 1 trong 16 mẫu đồng hồ, chỉnh màu chữ, màu nhấn, cỡ đồng hồ và gán riêng video cho từng mẫu.",
 ].join("\n");
 
 export interface NavGroup {

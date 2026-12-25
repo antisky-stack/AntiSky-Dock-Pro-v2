@@ -1,9 +1,8 @@
-## ✨ Nâng cấp UX/UI Depth Studio, sửa đứng theme Vòng số & Khung nổi video (v2.3.15)
+## 🧲 Tự bung Dynamic Island khi kéo file chạm đỉnh & xem trước Video trong Depth Studio (v2.3.16)
 
-- **Sửa đứng/đơ khi chuyển sang theme Vòng số (`dial`):**
-  - Đưa `dial` vào `isAnimatedCanvas` để chạy mượt ngay cả khi tạm dừng nhạc, gom 72 tia sóng nhạc vào 1 lệnh `stroke()`, reset `shadowBlur = 0` và bọc `try/catch` bảo vệ vòng lặp `requestAnimationFrame`.
-- **Theme Khung nổi (`frame`) khi chạy Video nền:**
-  - Ưu tiên hiển thị **thumbnail HD YouTube / ảnh bìa nhạc đang phát** bên trong khung nổi; nếu không có nhạc sẽ tự lấy **ảnh thật trong thư mục hình nền** (hoặc hình nền Windows / kính mờ tối), bỏ hoàn toàn khung mẫu gradient cũ.
-- **Nâng cấp toàn diện UX/UI Depth Effect Studio:**
-  - Chọn nhanh cả **16 mẫu đồng hồ** + nút **`▶ Dùng mẫu này`** ngay trên thanh tiêu đề Studio; hỗ trợ đổi thư mục `📂` và **`☆ Gán cho mẫu`** trực quan.
-  - Tổ chức lại 3 cụm nút gọn gàng: **Cọ chỉnh tay** (Tô/Tẩy/Cỡ/Hoàn tác/Xóa/Lưu Mask) · **Tách nền & Cắt lại** (Nhanh/Tinh viền/Siêu nét + Cắt lại AI + Cắt nền trời + Ngưỡng + Tắt/Tự động) · **Màu chữ & Giao diện mẫu** (Tự động/Đa vùng/Sáng/Tối/Màu tùy chỉnh + Màu nhấn + Cỡ đồng hồ) với **xem trước trực tiếp** đúng font & màu trên canvas.
+- **Tự bung Dynamic Island khi kéo file chạm đỉnh màn hình:**
+  - Khi kéo file từ Explorer / Desktop chạm dải giữa mép trên màn hình (`y ≤ 18px`), Dynamic Island tự động bung mở rộng (kể cả khi đang bật **Tự ẩn**) để thả lưu nhanh vào **📎 Ngăn kéo tạm**, và tự thu gọn/ẩn lại khi nhả chuột hoặc rời đỉnh màn hình.
+  - Tự loại trừ thao tác kéo tiêu đề cửa sổ (`GUI_INMOVESIZE` / Aero Snap) nên không bao giờ bung nhầm khi kéo cửa sổ ứng dụng.
+- **Hỗ trợ Video nền ngay trong Depth Effect Studio:**
+  - Danh sách bên trái hiển thị đầy đủ cả **Ảnh & Video** (có thumbnail video `🎬`).
+  - Bấm vào video để xem trước trực tiếp đồng hồ chạy trên nền video, thoải mái chọn cả **16 mẫu đồng hồ**, chỉnh **màu chữ / màu nhấn / cỡ đồng hồ** và bấm **`☆ Gán cho mẫu`** riêng cho từng theme.

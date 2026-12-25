@@ -691,6 +691,12 @@ void safeListen("island:file-drag-over", () => {
 void safeListen("island:file-drag-leave", () => {
   if (isDragHovering) {
     isDragHovering = false;
+    if (isIslandHiddenWhenIdle()) {
+      expanded = false;
+      void setDynamicIsland(true, false, false);
+    } else if (!expanded) {
+      void setDynamicIsland(true, false, true);
+    }
     render();
   }
 });

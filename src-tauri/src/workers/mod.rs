@@ -766,4 +766,89 @@ pub fn spawn_all_workers(app: AppHandle) {
             })
             .ok();
     }
+
+    // 8. Top-edge File Drag watcher: auto-pops Dynamic Island (even when Auto-Hide is ON)
+    //    whenever the user drags a file to the top-center edge of the active monitor.
+    #[cfg(target_os = "windows")]
+    {
+        let app = app.clone();
+        let mut drag_edge_active = false;
+        spawn_safe_loop("island-drag-edge", move || {
+            use windows::Win32::Foundation::POINT;
+            use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+            use windows::Win32::UI::WindowsAndMessaging::{
+                GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId,
+                GUITHREADINFO, GUI_INMOVESIZE,
+            };
+
+            if !DYNAMIC_ISLAND_ON.load(Ordering::Relaxed)
+                || GAME_FULLSCREEN_ACTIVE.load(Ordering::Relaxed)
+                || DOCK_IS_LOCKED.load(Ordering::Relaxed)
+                || is_dock_off()
+            {
+                if drag_edge_active {
+                    drag_edge_active = false;
+                    let _ = app.emit("island:file-drag-leave", ());
+                }
+                return Duration::from_millis(1200);
+            }
+
+            let lbtn_down = unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 };
+            if !lbtn_down {
+                if drag_edge_active {
+                    drag_edge_active = false;
+                    // Brief grace so a genuine DragDrop::Drop event fires before clearing hover state
+                    let app_l = app.clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_millis(160));
+                        let _ = app_l.emit("island:file-drag-leave", ());
+                    });
+                }
+                return Duration::from_millis(100);
+            }
+
+            // Skip when dragging a normal window titlebar (Windows sets GUI_INMOVESIZE)
+            let in_move_size = unsafe {
+                let fg = GetForegroundWindow();
+                if !fg.0.is_null() {
+                    let tid = GetWindowThreadProcessId(fg, None);
+                    let mut gti = GUITHREADINFO {
+                        cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+                        ..Default::default()
+                    };
+                    GetGUIThreadInfo(tid, &mut gti).is_ok()
+                        && (gti.flags.0 & GUI_INMOVESIZE.0) != 0
+                } else {
+                    false
+                }
+            };
+            if in_move_size {
+                return Duration::from_millis(100);
+            }
+
+            let mut pt = POINT::default();
+            if unsafe { GetCursorPos(&mut pt) }.is_ok() {
+                let mon_idx = ACTIVE_MONITOR_IDX.load(Ordering::Relaxed);
+                let m = get_monitor_metrics_by_index(&app, mon_idx);
+                let in_top_center = pt.y <= m.y + 18
+                    && pt.x >= m.x + m.w / 4
+                    && pt.x <= m.x + (m.w * 3) / 4;
+                if in_top_center && !drag_edge_active {
+                    drag_edge_active = true;
+                    let app_ui = app.clone();
+                    let _ = app.run_on_main_thread(move || {
+                        let _ = crate::core::window_manager::position_dynamic_island(
+                            &app_ui, true, true, true,
+                        );
+                    });
+                    let _ = app.emit("island:file-drag-over", ());
+                } else if drag_edge_active && pt.y > m.y + 160 {
+                    drag_edge_active = false;
+                    let _ = app.emit("island:file-drag-leave", ());
+                }
+            }
+
+            Duration::from_millis(85)
+        });
+    }
 }

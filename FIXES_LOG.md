@@ -598,6 +598,15 @@
      - Tổ chức lại bộ điều khiển thành 3 cụm gọn gàng: **Cọ chỉnh tay** (Tô/Tẩy/Cỡ/Hoàn tác/Xóa/Lưu Mask) · **Tách nền & Cắt lại** (Nhanh/Tinh viền/Siêu nét + Cắt lại AI + Cắt nền trời + Ngưỡng + Tắt/Tự động) · **Màu chữ & Giao diện mẫu** (Tự động/Đa vùng/Sáng/Tối/Màu tùy chọn + Màu nhấn + Cỡ đồng hồ) với **xem trước trực tiếp** đúng font & màu ngay trên canvas Studio.
 - **Bất biến cần giữ:** Luôn bọc `renderCanvasTheme()` trong `try/catch` trước `requestAnimationFrame(loop)`; mọi theme vẽ `shadowBlur > 0` phải reset `g.shadowBlur = 0` trước khi `break`.
 
+---
+
+## 54. Tự bung Dynamic Island khi kéo file chạm đỉnh màn hình & hỗ trợ Video nền trong Depth Studio
+- **Files:** `src-tauri/src/workers/mod.rs`, `src/windows/island/main.ts`, `src/windows/settings/depth-studio.ts`, `src/styles/settings-pro.css`.
+- **Đã triển khai:**
+  1. **Tự bung Dynamic Island khi kéo file chạm đỉnh (`workers/mod.rs` + `island/main.ts`):** Thêm worker `"island-drag-edge"` phát hiện giữ chuột trái (`VK_LBUTTON`) đưa lên dải giữa đỉnh màn hình (`y <= m.y + 18`), loại trừ kéo tiêu đề cửa sổ bằng `GetGUIThreadInfo` (`GUI_INMOVESIZE`), tự gọi `position_dynamic_island(true, true, true)` (bung cả khi đang bật Tự ẩn) + phát `"island:file-drag-over"`, và tự thu gọn/ẩn lại khi nhả chuột hoặc rời vùng đỉnh.
+  2. **Hỗ trợ Video nền ngay trong Depth Studio (`depth-studio.ts` + `settings-pro.css`):** Cột trái hiển thị đầy đủ cả **Ảnh & Video** (với thumbnail video `🎬`), cho phép xem trước video phát trực tiếp kèm lớp đồng hồ mẫu, chọn bất kỳ 1 trong 16 mẫu đồng hồ, chỉnh màu chữ / màu nhấn / cỡ đồng hồ và bấm `☆ Gán cho mẫu` trực tiếp cho video.
+- **Bất biến cần giữ:** Luôn kiểm tra `GUI_INMOVESIZE` trong `"island-drag-edge"` để kéo cửa sổ lên mép trên phóng to (Aero Snap) không kích hoạt nhầm Dynamic Island.
+
 
 
 
