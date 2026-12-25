@@ -168,8 +168,21 @@ export function renderWidgetTab(
           "🎲",
           "#a78bfa",
           "Tự đổi mẫu đồng hồ khi đổi Video / Ảnh / Hình nền",
-          "Mỗi lần chuyển slide hoặc đổi nền Windows sẽ tự luân phiên sang mẫu đồng hồ khác (13 mẫu)"
+          "Mỗi lần chuyển slide hoặc đổi nền Windows sẽ tự luân phiên sang mẫu đồng hồ khác (file đã gán ★ luôn giữ đúng mẫu)"
         ) +
+        (() => {
+          const mappedCount = Object.keys(S.desktopWidgetMediaThemeMap || {}).length;
+          return spTg(
+            S,
+            "desktopWidgetOnlyMappedMedia",
+            "⭐",
+            "#fbbf24",
+            "Chỉ chạy ảnh/video đã gán ★ trong Depth Studio",
+            mappedCount > 0
+              ? `Đang có ${mappedCount} file đã gán mẫu đồng hồ ★ · Bật để slider chỉ phát đúng danh sách này`
+              : "Chưa gán file nào · Mở Depth Studio và bấm 'Gán cho file này' cho các ảnh/video bạn muốn phát"
+          );
+        })() +
         spRow(
           "🧊",
           "#4ade80",

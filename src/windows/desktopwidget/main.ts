@@ -341,6 +341,10 @@ function showSlideAt(idx: number): void {
         void bgVideoEl.play().catch(() => {});
       }
     }
+    void safeEmit("desktopwidget:depth-status", {
+      state: "video",
+      label: "Đang phát Video nền (Depth Effect tự áp dụng khi chuyển sang Ảnh)",
+    });
     return;
   }
 
@@ -457,12 +461,14 @@ async function syncFolderPlaylist(
   folder: string,
   forceReload = false,
   selectedMedia?: string[],
-  excludedMedia?: string[]
+  excludedMedia?: string[],
+  onlyMappedPaths?: string[]
 ): Promise<void> {
   const clean = folder.trim();
   const selList = Array.isArray(selectedMedia) ? selectedMedia.map((p) => p.toLowerCase()) : [];
   const excList = Array.isArray(excludedMedia) ? excludedMedia.map((p) => p.toLowerCase()) : [];
-  const nextSig = `${clean}|sel:${selList.join(",")}|exc:${excList.join(",")}`;
+  const mapList = Array.isArray(onlyMappedPaths) ? onlyMappedPaths.map((p) => p.toLowerCase()).sort() : [];
+  const nextSig = `${clean}|sel:${selList.join(",")}|exc:${excList.join(",")}|map:${mapList.join(",")}`;
   if (mediaMode !== "folder" || !clean) {
     activeFolderPath = "";
     activePlaylistSig = "";
@@ -479,7 +485,11 @@ async function syncFolderPlaylist(
   const excSet = new Set(excList);
   const nonExcluded = rawItems.filter((it) => !excSet.has(it.path.toLowerCase()));
   let items = nonExcluded;
-  if (selList.length > 0) {
+  if (mapList.length > 0) {
+    const mapSet = new Set(mapList);
+    const mappedOnly = nonExcluded.filter((it) => mapSet.has(it.path.toLowerCase()));
+    if (mappedOnly.length > 0) items = mappedOnly;
+  } else if (selList.length > 0) {
     const selSet = new Set(selList);
     const filtered = nonExcluded.filter((it) => selSet.has(it.path.toLowerCase()));
     if (filtered.length > 0) items = filtered;
@@ -528,11 +538,15 @@ function applyEffectiveThemeParams(targetTheme: WallTheme, syncPlaylist = true):
       s.desktopWidgetMediaFolder ||
       "";
     const effectiveFolder = (preset?.mediaFolder || "").trim() || baseFolder;
+    const onlyMappedPaths = s.desktopWidgetOnlyMappedMedia
+      ? Object.keys(s.desktopWidgetMediaThemeMap || {})
+      : undefined;
     void syncFolderPlaylist(
       effectiveFolder,
       false,
       preset?.selectedMedia,
-      s.desktopWidgetExcludedMedia
+      s.desktopWidgetExcludedMedia,
+      onlyMappedPaths
     );
   }
 }
@@ -1200,6 +1214,13 @@ void safeListen("desktopwidget:next-slide", () => {
 });
 
 void safeListen("desktopwidget:depth-status-request", () => {
+  if (currentSlideKind === "video") {
+    void safeEmit("desktopwidget:depth-status", {
+      state: "video",
+      label: "Đang phát Video nền (Depth Effect tự áp dụng khi chuyển sang Ảnh)",
+    });
+    return;
+  }
   emitCurrentDepthStatus();
 });
 

@@ -187,6 +187,7 @@ export interface DockSettings {
   desktopWidgetSmartPause?: boolean;
   desktopWidgetFpsCap?: 30 | 60;
   desktopWidgetAutoRotateTheme?: boolean;
+  desktopWidgetOnlyMappedMedia?: boolean;
   desktopWidgetThemePresets?: Partial<Record<DesktopWidgetTheme, DesktopWidgetThemePreset>>;
   desktopWidgetMediaThemeMap?: Record<string, DesktopWidgetTheme>;
   desktopWidgetExcludedMedia?: string[];

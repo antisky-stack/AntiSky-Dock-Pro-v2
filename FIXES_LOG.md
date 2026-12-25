@@ -721,6 +721,19 @@
      - **Ảnh thumbnail & icon thật + dung lượng + Mở thư mục (`inspect_shelf_files`, `reveal_in_explorer`)** và lưu bền danh sách qua `localStorage`.
 - **Bất biến cần giữ:** `island-drag-edge` không bao giờ được kích hoạt cho thao tác nhấn chuột bắt đầu ở dải trên cùng (`y <= m.y + 84`) khi không có `SysDragImage`, và luôn kiểm tra `ISLAND_DRAG_OUT_ACTIVE` để không tự pop đè lúc đang kéo file ra khỏi Island.
 
+---
+
+## 60. Depth Studio: Khoanh vùng AI (`⬚ Khoanh AI`) + Khoanh xóa (`✂️ Khoanh xóa`) & tùy chọn Chỉ chạy ảnh/video đã gán `★`
+- **Files:** `src/core/state.ts`, `src/windows/settings/depth-studio.ts`, `src/windows/desktopwidget/main.ts`, `src/windows/settings/tabs/widget.ts`.
+- **Đã bổ sung:**
+  1. **Khoanh vùng cắt lại bằng AI (`⬚ Khoanh AI`) & Khoanh xóa nhanh (`✂️ Khoanh xóa`)** trong bước 2 Depth Studio:
+     - Kéo khung trực tiếp trên ảnh xem trước (hiển thị khung nét đứt + nhãn hướng dẫn trực quan).
+     - `⬚ Khoanh AI`: tự cắt riêng vùng khoanh (kèm đệm 12% ngữ cảnh, tối đa 1024px) đưa vào `runAiSegByMode` (tôn trọng chế độ Nhanh / Tinh viền / Siêu nét) rồi ghép đè chính xác vào đúng khung đã vẽ trên `maskCanvas` (không ảnh hưởng vùng ngoài, có Hoàn tác).
+     - `✂️ Khoanh xóa`: xóa sạch cả mảng nền thừa trong 1 lần kéo thay vì phải tẩy bằng cọ nhỏ.
+  2. **Tùy chọn `Chỉ chạy ảnh/video đã gán ★ trong Depth Studio` (`desktopWidgetOnlyMappedMedia`):**
+     - Thêm công tắc trong `Cài đặt → Widget Desktop` hiển thị số file đã gán `★`; khi bật, `syncFolderPlaylist` lọc slider chỉ phát đúng các ảnh/video đã gán mẫu đồng hồ trong `desktopWidgetMediaThemeMap`.
+  3. **Trạng thái Depth Effect khi chạy Video:** khi slide đang phát Video nền (hoặc khi Settings gửi `desktopwidget:depth-status-request`), phát rõ trạng thái `"Đang phát Video nền (Depth Effect tự áp dụng khi chuyển sang Ảnh)"` thay vì kẹt ở `"Đang phân tích chủ thể..."`.
+
 
 
 

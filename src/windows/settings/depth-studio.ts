@@ -48,7 +48,7 @@ export const THEME_LABELS: Record<DesktopWidgetTheme, string> = {
 
 export type StudioMode = "depth" | "playlist";
 type PreviewView = "clock" | "overlay" | "cutout";
-type BrushTool = "add" | "erase";
+type BrushTool = "add" | "erase" | "box-ai" | "box-erase";
 type MediaFilter = "all" | "image" | "video";
 
 const THEME_IDS = Object.keys(THEME_LABELS) as DesktopWidgetTheme[];
@@ -81,6 +81,7 @@ let maskCanvas: HTMLCanvasElement | null = null;
 let undoStack: ImageData[] = [];
 let isPainting = false;
 let lastPt: { x: number; y: number } | null = null;
+let dragBoxStage: { x0: number; y0: number; x1: number; y1: number } | null = null;
 let previewRaf = 0;
 let lastPreviewTick = 0;
 let studioGalleryLoadedFor = "";
@@ -471,6 +472,7 @@ function renderStageCanvas(nowMs = performance.now()): void {
     if (maskCanvas) {
       g.drawImage(maskCanvas, 0, 0, w, h);
     }
+    drawSelectionBoxOverlay(g);
     return;
   }
 
@@ -479,6 +481,7 @@ function renderStageCanvas(nowMs = performance.now()): void {
     if (maskCanvas) {
       g.drawImage(maskCanvas, 0, 0, w, h);
     }
+    drawSelectionBoxOverlay(g);
     return;
   }
 
@@ -492,6 +495,109 @@ function renderStageCanvas(nowMs = performance.now()): void {
     tg.fillStyle = "rgba(255, 64, 96, 0.58)";
     tg.fillRect(0, 0, w, h);
     g.drawImage(tint, 0, 0);
+  }
+  drawSelectionBoxOverlay(g);
+}
+
+function drawSelectionBoxOverlay(g: CanvasRenderingContext2D): void {
+  if (!dragBoxStage) return;
+  const x = Math.min(dragBoxStage.x0, dragBoxStage.x1);
+  const y = Math.min(dragBoxStage.y0, dragBoxStage.y1);
+  const bw = Math.abs(dragBoxStage.x1 - dragBoxStage.x0);
+  const bh = Math.abs(dragBoxStage.y1 - dragBoxStage.y0);
+  if (bw < 3 || bh < 3) return;
+  const isErase = brushTool === "box-erase";
+  g.save();
+  g.fillStyle = isErase ? "rgba(248, 113, 113, 0.18)" : "rgba(56, 189, 248, 0.16)";
+  g.fillRect(x, y, bw, bh);
+  g.strokeStyle = isErase ? "#f87171" : "#38bdf8";
+  g.lineWidth = 2;
+  g.setLineDash([6, 4]);
+  g.strokeRect(x, y, bw, bh);
+  g.setLineDash([]);
+  const tag = isErase ? "Thả chuột để xóa vùng này" : "Thả chuột để AI cắt vùng này";
+  g.font = '600 11px "Be Vietnam Pro", sans-serif';
+  const tw = g.measureText(tag).width + 14;
+  const tx = Math.max(4, Math.min(g.canvas.width - tw - 4, x));
+  const ty = y > 26 ? y - 24 : y + 6;
+  g.fillStyle = isErase ? "rgba(127, 29, 29, 0.92)" : "rgba(12, 74, 110, 0.92)";
+  g.beginPath();
+  g.roundRect(tx, ty, tw, 20, 6);
+  g.fill();
+  g.fillStyle = "#f8fafc";
+  g.fillText(tag, tx + 7, ty + 14);
+  g.restore();
+}
+
+async function applyRegionBoxTool(box: { x0: number; y0: number; x1: number; y1: number }): Promise<void> {
+  const cv = modalEl?.querySelector<HTMLCanvasElement>("#ds-stage-cv");
+  const mc = ensureMaskCanvas();
+  if (!cv || !mc || !srcImg || !ctxRef) return;
+  const scaleX = mc.width / Math.max(1, cv.width);
+  const scaleY = mc.height / Math.max(1, cv.height);
+  const rx = Math.max(0, Math.round(Math.min(box.x0, box.x1) * scaleX));
+  const ry = Math.max(0, Math.round(Math.min(box.y0, box.y1) * scaleY));
+  const rw = Math.min(mc.width - rx, Math.round(Math.abs(box.x1 - box.x0) * scaleX));
+  const rh = Math.min(mc.height - ry, Math.round(Math.abs(box.y1 - box.y0) * scaleY));
+  if (rw < 12 || rh < 12) return;
+
+  if (brushTool === "box-erase") {
+    pushUndo();
+    mc.getContext("2d")!.clearRect(rx, ry, rw, rh);
+    maskDirty = true;
+    renderStageCanvas();
+    renderModal();
+    showSettingsToast("✂️ Đã xóa vùng khoanh", "Bấm 'Lưu mask' để lưu xuống đĩa");
+    return;
+  }
+
+  // box-ai: crop around drawn region (+12% context padding), run AI only on that crop,
+  // then paste crisp AI cutout back clipped strictly to the user's drawn box!
+  const padX = Math.round(rw * 0.12);
+  const padY = Math.round(rh * 0.12);
+  const px = Math.max(0, rx - padX);
+  const py = Math.max(0, ry - padY);
+  const pw = Math.min(mc.width - px, rw + padX * 2);
+  const ph = Math.min(mc.height - py, rh + padY * 2);
+
+  const maxSide = 1024;
+  const down = Math.min(1, maxSide / Math.max(pw, ph));
+  const cropCv = createSizedCanvas(Math.max(16, Math.round(pw * down)), Math.max(16, Math.round(ph * down)));
+  cropCv.getContext("2d")!.drawImage(srcImg, px, py, pw, ph, 0, 0, cropCv.width, cropCv.height);
+
+  const aiMode: DesktopWidgetDepthAiMode = ctxRef.getSettings().desktopWidgetDepthAiMode || "fast";
+  const modeName = aiMode === "pro" ? "AI Siêu nét" : aiMode === "refined" ? "AI Tinh viền" : "AI Nhanh";
+  try {
+    busyText = `⬚ Đang chạy ${modeName} cho vùng khoanh…`;
+    renderModal();
+    const seg = await runAiSegByMode(cropCv, aiMode, (label) => {
+      busyText = label;
+      const st = modalEl?.querySelector<HTMLElement>(".ds-status");
+      if (st) st.textContent = label;
+    });
+    if (seg) {
+      pushUndo();
+      const mg = mc.getContext("2d")!;
+      mg.clearRect(rx, ry, rw, rh);
+      mg.save();
+      mg.beginPath();
+      mg.rect(rx, ry, rw, rh);
+      mg.clip();
+      mg.drawImage(seg, px, py, pw, ph);
+      mg.restore();
+      maskDirty = true;
+      busyText = "";
+      renderModal();
+      showSettingsToast(`✅ Đã cắt ${modeName} vùng khoanh`, "Bấm 'Lưu mask' để lưu xuống đĩa");
+    } else {
+      busyText = "";
+      renderModal();
+      showSettingsToast("⚠️ AI không tách được vùng khoanh", "Thử khoanh rộng hơn một chút hoặc đổi sang 'Siêu nét'");
+    }
+  } catch (err) {
+    busyText = "";
+    renderModal();
+    showSettingsToast("❌ Lỗi cắt vùng khoanh", err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -1007,10 +1113,14 @@ function renderDepthTab(S: DockSettings): string {
         `</div>` +
         `</section>` +
         `<section class="ds-sec">` +
-        `<h2><b>2</b>Chỉnh mép bằng cọ</h2>` +
+        `<h2><b>2</b>Chỉnh mép &amp; Khoanh vùng</h2>` +
         `<div class="ds-seg">` +
         `<button type="button" class="${brushTool === "add" ? "on" : ""}" data-ds-tool="add">Tô thêm (+)</button>` +
         `<button type="button" class="${brushTool === "erase" ? "on" : ""}" data-ds-tool="erase">Tẩy bớt (-)</button>` +
+        `</div>` +
+        `<div class="ds-seg">` +
+        `<button type="button" class="${brushTool === "box-ai" ? "on" : ""}" data-ds-tool="box-ai" title="Kéo khung trên ảnh để AI chỉ cắt lại đúng vùng khoanh">⬚ Khoanh AI</button>` +
+        `<button type="button" class="${brushTool === "box-erase" ? "on" : ""}" data-ds-tool="box-erase" title="Kéo khung trên ảnh để xóa nhanh toàn bộ vùng thừa">✂️ Khoanh xóa</button>` +
         `</div>` +
         `<label class="ds-range"><span>Cỡ cọ</span><input type="range" min="8" max="90" step="2" value="${brushSize}" data-ds-bsz="1"><b id="ds-bsz-v">${brushSize}px</b></label>` +
         `<div class="ds-row2">` +
@@ -1158,19 +1268,45 @@ function bindModalEvents(el: HTMLElement): void {
     const cv = (e.target as HTMLElement | null)?.closest<HTMLCanvasElement>("#ds-stage-cv");
     if (!cv || studioTab !== "depth" || !srcImg) return;
     e.preventDefault();
+    cv.setPointerCapture(e.pointerId);
+    if (brushTool === "box-ai" || brushTool === "box-erase") {
+      const r = cv.getBoundingClientRect();
+      const x = ((e.clientX - r.left) / Math.max(1, r.width)) * cv.width;
+      const y = ((e.clientY - r.top) / Math.max(1, r.height)) * cv.height;
+      dragBoxStage = { x0: x, y0: y, x1: x, y1: y };
+      isPainting = true;
+      renderStageCanvas();
+      return;
+    }
     pushUndo();
     isPainting = true;
     lastPt = null;
-    cv.setPointerCapture(e.pointerId);
     paintBrushAt(e.clientX, e.clientY, true);
   });
 
   el.addEventListener("pointermove", (e) => {
     if (!isPainting) return;
+    if (dragBoxStage) {
+      const cv = el.querySelector<HTMLCanvasElement>("#ds-stage-cv");
+      if (!cv) return;
+      const r = cv.getBoundingClientRect();
+      dragBoxStage.x1 = Math.max(0, Math.min(cv.width, ((e.clientX - r.left) / Math.max(1, r.width)) * cv.width));
+      dragBoxStage.y1 = Math.max(0, Math.min(cv.height, ((e.clientY - r.top) / Math.max(1, r.height)) * cv.height));
+      renderStageCanvas();
+      return;
+    }
     paintBrushAt(e.clientX, e.clientY, false);
   });
 
   const endPaint = () => {
+    if (dragBoxStage) {
+      const finishedBox = { ...dragBoxStage };
+      dragBoxStage = null;
+      isPainting = false;
+      renderStageCanvas();
+      void applyRegionBoxTool(finishedBox);
+      return;
+    }
     isPainting = false;
     lastPt = null;
   };
@@ -1386,7 +1522,9 @@ function bindModalEvents(el: HTMLElement): void {
       return;
     }
     if (t.dataset.dsTool) {
-      brushTool = t.dataset.dsTool === "erase" ? "erase" : "add";
+      const nextTool = t.dataset.dsTool as BrushTool;
+      brushTool =
+        nextTool === "erase" || nextTool === "box-ai" || nextTool === "box-erase" ? nextTool : "add";
       renderModal();
       return;
     }

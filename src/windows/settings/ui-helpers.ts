@@ -10,12 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.20";
+export const APP_VERSION = "2.3.21";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🧲 Nâng cấp Ngăn kéo Island thành File Shelf thật & chặn Island tự bật khi bấm tab trình duyệt (v2.3.20)",
-  "- **Chặn Island tự bật khi bấm / kéo tab trình duyệt:** Bộ theo dõi mép trên (`island-drag-edge`) kiểm tra điểm nhấn chuột (`drag_start_pt`), bỏ qua thao tác xuất phát ở thanh tab/tiêu đề (84px trên cùng), yêu cầu quãng kéo thực `>= 36px` và ưu tiên cửa sổ kéo file thật `SysDragImage` của Windows Shell.",
-  "- **Ngăn kéo Island File Shelf chuẩn Dropover:** Giữ & kéo trực tiếp từng thẻ file (hoặc **`🧲 Kéo hết`**) thả ngược ra Explorer, Desktop, Zalo, Telegram, Chrome, Discord... bằng Windows Shell `SHDoDragDrop`; nút **`📋 Copy file`** ghi thẳng file thật (`CF_HDROP`) vào Clipboard để `Ctrl+V` dán file; hiển thị ảnh thumbnail/icon thật, dung lượng, nút **`📂 Mở thư mục`** và lưu bền qua `localStorage`.",
+  "### ⬚ Depth Studio: Khoanh vùng AI + Khoanh xóa nhanh & lọc Chỉ chạy ảnh/video đã gán ★ (v2.3.21)",
+  "- **Khoanh vùng cắt lại bằng AI (`⬚ Khoanh AI`) & Khoanh xóa (`✂️ Khoanh xóa`):** Kéo khung trực tiếp trên ảnh trong Depth Studio để AI chỉ cắt lại riêng vùng khoanh (sắc nét hơn, không nhiễu hậu cảnh 4K, có Hoàn tác) hoặc xóa gọn cả mảng nền thừa trong 1 lần kéo.",
+  "- **Công tắc `⭐ Chỉ chạy ảnh/video đã gán ★ trong Depth Studio`:** Bật trong `Cài đặt → Widget Desktop` để slider chỉ phát đúng danh sách ảnh/video đã gán mẫu đồng hồ ★; đồng thời hiển thị rõ trạng thái Depth Effect khi nền đang chạy Video.",
 ].join("\n");
 
 export interface NavGroup {
