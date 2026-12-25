@@ -586,6 +586,18 @@
   3. **Giao diện popup nhạc (`348×384`):** Hiện danh sách bài cuộn mượt ở nửa trên, thẻ điều khiển Now Playing cố định ở nửa dưới (vẫn giữ fast-path chỉ cập nhật thanh tua mỗi giây, `flex-shrink: 0` chống nén item).
 - **Bất biến cần giữ:** Mọi item `.p2-mc-qitem` trong `.p2-mc-qlist` đều phải giữ `flex-shrink: 0`; luôn giữ fast-path cập nhật `#p2-mc-pg`/`#p2-mc-pos` khi `media:sync` không đổi tên bài.
 
+---
+
+## 53. Sửa đứng theme Vòng số (`dial`), thay khung mẫu video ở Khung nổi (`frame`) bằng thumb YouTube / ảnh thư mục & nâng cấp UX/UI Depth Studio
+- **Files:** `src/windows/desktopwidget/canvas-themes.ts`, `src/windows/desktopwidget/main.ts`, `src/windows/settings/depth-studio.ts`, `src/styles/settings-pro.css`.
+- **Đã sửa & nâng cấp:**
+  1. **Hết đứng/đơ khi chuyển sang theme Vòng số (`dial`):** Đưa `"dial"` vào danh sách `isAnimatedCanvas` (chạy mượt thay vì bị khóa 2 FPS), gom 72 tia sóng nhạc vào 1 lệnh `stroke()` duy nhất, reset `g.shadowBlur = 0` cuối `case "dial"` và bọc `try/catch` quanh `renderCanvasTheme` trong `loop()` để lỗi 1 frame không bao giờ làm chết vòng lặp `rAF`.
+  2. **Theme Khung nổi (`frame`) khi phát video nền:** Thêm `getVideoFrameImage()` ưu tiên hiển thị **thumbnail HD YouTube / ảnh bìa nhạc**, sau đó lấy **ảnh thật trong thư mục hình nền (`galleryImgs`)**, rồi mới tới hình nền Windows hoặc kính mờ tối (loại bỏ hoàn toàn khung nền mẫu gradient xấu).
+  3. **Nâng cấp UX/UI Depth Effect Studio:**
+     - Thêm dropdown chọn nhanh cả **16 mẫu đồng hồ** + nút `▶ Dùng mẫu này` ngay trên thanh tiêu đề Studio; nút `📂` đổi thư mục ảnh nền & `☆ Gán cho mẫu` trực quan.
+     - Tổ chức lại bộ điều khiển thành 3 cụm gọn gàng: **Cọ chỉnh tay** (Tô/Tẩy/Cỡ/Hoàn tác/Xóa/Lưu Mask) · **Tách nền & Cắt lại** (Nhanh/Tinh viền/Siêu nét + Cắt lại AI + Cắt nền trời + Ngưỡng + Tắt/Tự động) · **Màu chữ & Giao diện mẫu** (Tự động/Đa vùng/Sáng/Tối/Màu tùy chọn + Màu nhấn + Cỡ đồng hồ) với **xem trước trực tiếp** đúng font & màu ngay trên canvas Studio.
+- **Bất biến cần giữ:** Luôn bọc `renderCanvasTheme()` trong `try/catch` trước `requestAnimationFrame(loop)`; mọi theme vẽ `shadowBlur > 0` phải reset `g.shadowBlur = 0` trước khi `break`.
+
 
 
 

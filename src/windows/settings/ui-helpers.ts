@@ -10,13 +10,13 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.14";
+export const APP_VERSION = "2.3.15";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🎧 Ổn định đồng bộ Playlist YouTube / Spotify qua Extension Bridge v1.1.1 (v2.3.14)",
-  "- **Chống xóa trắng danh sách phát khi mở nhiều tab YouTube:** Chặn các tab không phát nhạc (như Trang chủ YouTube / Shorts) ghi đè rỗng `items: []` ở cả Extension (`background.js`) và Rust (`browser_ws.rs`), ưu tiên tab đang phát tiếng (`audible`).",
-  "- **Tự động đồng bộ lại khi mở Popup nhạc & thức dậy Service Worker:** `get_media_queue` chủ động gửi `sync-media-queue` nếu cache trống; `background.js` tự kết nối lại WebSocket và đẩy ngay danh sách đã lưu khi nhận tin từ tab.",
-  "- **Tương thích giao diện YouTube 2025/2026 (`-wiz`):** Bổ sung selector mới + bộ quét dự phòng tổng quát `#playlist`/`#secondary` và mở rộng match `*://*.youtube.com/*`.",
+  "### ✨ Nâng cấp UX/UI Depth Studio, sửa đứng theme Vòng số & Khung nổi video (v2.3.15)",
+  "- **Sửa đứng/đơ khi chuyển sang theme Vòng số (`dial`):** Đưa `dial` vào luồng hoạt ảnh mượt thay vì bị ghìm 2 FPS, gom 72 tia sóng nhạc vào 1 lệnh vẽ duy nhất, reset `shadowBlur` và bọc `try/catch` bảo vệ vòng lặp `requestAnimationFrame`.",
+  "- **Theme Khung nổi (`frame`) khi phát video nền:** Tự lấy **thumbnail HD YouTube / ảnh bìa nhạc** đang phát (hoặc ảnh thật trong thư mục hình nền) hiển thị trong khung nổi thay cho khung nền mẫu cũ.",
+  "- **Nâng cấp UX/UI Depth Effect Studio:** Chọn trực tiếp cả 16 mẫu đồng hồ & nút `▶ Dùng mẫu này` ngay trên thanh tiêu đề, nút `📂` đổi thư mục & `☆ Gán cho mẫu`, bố trí lại 3 cụm công cụ gọn gàng (**Cọ chỉnh tay** · **Tách nền & Cắt lại** · **Màu chữ / Màu nhấn / Cỡ đồng hồ**) với xem trước trực tiếp trên canvas.",
 ].join("\n");
 
 export interface NavGroup {

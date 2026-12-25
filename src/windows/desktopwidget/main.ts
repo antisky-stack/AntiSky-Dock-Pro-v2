@@ -793,7 +793,11 @@ function applyTheme(next: WallTheme, solidBg: boolean, opacityPct: number): void
       const now = performance.now();
       lastFrameAt = now;
       t = now / 1000;
-      renderCanvasTheme(next, buildCanvasRenderCtx(now, 0.016));
+      try {
+        renderCanvasTheme(next, buildCanvasRenderCtx(now, 0.016));
+      } catch {
+        // keep rAF loop alive
+      }
     }
     return;
   }
@@ -910,7 +914,7 @@ function loop(ts: number): void {
     return;
   }
   const isCanvas = isCanvasTheme(theme);
-  const isAnimatedCanvas = theme === "film" || theme === "ripple" || theme === "collage";
+  const isAnimatedCanvas = theme === "dial" || theme === "film" || theme === "ripple" || theme === "collage";
   const idleNoMusic = !playing && energy <= 0.12 && !isAnimatedCanvas;
   // When no music is playing, Canvas themes only need 2 FPS (clock/date) instead of 30 FPS full-screen redraws!
   const targetMinMs = lowEndMode
@@ -938,7 +942,11 @@ function loop(ts: number): void {
 
   if (isCanvasTheme(theme)) {
     g.clearRect(0, 0, W, H);
-    renderCanvasTheme(theme, buildCanvasRenderCtx(ts, dt));
+    try {
+      renderCanvasTheme(theme, buildCanvasRenderCtx(ts, dt));
+    } catch {
+      // never let a single frame render error kill the rAF loop
+    }
     rafId = requestAnimationFrame(loop);
     return;
   }

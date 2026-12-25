@@ -168,16 +168,49 @@ function renderStageCanvas(): void {
   g.drawImage(srcImg, 0, 0, w, h);
 
   if (previewView === "clock") {
-    // Sample live clock behind foreground mask so user immediately sees Depth Effect quality
+    // Live styled clock preview reflecting the selected theme's font, color, accent & scale
+    const S = ctxRef?.getSettings();
+    const preset = S?.desktopWidgetThemePresets?.[targetTheme];
+    const effClockColor = preset?.clockColor ?? S?.desktopWidgetClockColor ?? "auto";
+    const effCustomInk = (preset?.clockCustomColor ?? S?.desktopWidgetClockCustomColor ?? "").trim();
+    const effAccent = (preset?.accent ?? S?.desktopWidgetAccent ?? "").trim();
+    const effScale = Math.max(0.5, Math.min(1.5, (preset?.scale ?? S?.desktopWidgetScale ?? 100) / 100));
+
+    let fillCol = "rgba(255,255,255,0.94)";
+    if (effCustomInk && effCustomInk.startsWith("#")) {
+      fillCol = effCustomInk;
+    } else if (effClockColor === "dark") {
+      fillCol = "#0f172a";
+    } else if (effClockColor === "light") {
+      fillCol = "#eafcff";
+    }
+
+    const themeFont =
+      targetTheme === "film" || targetTheme === "ripple" || targetTheme === "collage"
+        ? '"Big Shoulders Display", "Anton", sans-serif'
+        : targetTheme === "hud"
+          ? '"Chakra Petch", sans-serif'
+          : targetTheme === "vertical" || targetTheme === "polaroid"
+            ? '"Oswald", sans-serif'
+            : targetTheme === "depth" || targetTheme === "frame" || targetTheme === "flip" || targetTheme === "dial"
+              ? '"Anton", "Segoe UI", sans-serif'
+              : '"Outfit", "Segoe UI", sans-serif';
+
     g.save();
     g.textAlign = "center";
     g.textBaseline = "middle";
-    const fontSize = Math.round(Math.min(w * 0.22, h * 0.36));
-    g.font = `800 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
-    g.fillStyle = "rgba(255,255,255,0.92)";
-    g.shadowColor = "rgba(0,0,0,0.42)";
+    const fontSize = Math.round(Math.min(w * 0.22, h * 0.36) * effScale);
+    g.font = `900 ${fontSize}px ${themeFont}`;
+    g.fillStyle = fillCol;
+    g.shadowColor = effClockColor === "dark" ? "rgba(255,255,255,0.55)" : "rgba(0,0,0,0.48)";
     g.shadowBlur = 18;
     g.fillText("10:24", w * 0.5, h * 0.38);
+    if (effAccent && effAccent !== "ink" && effAccent.startsWith("#")) {
+      g.lineWidth = Math.max(1.5, fontSize * 0.02);
+      g.strokeStyle = effAccent;
+      g.shadowBlur = 0;
+      g.strokeText("10:24", w * 0.5, h * 0.38);
+    }
     g.restore();
 
     if (maskCanvas) {
@@ -396,6 +429,15 @@ function renderDepthTab(S: DockSettings): string {
   const imgs = getImageItems();
   const cur = getActiveItem();
   const ov = cur ? S.desktopWidgetImageDepth?.[cur.cacheKey] : undefined;
+  const preset = S.desktopWidgetThemePresets?.[targetTheme] || {};
+  const selSet = new Set((preset.selectedMedia || []).map((p) => p.toLowerCase()));
+  const curPinnedToTheme = Boolean(cur && selSet.has(cur.path.toLowerCase()));
+  const effClockColor = preset.clockColor ?? S.desktopWidgetClockColor ?? "auto";
+  const effCustomInk = (preset.clockCustomColor ?? S.desktopWidgetClockCustomColor ?? "").trim();
+  const effAccent = (preset.accent ?? S.desktopWidgetAccent ?? "").trim();
+  const effScale = preset.scale ?? S.desktopWidgetScale ?? 100;
+  const aiMode: DesktopWidgetDepthAiMode = S.desktopWidgetDepthAiMode || "fast";
+
   const modeBadge =
     ov?.mode === "off"
       ? "🚫 Đã tắt Depth cho ảnh này"
@@ -412,7 +454,10 @@ function renderDepthTab(S: DockSettings): string {
     `<aside class="ds-list">` +
     `<div class="ds-list-top">` +
     `<b>Ảnh (${imgs.length})</b>` +
+    `<div class="ds-list-acts">` +
+    `<button type="button" class="sb" data-ds-pick-dir="1" title="Chọn thư mục ảnh nền khác">📂</button>` +
     `<button type="button" class="sb" data-ds-scan="1" title="Quét trạng thái cache trên đĩa">⚡ Quét</button>` +
+    `</div>` +
     `</div>` +
     `<div class="ds-thumbs">` +
     (imgs.length
@@ -420,6 +465,7 @@ function renderDepthTab(S: DockSettings): string {
           .map((it, idx) => {
             const iov = S.desktopWidgetImageDepth?.[it.cacheKey];
             const cst = cacheStatusMap.get(it.cacheKey);
+            const isStar = selSet.has(it.path.toLowerCase());
             const tag =
               iov?.mode === "off"
                 ? "🚫"
@@ -434,12 +480,13 @@ function renderDepthTab(S: DockSettings): string {
               `<button type="button" class="ds-thumb${idx === selectedIdx ? " on" : ""}" data-ds-pick="${idx}" title="${esc(it.name)}">` +
               `<img src="${esc(it.url)}" loading="lazy" alt="" />` +
               `<span class="ds-tag">${tag}</span>` +
+              (isStar ? `<span class="ds-star" title="Đã gán riêng cho mẫu ${esc(THEME_LABELS[targetTheme])}">★</span>` : "") +
               `<small>${esc(it.name)}</small>` +
               `</button>`
             );
           })
           .join("")
-      : `<div class="ds-empty">Chưa có ảnh nào.<br/>Hãy chọn Thư mục Ảnh+Video ở tab Widget Desktop.</div>`) +
+      : `<div class="ds-empty">Chưa có ảnh nào.<br/>Bấm <b>📂</b> phía trên để chọn thư mục Ảnh+Video.</div>`) +
     `</div>` +
     `</aside>` +
     `<section class="ds-main">` +
@@ -449,40 +496,65 @@ function renderDepthTab(S: DockSettings): string {
     `<button type="button" class="sb${previewView === "overlay" ? " on" : ""}" data-ds-view="overlay">🔴 Phủ đỏ chỗ cắt</button>` +
     `<button type="button" class="sb${previewView === "cutout" ? " on" : ""}" data-ds-view="cutout">🏁 Chỉ chủ thể</button>` +
     `</div>` +
+    `<div class="ds-tb-right">` +
+    (cur
+      ? `<button type="button" class="sb${curPinnedToTheme ? " on" : ""}" data-ds-pin-img="1" title="Gán/bỏ gán ảnh này vào bộ ảnh riêng của mẫu ${esc(THEME_LABELS[targetTheme])}">${curPinnedToTheme ? "★ Đã gán mẫu" : "☆ Gán cho mẫu"}</button>`
+      : "") +
     `<span class="ds-status">${esc(busyText || modeBadge)}</span>` +
+    `</div>` +
     `</div>` +
     `<div class="ds-stage">` +
     (cur
       ? `<canvas id="ds-stage-cv"></canvas>`
-      : `<div class="ds-empty">Chọn một ảnh bên trái để kiểm tra & sửa vùng tách nền.</div>`) +
+      : `<div class="ds-empty">Chọn một ảnh bên trái để kiểm tra, cắt lại nền &amp; chỉnh màu chữ trực tiếp.</div>`) +
     `</div>` +
     (cur
       ? `<div class="ds-tools">` +
+        `<div class="ds-grp">` +
+        `<span class="ds-grp-lbl">CỌ CHỈNH TAY</span>` +
         `<div class="ds-tool-row">` +
         `<div class="sp-seg">` +
-        `<button type="button" class="sb${brushTool === "add" ? " on" : ""}" data-ds-tool="add">🖌️ Tô thêm (+)</button>` +
-        `<button type="button" class="sb${brushTool === "erase" ? " on" : ""}" data-ds-tool="erase">🧹 Tẩy bớt (-)</button>` +
+        `<button type="button" class="sb${brushTool === "add" ? " on" : ""}" data-ds-tool="add">🖌️ Tô (+)</button>` +
+        `<button type="button" class="sb${brushTool === "erase" ? " on" : ""}" data-ds-tool="erase">🧹 Tẩy (-)</button>` +
         `</div>` +
-        `<label class="ds-slider">Cỡ cọ <b id="ds-bsz-v">${brushSize}px</b><input type="range" min="8" max="90" step="2" value="${brushSize}" data-ds-bsz="1"></label>` +
-        `<button type="button" class="sb" data-ds-undo="1"${undoStack.length ? "" : " disabled"}>↩️ Hoàn tác (${undoStack.length})</button>` +
-        `<button type="button" class="sb on" data-ds-save="1">💾 Lưu Mask${maskDirty ? " *" : ""}</button>` +
+        `<label class="ds-slider">Cỡ <b id="ds-bsz-v">${brushSize}px</b><input type="range" min="8" max="90" step="2" value="${brushSize}" data-ds-bsz="1"></label>` +
+        `<button type="button" class="sb" data-ds-undo="1"${undoStack.length ? "" : " disabled"}>↩️ (${undoStack.length})</button>` +
+        `<button type="button" class="sb" data-ds-clear-mask="1" title="Xóa trắng mask hiện tại">🗑️ Xóa</button>` +
+        `<button type="button" class="sb on ds-save-btn" data-ds-save="1">💾 Lưu Mask${maskDirty ? " *" : ""}</button>` +
         `</div>` +
+        `</div>` +
+        `<div class="ds-grp">` +
+        `<span class="ds-grp-lbl">TÁCH NỀN &amp; CẮT LẠI</span>` +
         `<div class="ds-tool-row">` +
-        (() => {
-          const aiMode: DesktopWidgetDepthAiMode = S.desktopWidgetDepthAiMode || "fast";
-          return (
-            `<div class="sp-seg" title="Chọn chế độ AI quét (chạy cục bộ trên GPU/CPU máy)">` +
-            `<button type="button" class="sb${aiMode === "fast" ? " on" : ""}" data-ds-aimode="fast">⚡ Nhanh</button>` +
-            `<button type="button" class="sb${aiMode === "refined" ? " on" : ""}" data-ds-aimode="refined">🎯 Tinh viền</button>` +
-            `<button type="button" class="sb${aiMode === "pro" ? " on" : ""}" data-ds-aimode="pro">✨ Siêu nét</button>` +
-            `</div>`
-          );
-        })() +
-        `<button type="button" class="sb on" data-ds-recut-ai="1">🤖 Cắt lại bằng AI</button>` +
-        `<button type="button" class="sb" data-ds-recut-sky="1">🏔️ Cắt theo nền trời</button>` +
-        `<label class="ds-slider">Ngưỡng trời <b id="ds-tol-v">${skyTol}</b><input type="range" min="3" max="60" step="1" value="${skyTol}" data-ds-tol="1"></label>` +
-        `<button type="button" class="sb wn" data-ds-off="1">🚫 Tắt Depth ảnh này</button>` +
+        `<div class="sp-seg" title="Chọn chế độ AI cục bộ">` +
+        `<button type="button" class="sb${aiMode === "fast" ? " on" : ""}" data-ds-aimode="fast">⚡ Nhanh</button>` +
+        `<button type="button" class="sb${aiMode === "refined" ? " on" : ""}" data-ds-aimode="refined">🎯 Tinh viền</button>` +
+        `<button type="button" class="sb${aiMode === "pro" ? " on" : ""}" data-ds-aimode="pro">✨ Siêu nét</button>` +
+        `</div>` +
+        `<button type="button" class="sb on" data-ds-recut-ai="1">🤖 Cắt lại AI</button>` +
+        `<button type="button" class="sb" data-ds-recut-sky="1">🏔️ Cắt nền trời</button>` +
+        `<label class="ds-slider">Ngưỡng <b id="ds-tol-v">${skyTol}</b><input type="range" min="3" max="60" step="1" value="${skyTol}" data-ds-tol="1"></label>` +
+        `<button type="button" class="sb wn" data-ds-off="1">🚫 Tắt ảnh này</button>` +
         `<button type="button" class="sb" data-ds-auto="1">↺ Tự động</button>` +
+        `</div>` +
+        `</div>` +
+        `<div class="ds-grp">` +
+        `<span class="ds-grp-lbl">MÀU CHỮ &amp; GIAO DIỆN · ${esc(THEME_LABELS[targetTheme].toUpperCase())}</span>` +
+        `<div class="ds-tool-row">` +
+        `<div class="sp-seg" title="Màu chữ đồng hồ cho mẫu ${esc(THEME_LABELS[targetTheme])}">` +
+        `<button type="button" class="sb${!effCustomInk && effClockColor === "auto" ? " on" : ""}" data-ds-ink="auto">Tự động</button>` +
+        `<button type="button" class="sb${!effCustomInk && effClockColor === "smart" ? " on" : ""}" data-ds-ink="smart">🌈 Đa vùng</button>` +
+        `<button type="button" class="sb${!effCustomInk && effClockColor === "light" ? " on" : ""}" data-ds-ink="light">Sáng</button>` +
+        `<button type="button" class="sb${!effCustomInk && effClockColor === "dark" ? " on" : ""}" data-ds-ink="dark">Tối</button>` +
+        `</div>` +
+        `<input type="color" class="ds-colpick" value="${effCustomInk && effCustomInk.startsWith("#") ? effCustomInk : "#eafcff"}" data-ds-ink-pick="1" title="Chọn màu chữ tùy chỉnh">` +
+        `<div class="sp-seg" title="Màu nhấn / sóng nhạc">` +
+        `<button type="button" class="sb${!effAccent ? " on" : ""}" data-ds-acc="">Nhấn mặc định</button>` +
+        `<button type="button" class="sb${effAccent === "ink" ? " on" : ""}" data-ds-acc="ink">Theo chữ</button>` +
+        `</div>` +
+        `<input type="color" class="ds-colpick" value="${effAccent && effAccent.startsWith("#") ? effAccent : "#5eead4"}" data-ds-acc-pick="1" title="Chọn màu nhấn tùy chỉnh">` +
+        `<label class="ds-slider">Cỡ <b id="ds-sc-v">${effScale}%</b><input type="range" min="50" max="150" step="5" value="${effScale}" data-ds-scale="1"></label>` +
+        `</div>` +
         `</div>` +
         `</div>`
       : "") +
@@ -551,14 +623,27 @@ function renderPlaylistTab(S: DockSettings): string {
 function renderModal(): void {
   if (!modalEl || !ctxRef) return;
   const S = ctxRef.getSettings();
+  const isCurrentActive = (S.desktopWidgetTheme || "aurora") === targetTheme;
   modalEl.innerHTML =
     `<div class="ds-backdrop" data-ds-close="1"></div>` +
     `<div class="ds-dialog">` +
     `<header class="ds-head">` +
-    `<div class="ds-title"><span>✂️</span><b>Depth Effect Studio &amp; Bộ ảnh theo Theme</b></div>` +
+    `<div class="ds-title"><span>✂️</span><b>Depth Studio</b></div>` +
+    `<div class="ds-head-th">` +
+    `<select class="ds-th-sel" data-ds-pl-th="1" title="Chọn mẫu đồng hồ để xem trước &amp; cấu hình riêng">` +
+    (Object.keys(THEME_LABELS) as DesktopWidgetTheme[])
+      .map((id) => {
+        const p = S.desktopWidgetThemePresets?.[id];
+        const hasPreset = Boolean(p && Object.keys(p).length > 0);
+        return `<option value="${id}"${id === targetTheme ? " selected" : ""}>${esc(THEME_LABELS[id])}${hasPreset ? " ★" : ""}</option>`;
+      })
+      .join("") +
+    `</select>` +
+    `<button type="button" class="sb${isCurrentActive ? " on" : ""}" data-ds-apply-th="1" title="Chuyển Widget Desktop sang mẫu đang chọn">${isCurrentActive ? "✓ Đang dùng" : "▶ Dùng mẫu này"}</button>` +
+    `</div>` +
     `<div class="sp-seg">` +
-    `<button type="button" class="sb${studioTab === "depth" ? " on" : ""}" data-ds-tab="depth">✂️ Duyệt &amp; Sửa tách nền</button>` +
-    `<button type="button" class="sb${studioTab === "playlist" ? " on" : ""}" data-ds-tab="playlist">🖼️ Chọn ảnh cho từng Theme</button>` +
+    `<button type="button" class="sb${studioTab === "depth" ? " on" : ""}" data-ds-tab="depth">✂️ Tách nền &amp; Màu chữ</button>` +
+    `<button type="button" class="sb${studioTab === "playlist" ? " on" : ""}" data-ds-tab="playlist">🖼️ Bộ ảnh riêng</button>` +
     `</div>` +
     `<button type="button" class="set-x" data-ds-close="1" title="Đóng">✕</button>` +
     `</header>` +
@@ -617,6 +702,33 @@ function bindModalEvents(el: HTMLElement): void {
           renderStageCanvas();
         }
       }
+      return;
+    }
+    if (inp.dataset.dsScale) {
+      const sc = Math.max(50, Math.min(150, Number(inp.value) || 100));
+      const lbl = el.querySelector("#ds-sc-v");
+      if (lbl) lbl.textContent = `${sc}%`;
+      updateThemePreset(targetTheme, (prev) => ({ ...prev, scale: sc }));
+      if (ctxRef && (ctxRef.getSettings().desktopWidgetTheme || "aurora") === targetTheme) {
+        ctxRef.patchSettings({ desktopWidgetScale: sc });
+      }
+      renderStageCanvas();
+      return;
+    }
+    if (inp.dataset.dsInkPick) {
+      updateThemePreset(targetTheme, (prev) => ({ ...prev, clockCustomColor: inp.value }));
+      if (ctxRef && (ctxRef.getSettings().desktopWidgetTheme || "aurora") === targetTheme) {
+        ctxRef.patchSettings({ desktopWidgetClockCustomColor: inp.value });
+      }
+      renderStageCanvas();
+      return;
+    }
+    if (inp.dataset.dsAccPick) {
+      updateThemePreset(targetTheme, (prev) => ({ ...prev, accent: inp.value }));
+      if (ctxRef && (ctxRef.getSettings().desktopWidgetTheme || "aurora") === targetTheme) {
+        ctxRef.patchSettings({ desktopWidgetAccent: inp.value });
+      }
+      renderStageCanvas();
     }
   });
 
@@ -630,12 +742,74 @@ function bindModalEvents(el: HTMLElement): void {
 
   el.addEventListener("click", (e) => {
     const t = (e.target as HTMLElement | null)?.closest<HTMLElement>(
-      "[data-ds-close],[data-ds-tab],[data-ds-pick],[data-ds-view],[data-ds-tool],[data-ds-undo],[data-ds-save],[data-ds-aimode],[data-ds-recut-ai],[data-ds-recut-sky],[data-ds-off],[data-ds-auto],[data-ds-scan],[data-ds-pl-dir],[data-ds-pl-clrdir],[data-ds-pl-all],[data-ds-pl-reset],[data-ds-pl-toggle],[data-ds-pl-exc]"
+      "[data-ds-close],[data-ds-tab],[data-ds-pick],[data-ds-pick-dir],[data-ds-apply-th],[data-ds-pin-img],[data-ds-clear-mask],[data-ds-ink],[data-ds-acc],[data-ds-view],[data-ds-tool],[data-ds-undo],[data-ds-save],[data-ds-aimode],[data-ds-recut-ai],[data-ds-recut-sky],[data-ds-off],[data-ds-auto],[data-ds-scan],[data-ds-pl-dir],[data-ds-pl-clrdir],[data-ds-pl-all],[data-ds-pl-reset],[data-ds-pl-toggle],[data-ds-pl-exc]"
     );
     if (!t || !ctxRef) return;
 
     if (t.dataset.dsClose) {
       closeDepthStudio();
+      return;
+    }
+    if (t.dataset.dsApplyTh) {
+      ctxRef.patchSettings({ desktopWidgetTheme: targetTheme });
+      renderModal();
+      showSettingsToast("🎨 Đã chuyển mẫu Widget", THEME_LABELS[targetTheme]);
+      return;
+    }
+    if (t.dataset.dsPickDir) {
+      void pickWallpaperFolder().then((folder) => {
+        if (!folder || !ctxRef) return;
+        const S = ctxRef.getSettings();
+        const folders = { ...(S.desktopWidgetMediaFolders || {}), 0: folder };
+        ctxRef.patchSettings({
+          desktopWidgetMediaMode: "folder",
+          desktopWidgetMediaFolder: folder,
+          desktopWidgetMediaFolders: folders,
+        });
+        void loadFolderItems();
+        showSettingsToast("📂 Đã chọn thư mục ảnh nền", folder);
+      });
+      return;
+    }
+    if (t.dataset.dsPinImg) {
+      const cur = getActiveItem();
+      if (!cur) return;
+      const lower = cur.path.toLowerCase();
+      updateThemePreset(targetTheme, (prev) => {
+        const list = prev.selectedMedia || [];
+        const exists = list.some((x) => x.toLowerCase() === lower);
+        const nextSel = exists ? list.filter((x) => x.toLowerCase() !== lower) : [...list, cur.path];
+        return { ...prev, selectedMedia: nextSel };
+      });
+      renderModal();
+      return;
+    }
+    if (t.dataset.dsClearMask) {
+      if (maskCanvas) {
+        pushUndo();
+        maskCanvas.getContext("2d")!.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+        maskDirty = true;
+        renderStageCanvas();
+        renderModal();
+      }
+      return;
+    }
+    if (t.dataset.dsInk) {
+      const mode = t.dataset.dsInk as "auto" | "smart" | "light" | "dark";
+      updateThemePreset(targetTheme, (prev) => ({ ...prev, clockColor: mode, clockCustomColor: "" }));
+      if ((ctxRef.getSettings().desktopWidgetTheme || "aurora") === targetTheme) {
+        ctxRef.patchSettings({ desktopWidgetClockColor: mode, desktopWidgetClockCustomColor: "" });
+      }
+      renderModal();
+      return;
+    }
+    if (t.dataset.dsAcc !== undefined) {
+      const acc = t.dataset.dsAcc;
+      updateThemePreset(targetTheme, (prev) => ({ ...prev, accent: acc }));
+      if ((ctxRef.getSettings().desktopWidgetTheme || "aurora") === targetTheme) {
+        ctxRef.patchSettings({ desktopWidgetAccent: acc });
+      }
+      renderModal();
       return;
     }
     if (t.dataset.dsTab) {

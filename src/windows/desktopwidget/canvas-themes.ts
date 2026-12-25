@@ -481,6 +481,20 @@ function getPolaroidImage(hdCoverUrl: string | null, coverDataUrl: string | null
   return getActiveWallpaperBg();
 }
 
+function getVideoFrameImage(hdCoverUrl: string | null, coverDataUrl: string | null, t: number): DrawableBg | null {
+  // Trigger async loading of YouTube HD thumb / high-res SMTC cover
+  getPolaroidImage(hdCoverUrl, coverDataUrl);
+  if (hdCoverImg && hdCoverImg.complete && hdCoverImg.naturalWidth >= 260) return hdCoverImg;
+  if (smtcCoverImg && smtcCoverImg.complete && smtcCoverImg.naturalWidth >= 260) return smtcCoverImg;
+  if (galleryImgs.length > 0) {
+    const idx = Math.floor(Math.max(0, t) / 25) % galleryImgs.length;
+    const pic = galleryImgs[idx] || galleryImgs[0];
+    if (isDrawableReady(pic)) return pic;
+  }
+  if (isDrawableReady(wpImg)) return wpImg!;
+  return null;
+}
+
 // ---------- Sky/Horizon Foreground Mask + Lazy MediaPipe SelfieSegmentation ----------
 let fgKey = -1;
 let fgImgRef: DrawableBg | null = null;
@@ -1343,13 +1357,14 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
 
     case "frame": {
       const bg: DrawableBg = getActiveWallpaperBg();
+      const videoCenterImg = videoBgActive ? getVideoFrameImage(hdCoverUrl, coverDataUrl, t) : null;
       const front = !videoBgActive && depthEffect ? getForegroundLayer(bg, depthTol) : null;
       const [x, y, w, hhImg] = fitCover(bg, W, Hfull, 1.0);
       if (!videoBgActive) {
         g.drawImage(bg, x, y, w, hhImg);
         roundBox(g, 0, 0, W, Hfull, 0, "rgba(0,0,0,0.68)");
       } else {
-        roundBox(g, 0, 0, W, Hfull, 0, "rgba(0,0,0,0.42)");
+        roundBox(g, 0, 0, W, Hfull, 0, "rgba(0,0,0,0.34)");
       }
 
       const frameCol = accentHex || "#ffffff";
@@ -1362,7 +1377,14 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       g.beginPath();
       g.roundRect(L, top, R - L, bot - top, 28);
       g.clip();
-      g.drawImage(bg, x, y, w, hhImg);
+      if (!videoBgActive) {
+        g.drawImage(bg, x, y, w, hhImg);
+      } else if (videoCenterImg) {
+        drawImageCoverRect(g, videoCenterImg, L, top, R - L, bot - top);
+        roundBox(g, L, top, R - L, bot - top, 0, "rgba(0,0,0,0.22)");
+      } else {
+        roundBox(g, L, top, R - L, bot - top, 0, "rgba(10,14,24,0.52)");
+      }
       const size = Math.min(effH * 0.3, W * 0.27) * sc;
       const cy = Math.min(bot - size / 2, Math.max(top + size / 2, safeTop + effH * depthY + oy));
       drawText(g, `${hh}:${mm}`, W * depthX + ox, cy, size, "Anton", "center", inkColor);
@@ -1511,16 +1533,22 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
 
       g.strokeStyle = hexToRgba(acc, 0.55);
       g.lineWidth = 2 * wsc;
+      g.beginPath();
       for (let i = 0; i < 72; i++) {
         const a = (i / 71 - 0.5) * 2.6;
-        drawRay(g, cx, cy, a, R * 1.08, R * (1.09 + S[i] * 0.22 * bsc));
+        const r1 = R * 1.08;
+        const r2 = R * (1.09 + (S[i] || 0) * 0.22 * bsc);
+        g.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+        g.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
       }
+      g.stroke();
 
       if (overlayFront) g.drawImage(overlayFront, overlayFit[0], overlayFit[1], overlayFit[2], overlayFit[3]);
       g.shadowColor = "rgba(0,0,0,0.65)";
       g.shadowBlur = 12;
       drawText(g, dateStr, W - W * 0.05, safeTop + effH * 0.86, U * 0.03 * tsc, "Oswald", "right", inkColor);
       if (trackLabel) drawWrappedTrack(g, trackLabel, W - W * 0.05, safeTop + effH * 0.935, U * 0.022 * tsc, "Be Vietnam Pro", "right", muteColor, Math.min(480, W * 0.4));
+      g.shadowBlur = 0;
       break;
     }
 
