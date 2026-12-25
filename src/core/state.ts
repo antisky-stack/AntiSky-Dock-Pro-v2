@@ -188,6 +188,7 @@ export interface DockSettings {
   desktopWidgetFpsCap?: 30 | 60;
   desktopWidgetAutoRotateTheme?: boolean;
   desktopWidgetThemePresets?: Partial<Record<DesktopWidgetTheme, DesktopWidgetThemePreset>>;
+  desktopWidgetMediaThemeMap?: Record<string, DesktopWidgetTheme>;
   desktopWidgetExcludedMedia?: string[];
   desktopWidgetImageDepth?: Record<string, DesktopWidgetImageDepthOverride>;
   activeProfile?: "work" | "game";

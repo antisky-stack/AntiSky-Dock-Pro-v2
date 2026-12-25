@@ -627,6 +627,29 @@
   3. Nạp thêm bộ Google Fonts của Desktop Widget vào `settings.html` và nạp sẵn ảnh thư mục vào `setGalleryImages` để các mẫu nhiều ảnh (`Cuộn phim`, `Chồng ảnh`, `Khung nổi`) hiển thị giống 100% ngoài màn hình chính.
 - **Bất biến cần giữ:** `closeDepthStudio()` phải luôn gọi `stopPreviewLoop()` để không chạy `requestAnimationFrame` ngầm khi đóng Studio.
 
+---
+
+## 57. Gán mẫu đồng hồ riêng cho từng Ảnh / Video (`desktopWidgetMediaThemeMap`) & sửa kẹt slideshow 1 ảnh
+- **Files:** `src/core/state.ts`, `src/windows/desktopwidget/main.ts`, `src/windows/settings/depth-studio.ts`.
+- **Nguyên nhân:** Nút `Gán cho mẫu` trước đây lưu vào `desktopWidgetThemePresets[theme].selectedMedia`, dẫn đến 2 vấn đề: (1) đổi sang mẫu đồng hồ khác bị mất dấu sao `★` vì sao gắn theo theme thay vì theo file; (2) gán 1 ảnh làm `playlist` bị lọc còn đúng 1 phần tử (`playlist.length === 1`) khiến slider đứng yên mãi ở 1 ảnh & 1 mẫu.
+- **Đã sửa:**
+  1. Thêm `desktopWidgetMediaThemeMap?: Record<string, DesktopWidgetTheme>` lưu trực tiếp cặp **File (Ảnh / Video) → Mẫu đồng hồ**.
+  2. Trong `desktopwidget/main.ts` (`showSlideAt`): mỗi lần slider chuyển tới ảnh hoặc video nào, tự kiểm tra `desktopWidgetMediaThemeMap` và bật đúng mẫu đồng hồ + màu/cỡ đã gán cho file đó mà **không lọc lại `playlist`** (`syncPlaylist = false`).
+  3. Trong `depth-studio.ts`: mỗi thumbnail hiện cố định nhãn **`★ <Tên mẫu>`** đã gán (không mất khi chuyển qua mẫu khác), bấm vào ảnh/video sẽ tự chọn đúng mẫu đồng hồ đã gán cho file đó, và tự gỡ khóa `selectedMedia` 1 phần tử nếu trước đó lỡ gán theo kiểu cũ.
+- **Bất biến cần giữ:** Chuyển mẫu đồng hồ giữa chừng trong `showSlideAt` / `rotateToNextTheme` phải luôn truyền `syncPlaylist = false` để không bao giờ khóa hoặc làm gián đoạn vòng lặp slideshow.
+
+---
+
+## 58. Khử lỗi Widget Desktop nháy lên màn hình 1 nhịp khi mở hộp thoại Explorer trong trình duyệt / app khác
+- **Files:** `src-tauri/src/commands/windows/desktop_widget.rs`.
+- **Nguyên nhân:** Khi trình duyệt (Chrome/Cốc Cốc) hoặc app khác mở hộp thoại Explorer (`Open`/`Save`), Windows tạm tạo các cửa sổ helper ẩn / cloaked ngay phía trên `desktop_host` (`Progman`/`WorkerW`). `anchor_desktop_widgets_above_host` trước đây gọi thẳng `SetWindowPos(dw_hwnd, prev, ...)` với `prev` là cửa sổ ẩn/cloaked/topmost đó → DWM nhảy `desktopwidget` lên trên cửa sổ trình duyệt trong 1 frame rồi mới hạ xuống, gây nháy.
+- **Đã sửa:** Trong `anchor_desktop_widgets_above_host`, duyệt `GW_HWNDPREV` bỏ qua mọi cửa sổ ẩn (`!IsWindowVisible`), `DWMWA_CLOAKED` và `WS_EX_TOPMOST`: nếu toàn bộ `desktopwidget` đã nằm dưới cửa sổ app hiển thị thấp nhất (và trên `desktop_host`) thì thoát ngay với **0 lệnh `SetWindowPos`**; chỉ neo `dw_hwnd` dưới một cửa sổ app thường thực sự hiển thị (`first_visible_app`).
+- **Bất biến cần giữ:** Không bao giờ truyền `HWND` ẩn, `DWMWA_CLOAKED`, hoặc `WS_EX_TOPMOST` vào `SetWindowPos(dw_hwnd, anchor, ...)` trong `anchor_desktop_widgets_above_host`.
+
+
+
+
+
 
 
 

@@ -882,7 +882,7 @@ function renderDepthTab(S: DockSettings): string {
   const isVideo = cur?.kind === "video";
   const ov = cur && !isVideo ? S.desktopWidgetImageDepth?.[cur.cacheKey] : undefined;
   const preset = S.desktopWidgetThemePresets?.[targetTheme] || {};
-  const selSet = new Set((preset.selectedMedia || []).map((p) => p.toLowerCase()));
+  const mediaThemeMap = S.desktopWidgetMediaThemeMap || {};
   const effClockColor = preset.clockColor ?? S.desktopWidgetClockColor ?? "auto";
   const effCustomInk = (preset.clockCustomColor ?? S.desktopWidgetClockCustomColor ?? "").trim();
   const effAccent = (preset.accent ?? S.desktopWidgetAccent ?? "").trim();
@@ -933,7 +933,7 @@ function renderDepthTab(S: DockSettings): string {
             const isVidItem = it.kind === "video";
             const iov = !isVidItem ? S.desktopWidgetImageDepth?.[it.cacheKey] : undefined;
             const cst = !isVidItem ? cacheStatusMap.get(it.cacheKey) : undefined;
-            const isStar = selSet.has(it.path.toLowerCase());
+            const assignedTh = mediaThemeMap[it.path.toLowerCase()];
             const tag = isVidItem
               ? "🎬"
               : iov?.mode === "off"
@@ -952,7 +952,7 @@ function renderDepthTab(S: DockSettings): string {
               `<button type="button" class="ds-thumb${idx === selectedIdx ? " on" : ""}" data-ds-pick="${idx}" title="${esc(it.name)}">` +
               mediaThumb +
               `<span class="ds-tag">${tag}</span>` +
-              (isStar ? `<span class="ds-star" title="Đã gán cho mẫu ${esc(THEME_LABELS[targetTheme])}">★</span>` : "") +
+              (assignedTh ? `<span class="ds-star" title="File này dùng mẫu ${esc(THEME_LABELS[assignedTh])}">★ ${esc(THEME_LABELS[assignedTh])}</span>` : "") +
               `<small>${esc(it.name)}</small>` +
               `</button>`
             );
@@ -1107,9 +1107,13 @@ function renderModal(): void {
   const S = ctxRef.getSettings();
   const isCurrentActive = (S.desktopWidgetTheme || "aurora") === targetTheme;
   const cur = getActiveItem();
-  const preset = S.desktopWidgetThemePresets?.[targetTheme] || {};
-  const selSet = new Set((preset.selectedMedia || []).map((p) => p.toLowerCase()));
-  const curPinned = Boolean(cur && selSet.has(cur.path.toLowerCase()));
+  const assignedTh = cur ? S.desktopWidgetMediaThemeMap?.[cur.path.toLowerCase()] : undefined;
+  const isSameAssigned = Boolean(assignedTh && assignedTh === targetTheme);
+  const pinLabel = isSameAssigned
+    ? `Đã gán · ${THEME_LABELS[targetTheme]}`
+    : assignedTh
+      ? `Đổi sang ${THEME_LABELS[targetTheme]}`
+      : `Gán cho file này`;
 
   modalEl.innerHTML =
     `<div class="ds-backdrop" data-ds-close="1"></div>` +
@@ -1118,7 +1122,7 @@ function renderModal(): void {
     `<div class="ds-title"><h1>Depth Studio</h1></div>` +
     `<button type="button" class="ds-hbtn${studioTab === "playlist" ? " on" : ""}" data-ds-tab="${studioTab === "playlist" ? "depth" : "playlist"}"><svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 17l6-6 5 5 3-3 4 4"/></svg>${studioTab === "playlist" ? "Quay lại Studio" : "Bộ ảnh riêng"}</button>` +
     (cur && studioTab === "depth"
-      ? `<button type="button" class="ds-hbtn${curPinned ? " pinned" : ""}" data-ds-pin-img="1" title="Gán/bỏ gán file đang chọn cho mẫu ${esc(THEME_LABELS[targetTheme])}"><svg viewBox="0 0 24 24"><path d="M12 3l3 6 6 1-4.5 4 1 6-5.5-3-5.5 3 1-6L3 10l6-1z"/></svg>${curPinned ? "Đã gán mẫu" : "Gán cho mẫu"}</button>`
+      ? `<button type="button" class="ds-hbtn${isSameAssigned ? " pinned" : ""}" data-ds-pin-img="1" title="Khi slider chạy tới ảnh/video này sẽ tự bật mẫu ${esc(THEME_LABELS[targetTheme])}"><svg viewBox="0 0 24 24"><path d="M12 3l3 6 6 1-4.5 4 1 6-5.5-3-5.5 3 1-6L3 10l6-1z"/></svg>${esc(pinLabel)}</button>`
       : "") +
     `<button type="button" class="ds-hbtn ds-primary" data-ds-apply-th="1" title="Áp dụng mẫu ${esc(THEME_LABELS[targetTheme])} cho Widget Desktop"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg>${isCurrentActive ? `Đang dùng · ${esc(THEME_LABELS[targetTheme])}` : `Dùng ${esc(THEME_LABELS[targetTheme])}`}</button>` +
     `<button type="button" class="ds-xbtn" data-ds-close="1" aria-label="Đóng" title="Đóng">×</button>` +
@@ -1304,12 +1308,28 @@ function bindModalEvents(el: HTMLElement): void {
       const cur = getActiveItem();
       if (!cur) return;
       const lower = cur.path.toLowerCase();
-      updateThemePreset(targetTheme, (prev) => {
-        const list = prev.selectedMedia || [];
-        const exists = list.some((x) => x.toLowerCase() === lower);
-        const nextSel = exists ? list.filter((x) => x.toLowerCase() !== lower) : [...list, cur.path];
-        return { ...prev, selectedMedia: nextSel };
-      });
+      const S = ctxRef.getSettings();
+      const nextMap: Record<string, DesktopWidgetTheme> = { ...(S.desktopWidgetMediaThemeMap || {}) };
+      const wasSame = nextMap[lower] === targetTheme;
+      if (wasSame) {
+        delete nextMap[lower];
+        showSettingsToast("☆ Đã bỏ gán mẫu đồng hồ", cur.name);
+      } else {
+        nextMap[lower] = targetTheme;
+        showSettingsToast(`★ Đã gán ${THEME_LABELS[targetTheme]}`, cur.name);
+      }
+      // Also release any accidental 1-file selectedMedia lock on this theme so the folder slideshow keeps rotating
+      const presets = { ...(S.desktopWidgetThemePresets || {}) };
+      const curP = presets[targetTheme];
+      if (curP?.selectedMedia && curP.selectedMedia.length === 1 && curP.selectedMedia[0].toLowerCase() === lower) {
+        const cleaned = { ...curP };
+        delete cleaned.selectedMedia;
+        if (Object.keys(cleaned).length) presets[targetTheme] = cleaned;
+        else delete presets[targetTheme];
+        ctxRef.patchSettings({ desktopWidgetMediaThemeMap: nextMap, desktopWidgetThemePresets: presets });
+      } else {
+        ctxRef.patchSettings({ desktopWidgetMediaThemeMap: nextMap });
+      }
       renderModal();
       return;
     }
@@ -1352,6 +1372,11 @@ function bindModalEvents(el: HTMLElement): void {
     }
     if (t.dataset.dsPick !== undefined) {
       selectedIdx = Number(t.dataset.dsPick) || 0;
+      const picked = getActiveItem();
+      const assigned = picked ? ctxRef.getSettings().desktopWidgetMediaThemeMap?.[picked.path.toLowerCase()] : undefined;
+      if (assigned && THEME_IDS.includes(assigned)) {
+        targetTheme = assigned;
+      }
       void loadSelectedImageIntoStage();
       return;
     }

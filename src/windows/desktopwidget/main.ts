@@ -132,7 +132,7 @@ function rotateToNextTheme(): void {
     nextIdx = (curIdx + 1) % ALL_THEMES.length;
   }
   const nextTheme = ALL_THEMES[nextIdx];
-  applyEffectiveThemeParams(nextTheme);
+  applyEffectiveThemeParams(nextTheme, false);
   applyTheme(nextTheme, solidBgMode, currentOpacityPct);
   const isCanvas = isCanvasTheme(nextTheme);
   if (currentSlideKind === "video") {
@@ -306,8 +306,20 @@ function showSlideAt(idx: number): void {
   window.clearTimeout(slideTimer);
   slideTimer = 0;
   slideRemainingMs = 0;
-  if (hasShownFirstSlide) {
-    rotateToNextTheme();
+
+  // Per-file (image or video) clock theme assignment takes highest priority!
+  const mappedTheme = latestSettings?.desktopWidgetMediaThemeMap?.[item.path.toLowerCase()];
+  if (mappedTheme && ALL_THEMES.includes(mappedTheme)) {
+    applyEffectiveThemeParams(mappedTheme, false);
+    applyTheme(mappedTheme, solidBgMode, currentOpacityPct);
+  } else if (hasShownFirstSlide) {
+    if (autoRotateTheme) {
+      rotateToNextTheme();
+    } else if (latestSettings?.desktopWidgetTheme && ALL_THEMES.includes(latestSettings.desktopWidgetTheme) && theme !== latestSettings.desktopWidgetTheme) {
+      const defTh = latestSettings.desktopWidgetTheme;
+      applyEffectiveThemeParams(defTh, false);
+      applyTheme(defTh, solidBgMode, currentOpacityPct);
+    }
   }
   hasShownFirstSlide = true;
 
@@ -483,7 +495,7 @@ async function syncFolderPlaylist(
   void preloadFolderGallery(playlist);
 }
 
-function applyEffectiveThemeParams(targetTheme: WallTheme): void {
+function applyEffectiveThemeParams(targetTheme: WallTheme, syncPlaylist = true): void {
   const s = latestSettings;
   if (!s) return;
   const preset = s.desktopWidgetThemePresets?.[targetTheme];
@@ -510,17 +522,19 @@ function applyEffectiveThemeParams(targetTheme: WallTheme): void {
   root.style.setProperty("--dw-off-x", `${(widgetPosOffX * 100).toFixed(1)}vw`);
   root.style.setProperty("--dw-off-y", `${(widgetPosOffY * 100).toFixed(1)}vh`);
 
-  const baseFolder =
-    (s.desktopWidgetMediaFolders && s.desktopWidgetMediaFolders[resolvedMonIdx]) ||
-    s.desktopWidgetMediaFolder ||
-    "";
-  const effectiveFolder = (preset?.mediaFolder || "").trim() || baseFolder;
-  void syncFolderPlaylist(
-    effectiveFolder,
-    false,
-    preset?.selectedMedia,
-    s.desktopWidgetExcludedMedia
-  );
+  if (syncPlaylist) {
+    const baseFolder =
+      (s.desktopWidgetMediaFolders && s.desktopWidgetMediaFolders[resolvedMonIdx]) ||
+      s.desktopWidgetMediaFolder ||
+      "";
+    const effectiveFolder = (preset?.mediaFolder || "").trim() || baseFolder;
+    void syncFolderPlaylist(
+      effectiveFolder,
+      false,
+      preset?.selectedMedia,
+      s.desktopWidgetExcludedMedia
+    );
+  }
 }
 let lastFrameAt = 0;
 let clockColorMode: "auto" | "smart" | "light" | "dark" = "auto";

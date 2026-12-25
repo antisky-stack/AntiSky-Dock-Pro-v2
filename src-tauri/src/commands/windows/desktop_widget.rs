@@ -329,9 +329,29 @@ unsafe fn anchor_desktop_widgets_above_host(
     app: &AppHandle,
     dw_hwnds: &[windows::Win32::Foundation::HWND],
 ) {
+    use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetClassNameW, GetForegroundWindow, GetWindow, SetWindowPos, GW_HWNDPREV, HWND_BOTTOM,
-        HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW, IsWindowVisible,
+        SetWindowPos, GWL_EXSTYLE, GW_HWNDPREV, HWND_BOTTOM, HWND_TOP, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, WS_EX_TOPMOST,
+    };
+
+    let is_visible_normal = |h: windows::Win32::Foundation::HWND| -> bool {
+        if h.0.is_null() || !IsWindowVisible(h).as_bool() {
+            return false;
+        }
+        let ex = GetWindowLongW(h, GWL_EXSTYLE) as u32;
+        if (ex & WS_EX_TOPMOST.0) != 0 {
+            return false;
+        }
+        let mut cloaked: u32 = 0;
+        let _ = DwmGetWindowAttribute(
+            h,
+            DWMWA_CLOAKED,
+            &mut cloaked as *mut u32 as *mut _,
+            std::mem::size_of::<u32>() as u32,
+        );
+        cloaked == 0
     };
 
     let Some(desktop_host) = find_desktop_host_hwnd() else {
@@ -349,71 +369,73 @@ unsafe fn anchor_desktop_widgets_above_host(
         return;
     };
 
-    // Fast path: check if all desktop widgets are ALREADY seated contiguously immediately above
-    // `desktop_host` (and therefore strictly below every normal app window). If so, do 0 SetWindowPos calls!
-    let mut already_seated = true;
+    // Fast path: walk UP from `desktop_host` skipping invisible/cloaked/topmost helper windows
+    // (such as hidden Explorer/COM helpers created when Chrome/apps open a File Open/Save dialog!).
+    // If all desktop widgets are already seated strictly below every visible normal app window
+    // and above `desktop_host`, do ZERO SetWindowPos calls (prevents 1-frame flash!).
     let mut cursor = desktop_host;
     let mut matched = 0usize;
-    for _ in 0..dw_hwnds.len() {
-        match GetWindow(cursor, GW_HWNDPREV) {
-            Ok(prev) if !prev.0.is_null() && dw_hwnds.contains(&prev) => {
-                cursor = prev;
-                matched += 1;
-            }
-            _ => {
-                already_seated = false;
-                break;
-            }
+    let mut first_visible_app: Option<windows::Win32::Foundation::HWND> = None;
+    for _ in 0..128 {
+        let Ok(prev) = GetWindow(cursor, GW_HWNDPREV) else {
+            break;
+        };
+        if prev.0.is_null() {
+            break;
+        }
+        cursor = prev;
+        if dw_hwnds.contains(&prev) {
+            matched += 1;
+            continue;
+        }
+        if is_visible_normal(prev) {
+            first_visible_app = Some(prev);
+            break;
         }
     }
-    if already_seated && matched == dw_hwnds.len() {
+    if matched == dw_hwnds.len() {
         return;
     }
 
-    // Place each desktop widget directly above `desktop_host` (inserting after `prev` puts it
-    // immediately below `prev` = immediately above `desktop_host`, strictly below ALL normal apps,
-    // and NEVER behind the Windows wallpaper!).
+    // Place each desktop widget directly below the lowest visible normal app window
+    // (= strictly above `desktop_host` and strictly below ALL visible normal apps).
+    // NEVER pass an invisible, cloaked, or WS_EX_TOPMOST HWND to SetWindowPos!
     for &dw_hwnd in dw_hwnds {
-        match GetWindow(desktop_host, GW_HWNDPREV) {
-            Ok(prev) if !prev.0.is_null() => {
-                if !dw_hwnds.contains(&prev) {
-                    let _ = SetWindowPos(
-                        dw_hwnd,
-                        prev,
-                        0,
-                        0,
-                        0,
-                        0,
-                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                    );
-                }
-            }
-            _ => {
-                // Only place at HWND_TOP if Desktop (`Progman`/`WorkerW`) is actually foreground (e.g. Win+D)
-                let fg = GetForegroundWindow();
-                let mut on_desktop = false;
-                if !fg.0.is_null() {
-                    let mut cls_buf = [0u16; 64];
-                    let len = GetClassNameW(fg, &mut cls_buf);
-                    if len > 0 {
-                        let cls = String::from_utf16_lossy(&cls_buf[..len as usize]);
-                        if cls == "Progman" || cls == "WorkerW" {
-                            on_desktop = true;
-                        }
+        if let Some(anchor_app) = first_visible_app {
+            let _ = SetWindowPos(
+                dw_hwnd,
+                anchor_app,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        } else {
+            // Only place at HWND_TOP if Desktop (`Progman`/`WorkerW`) is actually foreground (e.g. Win+D)
+            let fg = GetForegroundWindow();
+            let mut on_desktop = false;
+            if !fg.0.is_null() {
+                let mut cls_buf = [0u16; 64];
+                let len = GetClassNameW(fg, &mut cls_buf);
+                if len > 0 {
+                    let cls = String::from_utf16_lossy(&cls_buf[..len as usize]);
+                    if cls == "Progman" || cls == "WorkerW" {
+                        on_desktop = true;
                     }
                 }
-                if on_desktop {
-                    let _ = SetWindowPos(
-                        dw_hwnd,
-                        HWND_TOP,
-                        0,
-                        0,
-                        0,
-                        0,
-                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                    );
-                    enforce_z_order(app);
-                }
+            }
+            if on_desktop {
+                let _ = SetWindowPos(
+                    dw_hwnd,
+                    HWND_TOP,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
+                enforce_z_order(app);
             }
         }
     }

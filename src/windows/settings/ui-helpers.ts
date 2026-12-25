@@ -10,12 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.18";
+export const APP_VERSION = "2.3.19";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🎬 Xem trước 100% giao diện thực tế (Live) của cả 16 mẫu Widget trong Depth Studio (v2.3.18)",
-  "- **Render thật 100% trong Depth Studio:** Bấm bất kỳ mẫu nào trong **16 mẫu đồng hồ** (cả 10 mẫu Canvas lẫn 6 mẫu Sóng cổ điển) sẽ chạy trực tiếp đúng giao diện thực tế — đủ sóng nhạc, khung nổi, thẻ Polaroid, cuộn phim với ảnh thật từ thư mục, vòng số xoay, radar HUD, gợn nước, ngày tháng & thanh bài hát.",
-  "- **Hoạt động sống động trên cả Ảnh tách nền & Video nền:** Chồng trực tiếp lớp mask chỉnh tay lên trên giao diện mẫu thật khi xem Ảnh, và phủ canvas live (~20 FPS, tự tắt `0% CPU` khi đóng Studio) trực tiếp lên trên Video đang phát.",
+  "### ⭐ Gán mẫu đồng hồ riêng cho từng Ảnh/Video & khử nháy Widget khi mở Explorer trong app (v2.3.19)",
+  "- **Lưu mẫu đồng hồ riêng cho từng Ảnh & từng Video (`desktopWidgetMediaThemeMap`):** Mỗi ảnh hoặc video trong Depth Studio có thể gán riêng 1 trong 16 mẫu đồng hồ (hiện cố định nhãn `★ <Tên mẫu>` trên thumbnail, không bị mất khi chuyển qua mẫu khác); khi slider chạy tới file nào sẽ tự bật đúng mẫu đồng hồ + màu/cỡ của file đó mà không bị kẹt slideshow ở 1 ảnh.",
+  "- **Khử lỗi Widget Desktop nháy lên màn hình 1 nhịp khi mở hộp thoại Explorer trong trình duyệt / app khác:** `anchor_desktop_widgets_above_host` bỏ qua các cửa sổ helper ẩn / `cloaked` / `topmost` mà Windows tạm tạo khi mở hộp thoại Open/Save.",
 ].join("\n");
 
 export interface NavGroup {

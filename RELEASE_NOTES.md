@@ -1,8 +1,7 @@
-## 🎬 Xem trước 100% giao diện thực tế (Live) của cả 16 mẫu Widget trong Depth Studio (v2.3.18)
+## ⭐ Gán mẫu đồng hồ riêng cho từng Ảnh/Video & khử nháy Widget khi mở Explorer trong app (v2.3.19)
 
-- **Render giao diện thật trực tiếp trong Depth Studio:**
-  - **10 mẫu Canvas (`Chiều sâu`, `Khung nổi`, `Lật số`, `Cột dọc`, `Vòng số`, `HUD Sci-Fi`, `Polaroid`, `Cuộn phim`, `Giọt nhạc`, `Chồng ảnh`):** Dùng trực tiếp engine `renderCanvasTheme()` thật — hiện đầy đủ sóng nhạc, khung nổi, Polaroid, dải phim nhựa với ảnh thật trong thư mục, vòng số xoay, radar HUD, gợn nước, ngày tháng & tên bài hát.
-  - **6 mẫu Sóng cổ điển (`Aurora`, `Vòng sáng`, `Góc sáng`, `Xếp dọc`, `Dải lụa`, `Cạnh dọc`):** Vẽ đúng vị trí đồng hồ, font chữ, đường sóng động, ngày tháng & thanh nhạc như ngoài màn hình chính.
-- **Tương thích cả Ảnh tách nền & Video nền:**
-  - Trên **Ảnh:** Chồng trực tiếp lớp `maskCanvas` chỉnh tay lên trên giao diện mẫu thật.
-  - Trên **Video:** Chạy live canvas overlay (~20 FPS, tự tắt `0% CPU` khi đóng Studio) trực tiếp phía trên video đang phát.
+- **Lưu mẫu đồng hồ riêng cho từng Ảnh & từng Video (`desktopWidgetMediaThemeMap`):**
+  - Trong **Depth Studio**, bấm **`Gán cho file này`** (hoặc **`Đổi sang <Mẫu>`**) để gán riêng 1 trong 16 mẫu đồng hồ cho từng ảnh / video; mỗi thumbnail giữ cố định nhãn **`★ <Tên mẫu>`** (không mất khi chuyển mẫu) và tự chọn đúng mẫu khi bấm lại vào file đó.
+  - Khi slider chạy tới ảnh/video nào sẽ tự bật đúng mẫu đồng hồ + màu chữ/cỡ chữ đã gán mà **không lọc hay khóa vòng lặp slideshow** ở 1 file.
+- **Khử lỗi Widget Desktop nháy lên màn hình 1 nhịp khi mở Explorer trong trình duyệt / app khác:**
+  - `anchor_desktop_widgets_above_host` bỏ qua toàn bộ cửa sổ helper ẩn (`!IsWindowVisible`), `DWMWA_CLOAKED` và `WS_EX_TOPMOST` khi duyệt `GW_HWNDPREV` — giữ nguyên vị trí với **0 lệnh `SetWindowPos`** thừa.
