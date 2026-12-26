@@ -8,6 +8,7 @@ export type ThemeMode =
   | "catppuccin"
   | "frost";
 export type DockPos = "top" | "bottom" | "left" | "right";
+export type BackdropMode = "live" | "wallpaper" | "solid";
 export type AutoHideMode = "off" | "mini" | "line" | "intellihide";
 export type DockWidthMode = "compact" | "wide" | "full";
 export type RightActionId = "notif" | "qs" | "taskmgr" | "settings";
@@ -135,6 +136,7 @@ export interface DockSettings {
   wscn: boolean;
   lg: boolean;
   blur: number;
+  backdropMode?: BackdropMode;
   dynamicWallpaperAccent: boolean;
   wallpaperAccentHex?: string;
   adaptiveGlass: boolean;
@@ -388,9 +390,16 @@ export interface ClipItem {
   imageDataUrl?: string;
 }
 
+export interface TodoItem {
+  id: number;
+  text: string;
+  done: boolean;
+}
+
 export interface CalendarState {
   notes: Record<string, string[]>;
   rem: ReminderItem[];
+  todos?: TodoItem[];
 }
 
 export interface TabPreviewPayload {
@@ -520,6 +529,7 @@ export const INITIAL_SHORTCUTS: ShortcutItem[] = [
   { label: "Tắt / bật tiếng", combo: "Alt+M", action: "mute" },
   { label: "Mở lịch", combo: "Alt+L", action: "cal" },
   { label: "Tìm nhanh (Spotlight)", combo: "Alt+Space", action: "launcher" },
+  { label: "Chuyển cửa sổ (Liquid Glass)", combo: "Alt+W", action: "switcher" },
 ];
 
 export function pad(n: number): string {
@@ -535,6 +545,16 @@ export function esc(s: string): string {
 }
 
 let contextMenuGuardBound = false;
+export const WP_GLASS_STORAGE_KEY = "antisky.wpGlass";
+
+export function applyWallpaperGlassVar(dataUrl: string | null | undefined): void {
+  const root = document.documentElement;
+  if (dataUrl && dataUrl.startsWith("data:image/")) {
+    root.style.setProperty("--p2-wp-glass", `url("${dataUrl}")`);
+  } else {
+    root.style.removeProperty("--p2-wp-glass");
+  }
+}
 
 export function applyThemeTokens(s: DockSettings): void {
   if (!contextMenuGuardBound && typeof window !== "undefined") {
@@ -545,16 +565,34 @@ export function applyThemeTokens(s: DockSettings): void {
         e.preventDefault();
       }
     });
+    window.addEventListener("storage", (e) => {
+      if (e.key === WP_GLASS_STORAGE_KEY) {
+        if (document.documentElement.dataset.backdrop === "wallpaper") {
+          applyWallpaperGlassVar(e.newValue);
+        }
+      }
+    });
   }
   const root = document.documentElement;
+  const backdrop: BackdropMode = s.backdropMode || "live";
   root.dataset.th = s.th;
   root.dataset.pos = s.pos;
+  root.dataset.backdrop = backdrop;
   root.dataset.orient = isVerticalEdge(s.pos) ? "vertical" : "horizontal";
   root.classList.toggle("lg", s.lg);
   root.classList.toggle("adaptive-glass", Boolean(s.adaptiveGlass));
   root.classList.toggle("low-end", Boolean(s.lowEndMode));
   root.style.setProperty("--lb", `${s.blur}px`);
   root.style.setProperty("--p2-blur", `${Math.max(0, Math.min(40, s.blur ?? 28))}px`);
+  if (backdrop === "wallpaper") {
+    try {
+      applyWallpaperGlassVar(localStorage.getItem(WP_GLASS_STORAGE_KEY));
+    } catch {
+      /* ignore storage errors */
+    }
+  } else {
+    root.style.removeProperty("--p2-wp-glass");
+  }
   const alpha = Math.max(0.15, Math.min(0.96, (s.dockOpacity ?? 56) / 100));
   root.style.setProperty("--p2-alpha", String(alpha));
   root.style.setProperty("--p2-alpha-top", String(Math.max(0.1, alpha - 0.1)));

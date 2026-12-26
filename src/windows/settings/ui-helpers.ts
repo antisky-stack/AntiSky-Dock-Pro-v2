@@ -10,14 +10,16 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.31";
+export const APP_VERSION = "2.4.0";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### ⚡ Tối ưu lõi 100% Event-Driven (0% CPU nền, phản hồi <10ms) & Rich Clipboard (v2.3.31)",
-  "- **Clipboard Event-Driven (`AddClipboardFormatListener` / `WM_CLIPBOARDUPDATE`) + Chặn lưu mật khẩu:** Bỏ hoàn toàn vòng lặp poll 800ms (0% CPU nền), tự động bỏ qua dữ liệu nhạy cảm từ Bitwarden, 1Password, KeePass, Chrome Password Manager (`ExcludeClipboardContentFromMonitorProcessing` / `CanIncludeInClipboardHistory = 0`).",
-  "- **Rich Clipboard trong Quick Launcher (`Alt+Space`, gõ `clip` / `cb` hoặc từ khóa):** Hỗ trợ xem trước ô màu `#HEX`, ảnh thu nhỏ đã copy (`CF_DIB`), danh sách tệp (`CF_HDROP`) và văn bản.",
-  "- **Âm lượng Audio Event-Driven (`IAudioEndpointVolumeCallback`):** Bỏ vòng lặp poll 2000ms — bấm phím tăng/giảm âm lượng là Dock cập nhật tức thì `<5ms`, tự bắt lại khi đổi tai nghe/loa mặc định.",
-  "- **Media GSMTC Event-Driven (`SessionsChanged` / `MediaPropertiesChanged` / `PlaybackInfoChanged`):** Đánh thức worker media ngay trong `<5ms` khi đổi bài YouTube/Spotify hoặc Play/Pause, ngủ 25s khi tạm dừng (0% CPU nền).",
+  "### 🚀 Bản cập nhật lớn v2.4.0 — Wallpaper Glass, Lò xo Vật lý, Home Panel, Steam, Mic/Cam Island & Tối ưu Lõi",
+  "- **🪟 3 chế độ Kính Backdrop (`✨ Live` / `🖼️ Wallpaper` / `⬛ Solid`):** Chế độ *Wallpaper Glass* làm mờ sẵn từ hình nền (~0% GPU thời gian thực, siêu mượt trên Windows 10 & máy yếu), kèm kính chồng lớp `Glass::over` và bóng đổ nổi chống cắt mép `SetWindowRgn`.",
+  "- **🌀 Lò xo Vật lý thật (`Interruptible Spring Physics`):** Phóng đại icon Dock mượt nguyên quán tính kể cả khi đảo chuột giữa chừng, tự dừng về 0% CPU khi ổn định (tự tắt ở chế độ máy yếu).",
+  "- **🏠 Home Panel gộp gọn + Quick To-Do + Screen Time + Dev Local (0 icon thừa trên Dock):** Bấm đồng hồ góc phải (`Alt+L`) chuyển nhanh 3 tab `📅 Lịch` · `✅ To-Do` · `📊 Home` (thống kê thời gian dùng app 0% CPU + trạng thái Claude/Codex/Cursor/GitHub).",
+  "- **🎮 Quét Game Steam tự động & Chuyển cửa sổ Liquid Glass (`Alt+W`):** Gõ tên game Steam (hoặc `steam`) trong `Alt+Space` để mở thẳng không cần ghim; bấm `Alt+W` để chuyển nhanh mọi cửa sổ đang mở.",
+  "- **🔴🟢 Cảnh báo Mic / Camera chuẩn macOS trên Dynamic Island (0% CPU):** Tự theo dõi `RegNotifyChangeKeyValue` và hiện chấm cam (Mic) / xanh (Camera) kèm tên app đang dùng.",
+  "- **⚡ 5 tối ưu lõi hệ thống & Fix tắt Theme Widget:** Luồng riêng chống treo Explorer khi ẩn/hiện Taskbar, cache `HWND → exe` tăng tốc quét app 3–5×, đọc hình nền riêng từng màn hình qua `IDesktopWallpaper`, bấm thông báo mở link `↗`, và sửa triệt để lỗi tắt Desktop Widget & tắt nền tối mờ của theme (`frame`, `film`, `collage`).",
 ].join("\n");
 
 export interface NavGroup {

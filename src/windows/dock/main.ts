@@ -4,6 +4,8 @@ import { Pro2Bar } from "../../components/pro2-bar";
 
 import {
   applyThemeTokens,
+  applyWallpaperGlassVar,
+  WP_GLASS_STORAGE_KEY,
   type AppFolder,
   type AudioState,
   type CalendarState,
@@ -24,6 +26,7 @@ import {
   executeMacro,
   getAudioState,
   getBrightness,
+  getCurrentWallpaperDataUrl,
   getDockApps,
   getDockRuntimeState,
   getMediaState,
@@ -96,6 +99,11 @@ const ACTIONS: Record<string, () => void> = {
     void toggleCalendarWindow(Math.round(r.right - 140), store.settings.pos, undefined, Math.round(r.top));
   },
   launcher: () => void toggleLauncherWindow(),
+  switcher: () => {
+    void toggleLauncherWindow(true).then(() => {
+      window.setTimeout(() => void safeEmit("launcher:open-switcher"), 60);
+    });
+  },
 };
 
 function runShortcutItem(item: ShortcutItem): void {
@@ -118,6 +126,8 @@ let lastFsAuto = true;
 let lastAdaptiveGlass = false;
 let lastAudioViz: boolean | null = null;
 let lastWallpaperDyn = false;
+let lastBackdropMode = "";
+let wpGlassBuildInFlight = false;
 let lastEdgeSent = "";
 let lastIslandSig = "";
 let lastHideShortcutArrow: boolean | null = null;
@@ -215,10 +225,18 @@ function applyAll(fromRemote = false): void {
     });
   }
 
-  const blurKey = `${S.th}:${S.blur > 0 ? 1 : 0}`;
+  const backdropMode = S.backdropMode || "live";
+  const wantLiveBlur = backdropMode === "live" && S.blur > 0;
+  const blurKey = `${S.th}:${backdropMode}:${wantLiveBlur ? 1 : 0}`;
   if (blurKey !== lastThemeSent) {
     lastThemeSent = blurKey;
-    void applyBlurEffect(S.blur > 0, S.th);
+    void applyBlurEffect(wantLiveBlur, S.th);
+  }
+  if (backdropMode !== lastBackdropMode) {
+    lastBackdropMode = backdropMode;
+    if (backdropMode === "wallpaper") {
+      void refreshWallpaperGlassSnapshot();
+    }
   }
   if (S.off !== lastOffState) {
     lastOffState = S.off;
@@ -306,10 +324,51 @@ async function refreshWallpaperAccent(): Promise<void> {
   }
 }
 
-// Event-driven wallpaper accent sync (zero idle GDI polling; triggered by Win32 SPI_SETDESKWALLPAPER)
+async function refreshWallpaperGlassSnapshot(): Promise<void> {
+  if (!isTauri() || (store.settings.backdropMode || "live") !== "wallpaper" || wpGlassBuildInFlight) return;
+  wpGlassBuildInFlight = true;
+  try {
+    const payload = await getCurrentWallpaperDataUrl();
+    if (!payload?.dataUrl) return;
+    const img = new Image();
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error("wp load failed"));
+      img.src = payload.dataUrl;
+    });
+    // Pre-blur onto a tiny 240x135 canvas (<12KB JPEG) so Wallpaper Glass costs ~0% realtime GPU!
+    const w = 240;
+    const h = 135;
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.filter = "blur(14px) saturate(165%)";
+    // Slightly overscan by 16px to hide blur edge vignette
+    ctx.drawImage(img, -16, -16, w + 32, h + 32);
+    const blurredUrl = canvas.toDataURL("image/jpeg", 0.72);
+    applyWallpaperGlassVar(blurredUrl);
+    try {
+      localStorage.setItem(WP_GLASS_STORAGE_KEY, blurredUrl);
+    } catch {
+      /* ignore quota */
+    }
+  } catch {
+    /* ignore wallpaper decode errors */
+  } finally {
+    wpGlassBuildInFlight = false;
+  }
+}
+
+// Event-driven wallpaper accent & Wallpaper Glass snapshot sync (zero idle GDI polling; triggered by Win32 SPI_SETDESKWALLPAPER)
 void safeListen("system:wallpaper-changed", () => {
-  if (store.settings.dynamicWallpaperAccent && !store.settings.off) {
+  if (store.settings.off) return;
+  if (store.settings.dynamicWallpaperAccent) {
     window.setTimeout(() => void refreshWallpaperAccent(), 300);
+  }
+  if ((store.settings.backdropMode || "live") === "wallpaper") {
+    window.setTimeout(() => void refreshWallpaperGlassSnapshot(), 350);
   }
 });
 

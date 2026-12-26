@@ -94,6 +94,7 @@ let expanded = false;
 let isHovered = false;
 let faceIdx = 0;
 let faceJustChanged = false;
+let privacyInUse: { mic: string[]; cam: string[] } = { mic: [], cam: [] };
 let leaveTimer = 0;
 let autoHideTimer = 0;
 let alertDismissTimer = 0;
@@ -474,6 +475,22 @@ function render(): void {
         `</div>`;
       return;
     }
+    const hasMic = privacyInUse.mic.length > 0;
+    const hasCam = privacyInUse.cam.length > 0;
+    const privacyDotsHtml =
+      hasMic || hasCam
+        ? `<span class="isl-priv-dots" title="${esc(
+            [
+              hasCam ? `Camera: ${privacyInUse.cam.join(", ")}` : "",
+              hasMic ? `Mic: ${privacyInUse.mic.join(", ")}` : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          )}">` +
+          (hasCam ? `<i class="isl-dot-cam"></i>` : "") +
+          (hasMic ? `<i class="isl-dot-mic"></i>` : "") +
+          `</span>`
+        : "";
     if (hasMedia && media) {
       const { src, fallback } = resolveCover(media);
       const cvHtml = src
@@ -483,6 +500,7 @@ function render(): void {
         `<div class="isl-compact">` +
         cvHtml +
         `<div class="isl-mid"><span class="isl-title-sm">${esc(media.title || "Đang phát")}</span></div>` +
+        privacyDotsHtml +
         `<div class="isl-wave${isPlaying ? "" : " paused"}"><i></i><i></i><i></i><i></i><i></i></div>` +
         `</div>`;
       const img = pill.querySelector<HTMLImageElement>("#isl-img");
@@ -492,6 +510,15 @@ function render(): void {
           img.src = fallback;
         };
       }
+    } else if (hasMic || hasCam) {
+      const who = [...privacyInUse.cam, ...privacyInUse.mic][0] || "Ứng dụng";
+      const lbl = hasCam && hasMic ? `Cam & Mic · ${who}` : hasCam ? `Camera · ${who}` : `Mic · ${who}`;
+      pill.innerHTML =
+        `<div class="isl-compact">` +
+        privacyDotsHtml +
+        `<div class="isl-mid"><span class="isl-title-sm">${esc(lbl)}</span></div>` +
+        `<span class="isl-time-sm" style="font-size:11px;opacity:.7">${timeStr}</span>` +
+        `</div>`;
     } else {
       pill.innerHTML =
         `<div class="isl-compact">` +
@@ -1019,6 +1046,21 @@ void safeListen<boolean>("dock:fullscreen-state", (fs) => {
 void safeListen<TabItem[]>("tabs:sync", (next) => {
   tabs = next;
   if (media?.hasSession && !activeAlert && !isDragHovering) render();
+});
+
+void safeListen<{ mic?: string[]; cam?: string[] }>("privacy:in-use", (p) => {
+  privacyInUse = {
+    mic: Array.isArray(p?.mic) ? p.mic : [],
+    cam: Array.isArray(p?.cam) ? p.cam : [],
+  };
+  if (!activeAlert && !isDragHovering) {
+    render();
+    const active = privacyInUse.mic.length > 0 || privacyInUse.cam.length > 0;
+    if (active && settings.dynamicIsland && settings.dynamicIslandAutoHide && !settings.dynamicIslandReportsOnly) {
+      void setDynamicIsland(true, expanded, true);
+      scheduleAutoHide(5000);
+    }
+  }
 });
 
 void listenAudioSpectrum((bands) => {

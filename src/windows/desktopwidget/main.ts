@@ -886,6 +886,7 @@ function buildCanvasRenderCtx(now: number, dt: number) {
 
 function applyTheme(next: WallTheme, solidBg: boolean, opacityPct: number): void {
   const prevTheme = theme;
+  const prevSolidBg = solidBgMode;
   theme = next;
   solidBgMode = solidBg;
   const isCanvas = isCanvasTheme(next);
@@ -898,9 +899,9 @@ function applyTheme(next: WallTheme, solidBg: boolean, opacityPct: number): void
   root.dataset.bg = solidBg ? "solid" : "transparent";
   root.style.setProperty("--dw-op", String(Math.max(0.4, Math.min(1, opacityPct / 100))));
 
-  // Reset idle 2-FPS frame throttle & clear `#viz` immediately on theme switch so the old
-  // theme's background NEVER lingers for 500–1000ms while waiting for the next idle tick!
-  if (prevTheme !== next) {
+  // Reset idle 2-FPS frame throttle & clear `#viz` immediately on theme OR solidBg toggle so
+  // the old theme's dark backdrop NEVER lingers on canvas when turning off "Nền tối mờ của theme"!
+  if (prevTheme !== next || prevSolidBg !== solidBg) {
     lastFrameAt = 0;
     g.clearRect(0, 0, W, H);
   }
@@ -921,6 +922,7 @@ function applyTheme(next: WallTheme, solidBg: boolean, opacityPct: number): void
       const now = performance.now();
       lastFrameAt = now;
       t = now / 1000;
+      g.clearRect(0, 0, W, H);
       try {
         renderCanvasTheme(next, buildCanvasRenderCtx(now, 0.016));
       } catch {

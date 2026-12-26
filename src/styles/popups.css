@@ -2087,18 +2087,53 @@
   padding: 0 !important;
 }
 
-/* Transparent frosted glass surface over real Win11/Win10 DWM Acrylic blur (Seelen-UI style) */
+/* Transparent frosted glass surface over real Win11/Win10 DWM Acrylic blur (Seelen-UI + Glass::over layered scrim) */
 .p2-cal-card,
 .ctxw-card {
-  background: linear-gradient(180deg, rgba(32, 36, 42, 0.24) 0%, rgba(16, 19, 24, 0.36) 100%) !important;
+  background: linear-gradient(180deg, rgba(26, 30, 38, 0.64) 0%, rgba(14, 17, 23, 0.78) 100%) !important;
   border: 1px solid rgba(255, 255, 255, 0.24) !important;
   border-radius: 8px !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.18) !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.24) !important;
   color: #f4f7fc !important;
   font-family: "Segoe UI Variable Display", "Segoe UI Variable Text", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+/* 3-Mode Backdrop for popups & launcher: Wallpaper Glass (~0% GPU) and Solid */
+:root[data-backdrop="wallpaper"] .p2-cal-card,
+:root[data-backdrop="wallpaper"] .ctxw-card,
+:root[data-backdrop="wallpaper"] .ln-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-image:
+    linear-gradient(180deg, rgba(22, 26, 34, 0.72) 0%, rgba(12, 15, 21, 0.84) 100%),
+    var(--p2-wp-glass, none) !important;
+  background-size: cover !important;
+  background-position: center !important;
+}
+
+:root[data-backdrop="solid"] .p2-cal-card,
+:root[data-backdrop="solid"] .ctxw-card,
+:root[data-backdrop="solid"] .ln-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: linear-gradient(180deg, rgba(24, 28, 36, 0.96) 0%, rgba(15, 18, 24, 0.98) 100%) !important;
+}
+
+/* Glass::over — elevated separation scrim + specular rim for nested panels over glass */
+.p2-wifi-pw,
+.p2-br-mon-row,
+.p2-fld-grid {
+  background: linear-gradient(180deg, rgba(16, 20, 28, 0.42) 0%, rgba(10, 13, 19, 0.54) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+}
+
+.p2-fld-grid {
+  padding: 6px;
 }
 
 .ctxw-card:has(> .p2-qs-card),
@@ -3673,4 +3708,241 @@
   overflow: hidden;
   text-overflow: ellipsis;
   opacity: 0.88;
+}
+
+
+/* Nhóm C: Unified Home Panel, Quick To-Do, Screen Time & Dev Status inside Calendar Popup */
+.p2-cal-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: auto;
+  margin-bottom: 8px;
+}
+
+.p2-cal-tab {
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(244, 247, 252, 0.84);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.p2-cal-tab:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.p2-cal-tab.on {
+  background: rgba(76, 194, 255, 0.22);
+  border-color: rgba(76, 194, 255, 0.55);
+  color: #fff;
+}
+
+.p2-home-mini-btn {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  border-radius: 7px;
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.p2-home-mini-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.p2-todo-form {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.p2-todo-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(0, 0, 0, 0.3);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+}
+
+.p2-todo-form button {
+  width: 30px;
+  border-radius: 8px;
+  border: 1px solid rgba(76, 194, 255, 0.5);
+  background: rgba(76, 194, 255, 0.25);
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.p2-todo-list,
+.p2-home-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 215px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.p2-todo-list::-webkit-scrollbar,
+.p2-home-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.p2-todo-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  font-size: 12px;
+}
+
+.p2-todo-row.done .p2-todo-txt {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+
+.p2-todo-chk {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: rgba(0, 0, 0, 0.25);
+  color: #4ade80;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.p2-todo-row.done .p2-todo-chk {
+  background: rgba(74, 222, 128, 0.22);
+  border-color: rgba(74, 222, 128, 0.65);
+}
+
+.p2-todo-txt {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.p2-todo-del {
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+  font-size: 15px;
+  padding: 0 3px;
+}
+
+.p2-todo-del:hover {
+  color: #ff6b6b;
+}
+
+.p2-home-sec {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(16, 20, 28, 0.42) 0%, rgba(10, 13, 19, 0.54) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.p2-home-sec-t {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+  margin-bottom: 6px;
+  color: #cbd5e1;
+}
+
+.p2-gh-tag {
+  font-size: 11px;
+  color: #7dd3fc;
+}
+
+.p2-st-row {
+  margin-bottom: 5px;
+}
+
+.p2-st-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  margin-bottom: 2px;
+}
+
+.p2-st-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.p2-st-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #4cc2ff, #a78bfa);
+}
+
+.p2-dev-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.p2-dev-pill {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.p2-dev-pill.on {
+  border-color: rgba(74, 222, 128, 0.35);
+  background: rgba(74, 222, 128, 0.1);
+}
+
+.p2-dev-pill b {
+  font-size: 11px;
+  color: #f8fafc;
+}
+
+.p2-dev-pill span {
+  font-size: 10.5px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.p2-home-empty {
+  font-size: 11.5px;
+  color: rgba(226, 232, 240, 0.62);
+  padding: 8px 4px;
+  text-align: center;
 }

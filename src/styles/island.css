@@ -743,3 +743,31 @@ html, body {
   font-variant-numeric: tabular-nums;
   color: var(--acc);
 }
+
+
+/* macOS/iOS-style Mic (orange) & Camera (green) live privacy indicator dots */
+.isl-priv-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  margin-right: 2px;
+}
+
+.isl-dot-mic,
+.isl-dot-cam {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.isl-dot-mic {
+  background: #ff9f0a;
+  box-shadow: 0 0 8px rgba(255, 159, 10, 0.85);
+}
+
+.isl-dot-cam {
+  background: #30d158;
+  box-shadow: 0 0 8px rgba(48, 209, 88, 0.85);
+}

@@ -31,6 +31,17 @@ export function renderAppearanceTab(S: DockSettings): string {
     `</section></div><div class="sp-col">` +
     `<section class="sp-card"><h3>Nền thanh Dock</h3>` +
     spRow(
+      "🪟",
+      "#4cc2ff",
+      "Chế độ kính (Backdrop)",
+      "Wallpaper Glass mờ sẵn từ hình nền (~0% GPU, siêu mượt Win 10)",
+      `<div class="sp-seg">` +
+        `<button type="button" class="sb${(S.backdropMode || "live") === "live" ? " on" : ""}" data-backdrop-mode="live" title="Kính mờ DWM trực tiếp">✨ Live</button>` +
+        `<button type="button" class="sb${S.backdropMode === "wallpaper" ? " on" : ""}" data-backdrop-mode="wallpaper" title="Dùng ảnh nền làm mờ sẵn (~0% GPU)">🖼️ Wallpaper</button>` +
+        `<button type="button" class="sb${S.backdropMode === "solid" ? " on" : ""}" data-backdrop-mode="solid" title="Nền đặc sắc nét, tiết kiệm pin tối đa">⬛ Solid</button>` +
+        `</div>`
+    ) +
+    spRow(
       "🎨",
       "#ff7ab6",
       "Màu nền",

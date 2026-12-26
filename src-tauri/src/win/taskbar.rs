@@ -1,5 +1,48 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+#[cfg(target_os = "windows")]
+fn ask_explorer(what: impl FnOnce() + Send + 'static) {
+    type Job = Box<dyn FnOnce() + Send>;
+    static ASKER: OnceLock<Sender<Job>> = OnceLock::new();
+    let tx = ASKER.get_or_init(|| {
+        let (tx, rx) = channel::<Job>();
+        let _ = std::thread::Builder::new()
+            .name("antisky-taskbar-asker".into())
+            .spawn(move || {
+                for job in rx {
+                    job();
+                }
+            });
+        tx
+    });
+    let _ = tx.send(Box::new(what));
+}
+
+#[cfg(target_os = "windows")]
+fn flush_explorer_queue(timeout: Duration) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        PeekMessageW, MSG, PM_NOREMOVE, PM_QS_SENDMESSAGE,
+    };
+    let (tx, rx) = channel();
+    ask_explorer(move || {
+        let _ = tx.send(());
+    });
+    let since = Instant::now();
+    loop {
+        match rx.recv_timeout(Duration::from_millis(5)) {
+            Ok(()) => return,
+            Err(RecvTimeoutError::Timeout) if since.elapsed() < timeout => unsafe {
+                // Allow Explorer SendMessage replies while waiting so shutdown never deadlocks
+                let _ = PeekMessageW(&mut MSG::default(), None, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+            },
+            Err(_) => return,
+        }
+    }
+}
 
 fn taskbar_lock_path() -> PathBuf {
     let base = std::env::var("APPDATA").unwrap_or_else(|_| ".".to_string());
@@ -118,33 +161,38 @@ pub fn hide_windows_taskbar() {
         SHAppBarMessage, ABM_GETSTATE, ABM_SETSTATE, ABS_AUTOHIDE, APPBARDATA,
     };
 
-    unsafe {
-        if let Some(hwnd) = crate::win::systray::find_real_explorer_tray_hwnd() {
-            let mut abd = APPBARDATA {
-                cbSize: std::mem::size_of::<APPBARDATA>() as u32,
-                hWnd: hwnd,
-                ..Default::default()
-            };
-            if ORIGINAL_TASKBAR_STATE.load(Ordering::SeqCst) == u32::MAX {
-                let prev = SHAppBarMessage(ABM_GETSTATE, &mut abd) as u32;
-                ORIGINAL_TASKBAR_STATE.store(prev, Ordering::SeqCst);
-            }
-            // Enable ABS_AUTOHIDE so maximized apps cleanly expand into the reclaimed bottom work area
-            abd.lParam = LPARAM(ABS_AUTOHIDE as isize);
-            let _ = SHAppBarMessage(ABM_SETSTATE, &mut abd);
-        }
-    }
-
     TASKBAR_HIDDEN.store(true, Ordering::SeqCst);
     HAD_STALE_TASKBAR_LOCK.store(false, Ordering::SeqCst);
-    let saved_prev = ORIGINAL_TASKBAR_STATE.load(Ordering::SeqCst);
-    write_taskbar_lock(if saved_prev == u32::MAX { 0 } else { saved_prev });
     preserve_hidden_taskbar_now();
-    // Counteract Windows 11's async ABM_SETSTATE reveal animation (~150ms later)
-    std::thread::spawn(|| {
-        std::thread::sleep(std::time::Duration::from_millis(160));
+
+    // Run SHAppBarMessage on a dedicated serial Explorer asker thread (smooth-style) so
+    // a busy/restarting explorer.exe NEVER stalls the Dock UI or Settings thread.
+    ask_explorer(|| {
+        unsafe {
+            if let Some(hwnd) = crate::win::systray::find_real_explorer_tray_hwnd() {
+                let mut abd = APPBARDATA {
+                    cbSize: std::mem::size_of::<APPBARDATA>() as u32,
+                    hWnd: hwnd,
+                    ..Default::default()
+                };
+                if ORIGINAL_TASKBAR_STATE.load(Ordering::SeqCst) == u32::MAX {
+                    let prev = SHAppBarMessage(ABM_GETSTATE, &mut abd) as u32;
+                    ORIGINAL_TASKBAR_STATE.store(prev, Ordering::SeqCst);
+                }
+                let saved_prev = ORIGINAL_TASKBAR_STATE.load(Ordering::SeqCst);
+                write_taskbar_lock(if saved_prev == u32::MAX { 0 } else { saved_prev });
+                // Enable ABS_AUTOHIDE so maximized apps cleanly expand into the reclaimed bottom work area
+                abd.lParam = LPARAM(ABS_AUTOHIDE as isize);
+                let _ = SHAppBarMessage(ABM_SETSTATE, &mut abd);
+            }
+        }
         if TASKBAR_HIDDEN.load(Ordering::SeqCst) {
             preserve_hidden_taskbar_now();
+            // Counteract Windows 11's async ABM_SETSTATE reveal animation (~150ms later)
+            std::thread::sleep(Duration::from_millis(160));
+            if TASKBAR_HIDDEN.load(Ordering::SeqCst) {
+                preserve_hidden_taskbar_now();
+            }
         }
     });
 }
@@ -167,10 +215,10 @@ pub fn restore_windows_taskbar() {
     HAD_STALE_TASKBAR_LOCK.store(false, Ordering::SeqCst);
     clear_taskbar_lock();
 
-    unsafe {
+    let prev = ORIGINAL_TASKBAR_STATE.swap(u32::MAX, Ordering::SeqCst);
+    ask_explorer(move || unsafe {
         if let Some(hwnd) = crate::win::systray::find_real_explorer_tray_hwnd() {
             // Restore original ABM_SETSTATE (e.g. non-autohide) if we modified it
-            let prev = ORIGINAL_TASKBAR_STATE.swap(u32::MAX, Ordering::SeqCst);
             if prev != u32::MAX {
                 let mut abd = APPBARDATA {
                     cbSize: std::mem::size_of::<APPBARDATA>() as u32,
@@ -187,17 +235,19 @@ pub fn restore_windows_taskbar() {
                 let _ = ShowWindow(btn, SW_SHOW);
             }
         }
-        let mut prev = HWND(std::ptr::null_mut());
+        let mut prev_sec = HWND(std::ptr::null_mut());
         loop {
-            match FindWindowExW(None, prev, w!("Shell_SecondaryTrayWnd"), None) {
+            match FindWindowExW(None, prev_sec, w!("Shell_SecondaryTrayWnd"), None) {
                 Ok(hwnd) if !hwnd.0.is_null() => {
                     let _ = ShowWindow(hwnd, SW_SHOW);
-                    prev = hwnd;
+                    prev_sec = hwnd;
                 }
                 _ => break,
             }
         }
-    }
+    });
+    // Wait briefly (with SendMessage pump) so app exit reliably restores Taskbar without deadlocking
+    flush_explorer_queue(Duration::from_millis(450));
 }
 
 #[cfg(not(target_os = "windows"))]

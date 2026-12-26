@@ -253,6 +253,7 @@ pub fn spawn_all_workers(app: AppHandle) {
     win::clipboard::spawn_clipboard_listener(app.clone());
     win::audio::spawn_audio_volume_listener(app.clone());
     win::media::start_media_event_listener_once();
+    win::privacy::spawn_privacy_watcher(app.clone());
 
     // 1. Event-driven Apps & Instant Maximized-State watcher (wakes in <16ms on SetWinEventHook!)
     static LAST_MAXIMIZED_STATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -329,6 +330,7 @@ pub fn spawn_all_workers(app: AppHandle) {
             let fg_seq = win::win_event_hook::current_foreground_seq();
             if fg_seq != last_fg_seq {
                 last_fg_seq = fg_seq;
+                win::screentime::record_foreground_sample();
                 if get_external_foreground_hwnd().is_some() {
                     let _ = app.emit("window:switched", ());
                 }

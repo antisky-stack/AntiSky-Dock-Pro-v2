@@ -542,9 +542,9 @@ function renderNotificationsPopup(): void {
         visible
           .map(
             (n) =>
-              `<div class="p2-nf-item">` +
+              `<div class="p2-nf-item"${n.link ? ` data-nf-link="${esc(n.link)}" style="cursor:pointer" title="Bấm để mở liên kết"` : ""}>` +
               `<div class="p2-nf-top">` +
-              `<span class="p2-nf-app">${esc(n.app)}</span>` +
+              `<span class="p2-nf-app">${esc(n.app)}${n.link ? " ↗" : ""}</span>` +
               `<span class="p2-nf-time">${esc(fmtNotifTime(n.timestampMs))}</span>` +
               `<button type="button" class="p2-nf-del" data-nf-del="${esc(n.id)}" title="Ẩn thông báo">×</button>` +
               `</div>` +
@@ -1392,6 +1392,12 @@ ctx.addEventListener("click", (e) => {
       if (item?.primaryId) {
         void dismissWindowsNotification(item.primaryId, item.tag || "", item.group || "");
       }
+      return;
+    }
+    const linkCard = target.closest<HTMLElement>("[data-nf-link]");
+    if (linkCard?.dataset.nfLink) {
+      void executeMacro("url", linkCard.dataset.nfLink);
+      void safeInvoke("hide_window", { label: "contextmenu" });
       return;
     }
     if (target.closest("[data-nf-clear]")) {

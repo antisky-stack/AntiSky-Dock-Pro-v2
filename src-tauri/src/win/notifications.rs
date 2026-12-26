@@ -18,6 +18,7 @@ pub struct WinNotificationItem {
     pub title: String,
     pub body: String,
     pub timestamp_ms: i64,
+    pub link: Option<String>,
 }
 
 const SQLITE_OK: c_int = 0;
@@ -167,6 +168,22 @@ pub(crate) fn extract_toast_texts(xml: &str) -> (String, String) {
     (title, body)
 }
 
+pub(crate) fn extract_toast_link(xml: &str) -> Option<String> {
+    for attr in ["launch=\"", "arguments=\"", "uri=\""] {
+        if let Some(idx) = xml.find(attr) {
+            let rest = &xml[idx + attr.len()..];
+            if let Some(end) = rest.find('"') {
+                let val = decode_xml_entities(&rest[..end]);
+                let trimmed = val.trim();
+                if trimmed.starts_with("https://") || trimmed.starts_with("http://") {
+                    return Some(trimmed.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
 pub(crate) fn pretty_app_name(primary_id: &str) -> String {
     let trimmed = primary_id.trim();
     if trimmed.is_empty() {
@@ -276,6 +293,7 @@ pub fn list_windows_notifications(limit: usize) -> Vec<WinNotificationItem> {
                             title,
                             body,
                             timestamp_ms: filetime_to_unix_ms(arrival),
+                            link: extract_toast_link(&payload),
                         });
                     }
                     (api.finalize)(stmt);

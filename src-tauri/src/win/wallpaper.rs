@@ -178,31 +178,117 @@ pub struct WallpaperImagePayload {
 }
 
 #[cfg(target_os = "windows")]
-pub fn get_current_wallpaper_data_url() -> Option<WallpaperImagePayload> {
-    use base64::Engine;
-    use std::time::UNIX_EPOCH;
+enum ResolvedWallpaper {
+    File(String),
+    SolidColor(u8, u8, u8),
+}
+
+/// Resolves the active monitor's wallpaper via COM `IDesktopWallpaper` (smooth-style),
+/// supporting per-monitor wallpapers on multi-monitor setups and Solid Color desktop backgrounds.
+#[cfg(target_os = "windows")]
+fn resolve_active_wallpaper() -> Option<ResolvedWallpaper> {
+    use std::sync::atomic::Ordering;
+    use windows::core::PCWSTR;
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL,
+        COINIT_APARTMENTTHREADED,
+    };
+    use windows::Win32::UI::Shell::{DesktopWallpaper, IDesktopWallpaper};
     use windows::Win32::UI::WindowsAndMessaging::{
         SystemParametersInfoW, SPI_GETDESKWALLPAPER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
     };
 
-    let mut path_buf = [0u16; 520];
-    let ok = unsafe {
-        SystemParametersInfoW(
+    let active_mon = crate::core::state::ACTIVE_MONITOR_IDX.load(Ordering::Relaxed);
+    unsafe {
+        let com_init = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+        let mut solid_rgb: Option<(u8, u8, u8)> = None;
+        if let Ok(dw) = CoCreateInstance::<_, IDesktopWallpaper>(&DesktopWallpaper, None, CLSCTX_ALL)
+        {
+            if let Ok(count) = dw.GetMonitorDevicePathCount() {
+                let target_idx = if (active_mon as u32) < count {
+                    active_mon as u32
+                } else {
+                    0
+                };
+                if count > 0 {
+                    if let Ok(mon_id) = dw.GetMonitorDevicePathAt(target_idx) {
+                        if let Ok(wp_ptr) = dw.GetWallpaper(PCWSTR(mon_id.0)) {
+                            let p = wp_ptr.to_string().unwrap_or_default();
+                            CoTaskMemFree(Some(wp_ptr.0 as _));
+                            CoTaskMemFree(Some(mon_id.0 as _));
+                            if !p.is_empty() && std::path::Path::new(&p).is_file() {
+                                if com_init {
+                                    CoUninitialize();
+                                }
+                                return Some(ResolvedWallpaper::File(p));
+                            }
+                        } else {
+                            CoTaskMemFree(Some(mon_id.0 as _));
+                        }
+                    }
+                }
+            }
+            if let Ok(c) = dw.GetBackgroundColor() {
+                solid_rgb = Some((c.0 as u8, (c.0 >> 8) as u8, (c.0 >> 16) as u8));
+            }
+        }
+        if com_init {
+            CoUninitialize();
+        }
+
+        // Fallback 1: SPI_GETDESKWALLPAPER
+        let mut path_buf = [0u16; 520];
+        if SystemParametersInfoW(
             SPI_GETDESKWALLPAPER,
             path_buf.len() as u32,
             Some(path_buf.as_mut_ptr() as *mut _),
             SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
         )
         .is_ok()
+        {
+            let end = path_buf.iter().position(|&c| c == 0).unwrap_or(path_buf.len());
+            let wp = String::from_utf16_lossy(&path_buf[..end]).trim().to_string();
+            if !wp.is_empty() && std::path::Path::new(&wp).is_file() {
+                return Some(ResolvedWallpaper::File(wp));
+            }
+        }
+
+        // Fallback 2: TranscodedWallpaper (Windows Spotlight / live wallpaper snapshot)
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            let p = std::path::Path::new(&appdata)
+                .join(r"Microsoft\Windows\Themes\TranscodedWallpaper");
+            if p.is_file() {
+                return Some(ResolvedWallpaper::File(p.to_string_lossy().into_owned()));
+            }
+        }
+
+        // Fallback 3: Desktop Solid Color
+        if let Some((r, g, b)) = solid_rgb {
+            return Some(ResolvedWallpaper::SolidColor(r, g, b));
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "windows")]
+pub fn get_current_wallpaper_data_url() -> Option<WallpaperImagePayload> {
+    use base64::Engine;
+    use std::time::UNIX_EPOCH;
+
+    let wp = match resolve_active_wallpaper()? {
+        ResolvedWallpaper::SolidColor(r, g, b) => {
+            let hex = format!("#{r:02x}{g:02x}{b:02x}");
+            let svg = format!(
+                "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><rect width='16' height='16' fill='{hex}'/></svg>"
+            );
+            let b64 = base64::engine::general_purpose::STANDARD.encode(svg.as_bytes());
+            return Some(WallpaperImagePayload {
+                key: format!("solid:{hex}"),
+                data_url: format!("data:image/svg+xml;base64,{b64}"),
+            });
+        }
+        ResolvedWallpaper::File(p) => p,
     };
-    if !ok {
-        return None;
-    }
-    let end = path_buf.iter().position(|&c| c == 0).unwrap_or(path_buf.len());
-    let wp = String::from_utf16_lossy(&path_buf[..end]).trim().to_string();
-    if wp.is_empty() {
-        return None;
-    }
 
     let meta = std::fs::metadata(&wp).ok()?;
     let len = meta.len();

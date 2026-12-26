@@ -466,6 +466,7 @@ export interface WinNotificationItem {
   title: string;
   body: string;
   timestampMs: number;
+  link?: string | null;
 }
 
 export function openNotificationCenter(): Promise<void> {
@@ -875,6 +876,45 @@ export function loadDepthMaskCache(key: string): Promise<string | undefined> {
 
 export function saveDepthMaskCache(key: string, dataUrl: string): Promise<void> {
   return safeInvoke("save_depth_mask_cache", { key, dataUrl });
+}
+
+export interface SteamGameEntry {
+  appId: string;
+  name: string;
+  launchUri: string;
+}
+
+export interface ScreenTimeAppEntry {
+  app: string;
+  seconds: number;
+}
+
+export interface ScreenTimeReport {
+  totalSeconds: number;
+  apps: ScreenTimeAppEntry[];
+}
+
+export interface DevToolStatusItem {
+  name: string;
+  installed: boolean;
+  detail: string;
+}
+
+export interface DevStatusReport {
+  tools: DevToolStatusItem[];
+  githubUser: string | null;
+}
+
+export function listSteamGames(): Promise<SteamGameEntry[]> {
+  return safeInvoke<SteamGameEntry[]>("list_steam_games").then((v) => v ?? []);
+}
+
+export function getScreenTimeToday(): Promise<ScreenTimeReport | undefined> {
+  return safeInvoke<ScreenTimeReport>("get_screen_time_today");
+}
+
+export function getDevToolsStatus(): Promise<DevStatusReport | undefined> {
+  return safeInvoke<DevStatusReport>("get_dev_tools_status");
 }
 
 export interface DiagnosticsReport {

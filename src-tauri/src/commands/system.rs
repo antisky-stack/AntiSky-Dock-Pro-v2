@@ -782,3 +782,30 @@ pub fn get_diagnostics_report(app: AppHandle) -> DiagnosticsReport {
         active_windows,
     }
 }
+
+#[tauri::command]
+pub async fn list_steam_games() -> Vec<win::steam::SteamGameEntry> {
+    tauri::async_runtime::spawn_blocking(win::steam::list_steam_games)
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn get_screen_time_today() -> win::screentime::ScreenTimeReport {
+    tauri::async_runtime::spawn_blocking(win::screentime::get_screen_time_today)
+        .await
+        .unwrap_or(win::screentime::ScreenTimeReport {
+            total_seconds: 0,
+            apps: Vec::new(),
+        })
+}
+
+#[tauri::command]
+pub async fn get_dev_tools_status() -> win::screentime::DevStatusReport {
+    tauri::async_runtime::spawn_blocking(win::screentime::get_dev_tools_status)
+        .await
+        .unwrap_or(win::screentime::DevStatusReport {
+            tools: Vec::new(),
+            github_user: None,
+        })
+}

@@ -563,11 +563,23 @@ pub fn sync_desktop_widget(
         return Ok(());
     }
     if !enabled {
-        for lbl in all_desktop_widget_labels() {
-            if app.get_webview_window(&lbl).is_some() {
-                destroy_window_deferred(&app, &lbl);
-            }
-        }
+        // Hide synchronously via Win32 SW_HIDE first, then force-destroy on main thread
+        // as long as DESKTOP_WIDGET_ON stays false (never skips destroy due to stale is_visible).
+        hide_all_desktop_widgets(&app);
+        let app_c = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            let app_ui = app_c.clone();
+            let _ = app_c.run_on_main_thread(move || {
+                if !crate::core::state::DESKTOP_WIDGET_ON.load(Ordering::SeqCst) {
+                    for lbl in all_desktop_widget_labels() {
+                        if let Some(w) = app_ui.get_webview_window(&lbl) {
+                            let _ = w.destroy();
+                        }
+                    }
+                }
+            });
+        });
         return Ok(());
     }
 

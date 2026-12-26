@@ -9,6 +9,7 @@ import {
   type TabItem,
   type WeatherForecastPayload,
 } from "../core/state";
+import { SpringValue } from "../core/spring";
 import type { AppStore } from "../core/store";
 import {
   activateApp,
@@ -126,6 +127,12 @@ export class Pro2Bar {
   private rightActionsSep!: HTMLElement;
   private lastRightActionsSig = "";
   private magRaf = 0;
+  private iconSprings = new WeakMap<
+    HTMLElement,
+    { scale: SpringValue; lift: SpringValue; margin: SpringValue }
+  >();
+  private springRaf = 0;
+  private springLastTs = 0;
   private hitRegionTimer = 0;
   private lastHitSig = "";
   private isCenterHovered = false;
@@ -504,13 +511,15 @@ export class Pro2Bar {
     if (this.root.classList.contains("pro2-unified")) {
       const br = this.root.getBoundingClientRect();
       if (br.width < 10) return;
-      const capsuleTop = Math.max(0, Math.floor(br.top - 4));
+      // +10px soft shadow padding prevents SetWindowRgn from hard-clipping outer ambient glass shadow
+      const pad = 10;
+      const capsuleTop = Math.max(0, Math.floor(br.top - pad));
       const capsuleRect = {
-        x: Math.max(0, Math.floor(br.left - 4)),
+        x: Math.max(0, Math.floor(br.left - pad)),
         y: capsuleTop,
-        w: Math.ceil(br.width + 8),
-        h: Math.ceil(br.bottom - capsuleTop + 8),
-        r: 26,
+        w: Math.ceil(br.width + pad * 2),
+        h: Math.ceil(br.bottom - capsuleTop + pad + 4),
+        r: 28,
       };
       const rects = [capsuleRect];
       if (this.isCenterHovered) {
@@ -551,35 +560,37 @@ export class Pro2Bar {
 
     // Only expand Center Pill hit region upward while actively hovered for magnification/tooltip;
     // when held by preview/folder overlay, reserve only tight 26px headroom for the lifted icon (zero dead zone!).
+    // Idle pills keep +10px soft shadow padding so SetWindowRgn never hard-clips outer ambient glass shadows.
     const heldByOverlay = this.isHoverHeldByOverlay();
+    const shadowPad = 10;
     const centerTop = this.isCenterHovered
       ? 0
       : heldByOverlay
         ? Math.max(0, Math.floor(cr.top - 26))
-        : Math.max(0, Math.floor(cr.top - 4));
-    const centerSidePad = this.isCenterHovered ? 48 : heldByOverlay ? 24 : 4;
+        : Math.max(0, Math.floor(cr.top - shadowPad));
+    const centerSidePad = this.isCenterHovered ? 48 : heldByOverlay ? 24 : shadowPad;
 
     const rects = [
       {
-        x: Math.max(0, Math.floor(lr.left - 4)),
-        y: Math.max(0, Math.floor(lr.top - 4)),
-        w: Math.ceil(lr.width + 8),
-        h: Math.ceil(lr.height + 8),
-        r: 19,
+        x: Math.max(0, Math.floor(lr.left - shadowPad)),
+        y: Math.max(0, Math.floor(lr.top - shadowPad)),
+        w: Math.ceil(lr.width + shadowPad * 2),
+        h: Math.ceil(lr.height + shadowPad * 2 + 4),
+        r: 24,
       },
       {
         x: Math.max(0, Math.floor(cr.left - centerSidePad)),
         y: centerTop,
         w: Math.ceil(cr.width + centerSidePad * 2),
-        h: Math.ceil(cr.bottom - centerTop + 8),
-        r: 18,
+        h: Math.ceil(cr.bottom - centerTop + shadowPad + 4),
+        r: 22,
       },
       {
-        x: Math.max(0, Math.floor(rr.left - 4)),
-        y: Math.max(0, Math.floor(rr.top - 4)),
-        w: Math.ceil(rr.width + 8),
-        h: Math.ceil(rr.height + 8),
-        r: 19,
+        x: Math.max(0, Math.floor(rr.left - shadowPad)),
+        y: Math.max(0, Math.floor(rr.top - shadowPad)),
+        w: Math.ceil(rr.width + shadowPad * 2),
+        h: Math.ceil(rr.height + shadowPad * 2 + 4),
+        r: 24,
       },
     ];
     const sig = rects.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join("|");
@@ -864,12 +875,87 @@ export class Pro2Bar {
     this.scheduleHitRegionsSync();
   }
 
+  private getIconSpring(el: HTMLElement): { scale: SpringValue; lift: SpringValue; margin: SpringValue } {
+    let sp = this.iconSprings.get(el);
+    if (!sp) {
+      sp = {
+        scale: new SpringValue(1),
+        lift: new SpringValue(0),
+        margin: new SpringValue(0),
+      };
+      this.iconSprings.set(el, sp);
+    }
+    return sp;
+  }
+
+  private startIconSpringLoop(): void {
+    if (this.springRaf) return;
+    this.springLastTs = performance.now();
+    const step = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - this.springLastTs) / 1000));
+      this.springLastTs = now;
+      const items = Array.from(this.centerPill.querySelectorAll<HTMLElement>(".pro2-app-item"));
+      let anyActive = false;
+      for (const el of items) {
+        const sp = this.iconSprings.get(el);
+        if (!sp) continue;
+        const a1 = sp.scale.step(dt);
+        const a2 = sp.lift.step(dt);
+        const a3 = sp.margin.step(dt);
+        if (a1 || a2 || a3) {
+          anyActive = true;
+          el.style.transition = "none";
+          el.style.transform = `translate3d(0, ${sp.lift.value.toFixed(2)}px, 0) scale(${sp.scale.value.toFixed(4)})`;
+          el.style.margin = sp.margin.value > 0.25 ? `0 ${sp.margin.value.toFixed(1)}px` : "";
+        } else if (sp.scale.target === 1 && sp.lift.target === 0 && sp.margin.target === 0) {
+          el.style.transform = "";
+          el.style.margin = "";
+          el.style.transition = "";
+        } else {
+          el.style.transition = "none";
+          el.style.transform = `translate3d(0, ${sp.lift.target.toFixed(2)}px, 0) scale(${sp.scale.target.toFixed(4)})`;
+          el.style.margin = sp.margin.target > 0.25 ? `0 ${sp.margin.target.toFixed(1)}px` : "";
+        }
+      }
+      if (anyActive) {
+        this.springRaf = window.requestAnimationFrame(step);
+      } else {
+        this.springRaf = 0;
+      }
+    };
+    this.springRaf = window.requestAnimationFrame(step);
+  }
+
   private applyMagnification(clientX: number | null, hideTip = false): void {
     const items = Array.from(this.centerPill.querySelectorAll<HTMLElement>(".pro2-app-item"));
+    const useSpring = !this.store.settings.lowEndMode;
+
     if (clientX === null) {
-      for (const el of items) {
-        el.style.transform = "";
-        el.style.margin = "";
+      if (!useSpring) {
+        if (this.springRaf) {
+          window.cancelAnimationFrame(this.springRaf);
+          this.springRaf = 0;
+        }
+        for (const el of items) {
+          el.style.transform = "";
+          el.style.margin = "";
+          el.style.transition = "";
+        }
+      } else {
+        let needsSpring = false;
+        for (const el of items) {
+          const sp = this.iconSprings.get(el);
+          if (sp) {
+            sp.scale.target = 1;
+            sp.lift.target = 0;
+            sp.margin.target = 0;
+            needsSpring = true;
+          } else {
+            el.style.transform = "";
+            el.style.margin = "";
+          }
+        }
+        if (needsSpring) this.startIconSpringLoop();
       }
       this.tipEl.classList.remove("show");
       return;
@@ -890,17 +976,33 @@ export class Pro2Bar {
         minDist = dist;
         closest = el;
       }
+      let targetScale = 1;
+      let targetLift = 0;
+      let targetMargin = 0;
       if (dist < radius) {
         const ratio = Math.cos((dist / radius) * (Math.PI / 2));
-        const scale = 1 + (maxScale - 1) * ratio * ratio;
-        const lift = isMax ? -2 * ratio * ratio : -15 * ratio * ratio;
-        const extraMargin = isMax ? 0 : Math.round((scale - 1) * 14);
-        el.style.transform = `translateY(${lift.toFixed(1)}px) scale(${scale.toFixed(3)})`;
-        el.style.margin = extraMargin ? `0 ${extraMargin}px` : "";
-      } else {
-        el.style.transform = "";
-        el.style.margin = "";
+        targetScale = 1 + (maxScale - 1) * ratio * ratio;
+        targetLift = isMax ? -2 * ratio * ratio : -15 * ratio * ratio;
+        targetMargin = isMax ? 0 : Math.round((targetScale - 1) * 14);
       }
+      if (!useSpring) {
+        if (targetScale > 1.001) {
+          el.style.transform = `translateY(${targetLift.toFixed(1)}px) scale(${targetScale.toFixed(3)})`;
+          el.style.margin = targetMargin ? `0 ${targetMargin}px` : "";
+        } else {
+          el.style.transform = "";
+          el.style.margin = "";
+        }
+      } else {
+        const sp = this.getIconSpring(el);
+        sp.scale.target = targetScale;
+        sp.lift.target = targetLift;
+        sp.margin.target = targetMargin;
+      }
+    }
+
+    if (useSpring && items.length) {
+      this.startIconSpringLoop();
     }
 
     if (!hideTip && closest && minDist < 42) {

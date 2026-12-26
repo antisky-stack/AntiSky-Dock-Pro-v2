@@ -5,6 +5,7 @@ import {
   applyThemeTokens,
   esc,
   type ClipItem,
+  type DockAppEntry,
   type DockSettings,
   type InstalledAppEntry,
   type ShortcutItem,
@@ -14,7 +15,9 @@ import {
   activateApp,
   executeMacro,
   focusWindowInput,
+  getDockApps,
   listInstalledApps,
+  listSteamGames,
   openTaskManager,
   openTrayOverflow,
   openWifiSettings,
@@ -24,6 +27,7 @@ import {
   setClipboardText,
   toggleLauncherWindow,
   toggleSettingsWindow,
+  type SteamGameEntry,
 } from "../../core/tauri-bridge";
 
 interface ResultItem {
@@ -111,6 +115,9 @@ async function sendAiChatTurn(userText: string): Promise<void> {
 }
 
 let installed: InstalledAppEntry[] = [];
+let steamGames: SteamGameEntry[] = [];
+let runningApps: DockAppEntry[] = [];
+let switcherOnlyMode = false;
 let tabs: TabItem[] = [];
 let clips: ClipItem[] = [];
 let shortcuts: ShortcutItem[] = [];
@@ -525,6 +532,55 @@ function buildResults(): void {
     });
   }
 
+  // 3d. Liquid Glass Window Switcher (open windows via Alt+W or typing "win"/"sw" or matching title)
+  const wantSwitcher = switcherOnlyMode || ql === "win" || ql === "sw" || ql === "windows";
+  const openWindows: Array<{ app: DockAppEntry; hwnd: number; title: string; active: boolean }> = [];
+  for (const app of runningApps) {
+    if (!app.running) continue;
+    if (app.windows && app.windows.length) {
+      for (const w of app.windows) {
+        openWindows.push({
+          app,
+          hwnd: w.hwnd,
+          title: w.title || app.name,
+          active: Boolean(w.active),
+        });
+      }
+    } else if (app.hwnd) {
+      openWindows.push({
+        app,
+        hwnd: app.hwnd,
+        title: app.name,
+        active: Boolean(app.active),
+      });
+    }
+  }
+  if (openWindows.length && (wantSwitcher || ql)) {
+    const matchedWins = wantSwitcher
+      ? openWindows
+      : openWindows.filter(
+          (w) => w.title.toLowerCase().includes(ql) || w.app.name.toLowerCase().includes(ql)
+        );
+    matchedWins.slice(0, wantSwitcher ? 14 : 4).forEach((w) => {
+      out.push({
+        title: w.title.slice(0, 72),
+        sub: `${w.app.name}${w.active ? " · Đang mở hiện tại" : " · Bấm Enter để chuyển sang cửa sổ này"}`,
+        iconHtml: w.app.iconDataUrl ? `<img src="${w.app.iconDataUrl}" alt="" />` : "🪟",
+        badge: w.active ? "Đang dùng" : "Cửa sổ",
+        run: () => {
+          void activateApp(w.hwnd, w.app.path);
+          void toggleLauncherWindow(false);
+        },
+      });
+    });
+    if (switcherOnlyMode) {
+      results = out;
+      selIdx = Math.min(selIdx, Math.max(0, results.length - 1));
+      renderList();
+      return;
+    }
+  }
+
   // 4. User Macros
   shortcuts
     .filter((s) => s.macroType && s.macroValue && (!ql || s.label.toLowerCase().includes(ql)))
@@ -558,6 +614,28 @@ function buildResults(): void {
         },
       });
     });
+
+  // 5b. Steam Games (auto-scanned from libraryfolders.vdf + appmanifest_*.acf)
+  if (steamGames.length && (ql || steamGames.length > 0)) {
+    const showAllSteam = ql === "steam" || ql === "game" || ql === "games";
+    const matchedSteam = showAllSteam
+      ? steamGames.slice(0, 10)
+      : ql
+        ? steamGames.filter((g) => g.name.toLowerCase().includes(ql)).slice(0, 6)
+        : [];
+    matchedSteam.forEach((g) => {
+      out.push({
+        title: g.name,
+        sub: `Steam · AppID ${g.appId} (mở trực tiếp không cần ghim)`,
+        iconHtml: "🎮",
+        badge: "Steam",
+        run: () => {
+          void executeMacro("url", g.launchUri);
+          void toggleLauncherWindow(false);
+        },
+      });
+    });
+  }
 
   // 6. Web search fallback
   if (q) {
@@ -877,10 +955,17 @@ void safeListen<ShortcutItem[]>("shortcuts:sync", (list) => {
 
 void safeListen("launcher:opened", () => {
   openedAt = Date.now();
+  switcherOnlyMode = false;
   window.clearTimeout(blurTimer);
   if (launcherMode === "search") {
     inp.value = "";
     selIdx = 0;
+    void getDockApps().then((apps) => {
+      if (apps) {
+        runningApps = apps;
+        if (launcherMode === "search" && !aiPanel) scheduleBuildResults();
+      }
+    });
     if (!installed.length) {
       void listInstalledApps().then((list) => {
         if (list) {
@@ -889,10 +974,36 @@ void safeListen("launcher:opened", () => {
         }
       });
     }
+    if (!steamGames.length) {
+      void listSteamGames().then((games) => {
+        if (games.length) {
+          steamGames = games;
+          if (launcherMode === "search" && !aiPanel) scheduleBuildResults();
+        }
+      });
+    }
     scheduleBuildResults();
   } else {
     updateModeUi();
   }
+  inp.focus();
+});
+
+void safeListen("launcher:open-switcher", () => {
+  openedAt = Date.now();
+  launcherMode = "search";
+  aiPanel = null;
+  switcherOnlyMode = true;
+  window.clearTimeout(blurTimer);
+  inp.value = "";
+  selIdx = 0;
+  void getDockApps().then((apps) => {
+    if (apps) {
+      runningApps = apps;
+      buildResults();
+    }
+  });
+  buildResults();
   inp.focus();
 });
 

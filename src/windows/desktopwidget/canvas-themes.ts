@@ -1395,8 +1395,8 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       const [x, y, w, hhImg] = fitCover(bg, W, Hfull, 1.0);
       if (!videoBgActive) {
         g.drawImage(bg, x, y, w, hhImg);
-        roundBox(g, 0, 0, W, Hfull, 0, "rgba(0,0,0,0.68)");
-      } else {
+        if (solidBg) roundBox(g, 0, 0, W, Hfull, 0, "rgba(0,0,0,0.68)");
+      } else if (solidBg) {
         roundBox(g, 0, 0, W, Hfull, 0, "rgba(0,0,0,0.34)");
       }
 
@@ -1682,10 +1682,8 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       // 1. Cuộn phim (Filmstrip): uses MULTIPLE folder images per frame when available,
       //    or crops 4 distinct cinematic panels from the active wallpaper!
       const u = Math.min(W, effH * 1.6) / 100;
-      if (!videoBgActive) {
-        roundBox(g, 0, 0, W, Hfull, 0, "#0b0807");
-      } else {
-        roundBox(g, 0, 0, W, Hfull, 0, "rgba(11,8,7,0.68)");
+      if (solidBg) {
+        roundBox(g, 0, 0, W, Hfull, 0, videoBgActive ? "rgba(11,8,7,0.68)" : "#0b0807");
       }
       const filmCol = accentHex || "#ffb04a";
       const cream = inkColor || "#e9dcc0";
@@ -1827,8 +1825,8 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       const [bx, by, bwImg, bhImg] = fitCover(bgSingle, W, Hfull, 1.0);
       if (!videoBgActive) {
         g.drawImage(bgSingle, bx, by, bwImg, bhImg);
-        roundBox(g, 0, 0, W, Hfull, 0, "rgba(10,8,6,0.78)");
-      } else {
+        if (solidBg) roundBox(g, 0, 0, W, Hfull, 0, "rgba(10,8,6,0.78)");
+      } else if (solidBg) {
         roundBox(g, 0, 0, W, Hfull, 0, "rgba(10,8,6,0.45)");
       }
 
