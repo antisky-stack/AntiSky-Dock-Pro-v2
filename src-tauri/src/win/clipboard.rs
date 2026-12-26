@@ -367,6 +367,7 @@ pub fn get_clipboard_sequence() -> u32 {
 }
 
 #[cfg(target_os = "windows")]
+#[allow(dead_code)]
 pub fn read_clipboard_text() -> Option<String> {
     use windows::Win32::Foundation::HGLOBAL;
     use windows::Win32::System::DataExchange::{
