@@ -10,12 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.29";
+export const APP_VERSION = "2.3.30";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🧠 Tự phân tầng cấu hình máy cho AI tách nền Siêu nét (v2.3.29)",
-  "- **Máy mạnh (WebGPU + >= 8 luồng CPU + >= 8GB RAM):** Tự chạy **`1280px + isnet_fp16`** (xuất mask tới 1920px) trên WebGPU + Web Worker (`proxyToWorker: true`) để đạt độ nét tối đa mà vẫn mượt 0 đứng hình.",
-  "- **Máy trung bình / yếu (hoặc chế độ Máy yếu / CPU WASM):** Tự chuyển sang **`768px + isnet_quint8`** trên Web Worker (nhanh hơn 3–4×, nhẹ RAM 50%), không bao giờ làm treo Widget.",
+  "### 🛠️ Sửa triệt để lỗi Dock biến mất sau khi cập nhật 1 chạm (v2.3.30)",
+  "- **Nguyên nhân đã khắc phục:** Sau khi Updater đóng cửa sổ Cài đặt cũ để khởi chạy bản mới, Windows tạm để `GetForegroundWindow() = NULL`, khiến `is_alt_tab_or_transition_active()` hiểu nhầm là đang chuyển cảnh game Fullscreen và bỏ qua luôn `sync_dock_geometry()` + `enforce_z_order()` lúc khởi động.",
+  "- **Đã sửa:** Chỉ coi `GetForegroundWindow() == NULL` là chuyển cảnh DXGI khi `GAME_FULLSCREEN_ACTIVE` đang thực sự bật; không bao giờ bỏ qua lần định vị Dock đầu tiên lúc boot và tự đảm bảo hiện Dock nếu `!is_dock_off()`.",
 ].join("\n");
 
 export interface NavGroup {

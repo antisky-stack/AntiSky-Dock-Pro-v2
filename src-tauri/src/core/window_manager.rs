@@ -565,8 +565,10 @@ pub fn sync_dock_geometry(
     width_mode: Option<&str>,
     pinned_bar: Option<bool>,
 ) -> Result<(), String> {
-    if crate::core::state::GAME_FULLSCREEN_ACTIVE.load(Ordering::SeqCst)
-        || win::fullscreen::is_alt_tab_or_transition_active()
+    let has_positioned_once = get_last_dock_geo().2 > 20;
+    if has_positioned_once
+        && (crate::core::state::GAME_FULLSCREEN_ACTIVE.load(Ordering::SeqCst)
+            || win::fullscreen::is_alt_tab_or_transition_active())
     {
         return Ok(());
     }
@@ -795,7 +797,13 @@ pub fn sync_dock_geometry(
         });
     }
 
-    // 2) Apply tiered Z-order
+    // 2) Ensure Dock is actually visible on boot/post-update (never stuck hidden), then apply tiered Z-order
+    if !is_dock_off()
+        && !crate::core::state::GAME_FULLSCREEN_ACTIVE.load(Ordering::SeqCst)
+        && !dock.is_visible().unwrap_or(true)
+    {
+        win::vibrancy::show_overlay_no_alttab(&dock, false);
+    }
     enforce_z_order(app);
 
     // 3) Run Windows Explorer SHAppBarMessage asynchronously with generation guard (prevents stale thread races!)

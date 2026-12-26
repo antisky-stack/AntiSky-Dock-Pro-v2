@@ -50,14 +50,21 @@ pub fn is_alt_tab_switcher_active() -> bool {
 }
 
 /// Returns true while the Alt+Tab switcher is open, the `Alt` key (`VK_MENU`) is still held down,
-/// or foreground is transiently NULL (common during DXGI/Vulkan exclusive-fullscreen Alt+Tab switches).
+/// or foreground is transiently NULL during an active DXGI/Vulkan exclusive-fullscreen switch.
+/// IMPORTANT: Never treat `GetForegroundWindow() == NULL` as a transition outside a fullscreen game
+/// (it is normal right after updater/Settings closes or on Windows boot, and would block Dock positioning!).
 #[cfg(target_os = "windows")]
 pub fn is_alt_tab_or_transition_active() -> bool {
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_MENU};
     use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
     unsafe {
         let alt_held = (GetAsyncKeyState(VK_MENU.0 as i32) as u16 & 0x8000) != 0;
-        if alt_held || GetForegroundWindow().0.is_null() {
+        if alt_held {
+            return true;
+        }
+        if crate::core::state::GAME_FULLSCREEN_ACTIVE.load(std::sync::atomic::Ordering::SeqCst)
+            && GetForegroundWindow().0.is_null()
+        {
             return true;
         }
     }

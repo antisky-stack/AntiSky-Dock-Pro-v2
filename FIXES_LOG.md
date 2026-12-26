@@ -828,6 +828,16 @@
   - **Máy mạnh:** chạy **`1280px + isnet_fp16`** (xuất mask tới 1920px) trên WebGPU + Web Worker (`proxyToWorker: true`) → vừa sắc nét tối đa vừa không đứng UI.
   - **Máy trung bình / yếu** (hoặc fallback CPU WASM): tự hạ xuống **`768px + isnet_quint8`** trên Web Worker → nhanh hơn 3–4×, nhẹ RAM 50%, không đứng hình.
 
+---
+
+## 66. Sửa triệt để lỗi Dock biến mất sau khi cập nhật 1 chạm (`GetForegroundWindow() == NULL`) (v2.3.30)
+- **Files:** `src-tauri/src/win/fullscreen.rs`, `src-tauri/src/core/window_manager.rs`, `src/windows/settings/ui-helpers.ts`, `RELEASE_NOTES.md`.
+- **Nguyên nhân:** Sau khi bản cũ đóng cửa sổ Cài đặt để Updater khởi chạy bản mới, Windows tạm trả `GetForegroundWindow() == NULL`. Hàm `is_alt_tab_or_transition_active()` (thêm từ v2.3.26) coi mọi `GetForegroundWindow() == NULL` là đang chuyển cảnh Alt+Tab game Fullscreen → làm `sync_dock_geometry()` và `enforce_z_order()` tự return sớm, khiến Dock không được định vị và không hiện lên (phải End Task bật lại).
+- **Đã sửa:**
+  - `fullscreen.rs`: `is_alt_tab_or_transition_active()` chỉ coi `GetForegroundWindow() == NULL` là chuyển cảnh DXGI khi `GAME_FULLSCREEN_ACTIVE` đang thực sự `true`.
+  - `window_manager.rs`: `sync_dock_geometry()` không bao giờ bỏ qua lần định vị đầu tiên lúc boot (`!has_positioned_once`) và tự đảm bảo `show_overlay_no_alttab(&dock, false)` nếu `!is_dock_off()` và `!dock.is_visible()`.
+- **Bất biến cần giữ:** Không bao giờ coi `GetForegroundWindow() == NULL` là trạng thái Alt+Tab/fullscreen khi `!GAME_FULLSCREEN_ACTIVE`.
+
 
 
 
