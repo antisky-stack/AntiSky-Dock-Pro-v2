@@ -1,5 +1,131 @@
 use serde::Serialize;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Condvar, Mutex, OnceLock};
+use std::time::Duration;
+
+static MEDIA_EVT_SIG: OnceLock<(Mutex<u64>, Condvar)> = OnceLock::new();
+
+fn media_evt_sig() -> &'static (Mutex<u64>, Condvar) {
+    MEDIA_EVT_SIG.get_or_init(|| (Mutex::new(0), Condvar::new()))
+}
+
+pub fn notify_media_changed() {
+    let (mu, cv) = media_evt_sig();
+    if let Ok(mut seq) = mu.lock() {
+        *seq = seq.wrapping_add(1);
+        cv.notify_all();
+    }
+}
+
+pub fn wait_for_media_event(last_seq: u64, timeout: Duration) -> u64 {
+    let (mu, cv) = media_evt_sig();
+    let Ok(guard) = mu.lock() else {
+        std::thread::sleep(timeout);
+        return last_seq;
+    };
+    if *guard != last_seq {
+        return *guard;
+    }
+    match cv.wait_timeout(guard, timeout) {
+        Ok((g, _)) => *g,
+        Err(e) => *e.into_inner().0,
+    }
+}
+
+/// Starts a zero-idle-CPU WinRT GSMTC event listener (`SessionsChanged`, `MediaPropertiesChanged`,
+/// `PlaybackInfoChanged`) that wakes the media worker in `<5ms` whenever a track changes or play/pause toggles.
+#[cfg(target_os = "windows")]
+pub fn start_media_event_listener_once() {
+    use windows::Foundation::TypedEventHandler;
+    use windows::Media::Control::{
+        GlobalSystemMediaTransportControlsSession,
+        GlobalSystemMediaTransportControlsSessionManager,
+        MediaPropertiesChangedEventArgs,
+        PlaybackInfoChangedEventArgs,
+        SessionsChangedEventArgs,
+    };
+
+    static STARTED: OnceLock<()> = OnceLock::new();
+    if STARTED.set(()).is_err() {
+        return;
+    }
+
+    fn bind_session_events(
+        mgr: &GlobalSystemMediaTransportControlsSessionManager,
+        bound: &mut Vec<GlobalSystemMediaTransportControlsSession>,
+    ) {
+        bound.clear();
+        let Ok(list) = mgr.GetSessions() else {
+            return;
+        };
+        let count = list.Size().unwrap_or(0).min(8);
+        for i in 0..count {
+            let Ok(s) = list.GetAt(i) else {
+                continue;
+            };
+            let _ = s.MediaPropertiesChanged(&TypedEventHandler::<
+                GlobalSystemMediaTransportControlsSession,
+                MediaPropertiesChangedEventArgs,
+            >::new(|_, _| {
+                notify_media_changed();
+                Ok(())
+            }));
+            let _ = s.PlaybackInfoChanged(&TypedEventHandler::<
+                GlobalSystemMediaTransportControlsSession,
+                PlaybackInfoChangedEventArgs,
+            >::new(|_, _| {
+                notify_media_changed();
+                Ok(())
+            }));
+            bound.push(s);
+        }
+    }
+
+    std::thread::Builder::new()
+        .name("winrt-media-events".into())
+        .spawn(|| {
+            use std::sync::atomic::{AtomicBool, Ordering};
+            use std::sync::Arc;
+
+            loop {
+                let Ok(op) = GlobalSystemMediaTransportControlsSessionManager::RequestAsync() else {
+                    std::thread::sleep(Duration::from_secs(5));
+                    continue;
+                };
+                let Ok(mgr) = op.get() else {
+                    std::thread::sleep(Duration::from_secs(5));
+                    continue;
+                };
+
+                let rebind_flag = Arc::new(AtomicBool::new(false));
+                let rebind_cb = rebind_flag.clone();
+                let _ = mgr.SessionsChanged(&TypedEventHandler::<
+                    GlobalSystemMediaTransportControlsSessionManager,
+                    SessionsChangedEventArgs,
+                >::new(move |_, _| {
+                    rebind_cb.store(true, Ordering::SeqCst);
+                    notify_media_changed();
+                    Ok(())
+                }));
+
+                let mut bound_sessions: Vec<GlobalSystemMediaTransportControlsSession> = Vec::new();
+                bind_session_events(&mgr, &mut bound_sessions);
+                notify_media_changed();
+
+                // Keep `mgr` & session COM references alive; rebind only when `SessionsChanged` fires
+                let mut last_seq = 0u64;
+                loop {
+                    last_seq = wait_for_media_event(last_seq, Duration::from_secs(60));
+                    if rebind_flag.swap(false, Ordering::SeqCst) {
+                        bind_session_events(&mgr, &mut bound_sessions);
+                    }
+                }
+            }
+        })
+        .ok();
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn start_media_event_listener_once() {}
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

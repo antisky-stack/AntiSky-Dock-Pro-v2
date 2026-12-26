@@ -50,6 +50,115 @@ where
     }
 }
 
+/// Spawns a zero-idle-CPU COM `IAudioEndpointVolumeCallback` listener that emits `"audio:sync"`
+/// in `<5ms` whenever the user changes system volume or mute (keyboard media keys, Windows mixer, etc.).
+#[cfg(target_os = "windows")]
+pub fn spawn_audio_volume_listener(app: tauri::AppHandle) {
+    use std::sync::atomic::Ordering;
+    use std::sync::OnceLock;
+    use tauri::Emitter;
+    use windows::core::implement;
+    use windows::Win32::Media::Audio::Endpoints::{
+        IAudioEndpointVolume, IAudioEndpointVolumeCallback, IAudioEndpointVolumeCallback_Impl,
+    };
+    use windows::Win32::Media::Audio::{
+        eConsole, eRender, IMMDeviceEnumerator, MMDeviceEnumerator, AUDIO_VOLUME_NOTIFICATION_DATA,
+    };
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED,
+    };
+
+    static AUDIO_LISTENER_STARTED: OnceLock<()> = OnceLock::new();
+    if AUDIO_LISTENER_STARTED.set(()).is_err() {
+        return;
+    }
+
+    #[implement(IAudioEndpointVolumeCallback)]
+    struct VolumeCallback {
+        app: tauri::AppHandle,
+    }
+
+    impl IAudioEndpointVolumeCallback_Impl for VolumeCallback_Impl {
+        fn OnNotify(&self, pnotify: *mut AUDIO_VOLUME_NOTIFICATION_DATA) -> windows::core::Result<()> {
+            if pnotify.is_null() {
+                return Ok(());
+            }
+            if crate::core::state::is_dock_off()
+                || crate::core::state::DOCK_IS_LOCKED.load(Ordering::Relaxed)
+            {
+                return Ok(());
+            }
+            unsafe {
+                let data = &*pnotify;
+                let state = AudioState {
+                    volume: (data.fMasterVolume * 100.0).round().clamp(0.0, 100.0) as u32,
+                    muted: data.bMuted.as_bool(),
+                };
+                let _ = self.app.emit("audio:sync", &state);
+            }
+            Ok(())
+        }
+    }
+
+    std::thread::Builder::new()
+        .name("win32-audio-volume-listener".into())
+        .spawn(move || unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let mut active_ep: Option<(String, IAudioEndpointVolume, IAudioEndpointVolumeCallback)> =
+                None;
+
+            loop {
+                // Re-verify default audio output device every 12s (handles Bluetooth / HDMI switch)
+                let cur_id = CoCreateInstance::<_, IMMDeviceEnumerator>(
+                    &MMDeviceEnumerator,
+                    None,
+                    CLSCTX_ALL,
+                )
+                .ok()
+                .and_then(|en| en.GetDefaultAudioEndpoint(eRender, eConsole).ok())
+                .and_then(|dev| {
+                    let id = dev
+                        .GetId()
+                        .ok()
+                        .and_then(|pw| {
+                            let s = pw.to_string().ok();
+                            windows::Win32::System::Com::CoTaskMemFree(Some(pw.0 as *const _));
+                            s
+                        })
+                        .unwrap_or_default();
+                    Some((id, dev))
+                });
+
+                if let Some((id, dev)) = cur_id {
+                    let needs_rebind = active_ep
+                        .as_ref()
+                        .map(|(old_id, _, _)| old_id != &id)
+                        .unwrap_or(true);
+                    if needs_rebind {
+                        if let Some((_, old_ep, old_cb)) = active_ep.take() {
+                            let _ = old_ep.UnregisterControlChangeNotify(&old_cb);
+                        }
+                        if let Ok(ep) = dev.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None) {
+                            let cb: IAudioEndpointVolumeCallback =
+                                VolumeCallback { app: app.clone() }.into();
+                            if ep.RegisterControlChangeNotify(&cb).is_ok() {
+                                // Emit current volume immediately on bind / device switch
+                                let st = get_audio_state();
+                                let _ = app.emit("audio:sync", &st);
+                                active_ep = Some((id, ep, cb));
+                            }
+                        }
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_secs(12));
+            }
+        })
+        .ok();
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn spawn_audio_volume_listener(_app: tauri::AppHandle) {}
+
 #[cfg(target_os = "windows")]
 pub fn get_audio_state() -> AudioState {
     with_endpoint_volume(|ep| unsafe {

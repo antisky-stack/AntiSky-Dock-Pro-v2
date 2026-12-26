@@ -382,6 +382,10 @@ export interface ReminderItem {
 export interface ClipItem {
   t: string;
   pin: boolean;
+  kind?: "text" | "color" | "files" | "image";
+  color?: string;
+  files?: string[];
+  imageDataUrl?: string;
 }
 
 export interface CalendarState {

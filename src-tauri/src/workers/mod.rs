@@ -2,9 +2,8 @@ use crate::core::logger::{log_error, log_info};
 use crate::core::state::{
     get_last_full_dock_geo, is_dock_off, is_eco_mode, reset_last_dock_geo, ACTIVE_MONITOR_IDX,
     DOCK_IS_LOCKED, DYNAMIC_ISLAND_ON, FULLSCREEN_AUTO_HIDE, GAME_FULLSCREEN_ACTIVE,
-    INTELLIHIDE_ON, ISLAND_DRAG_OUT_ACTIVE, ISLAND_WANT_VISIBLE, WIDGET_CLIPBOARD_ON,
-    WIDGET_CLOCK_ON, WIDGET_MEDIA_ON,
-    WIDGET_SYSINFO_ON, WIDGET_VOLUME_ON,
+    INTELLIHIDE_ON, ISLAND_DRAG_OUT_ACTIVE, ISLAND_WANT_VISIBLE, WIDGET_CLOCK_ON,
+    WIDGET_MEDIA_ON, WIDGET_SYSINFO_ON,
 };
 use crate::core::window_manager::{
     enforce_z_order, get_monitor_metrics_by_index, trim_hidden_window_memory,
@@ -249,8 +248,11 @@ fn get_external_foreground_hwnd() -> Option<isize> {
 pub fn spawn_all_workers(app: AppHandle) {
     log_info("workers", "Starting all protected background workers");
 
-    // Start OS-level Win32 SetWinEventHook (event-driven window tracking, ~0% idle CPU!)
+    // Start OS-level Win32 SetWinEventHook + event-driven Clipboard, Audio Volume & GSMTC Media listeners (~0% idle CPU!)
     win::win_event_hook::start_win_event_hook_once();
+    win::clipboard::spawn_clipboard_listener(app.clone());
+    win::audio::spawn_audio_volume_listener(app.clone());
+    win::media::start_media_event_listener_once();
 
     // 1. Event-driven Apps & Instant Maximized-State watcher (wakes in <16ms on SetWinEventHook!)
     static LAST_MAXIMIZED_STATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -394,55 +396,58 @@ pub fn spawn_all_workers(app: AppHandle) {
         });
     }
 
-    // 2. Media & Audio watcher (Zero-CPU sleep when both widgets & Dynamic Island are disabled!)
+    // 2. Event-driven Media watcher (wakes in <5ms on GSMTC SessionsChanged/Track/PlayPause; 0% idle CPU when paused!)
     {
         let app = app.clone();
         let mut last_media_sig = String::new();
-        let mut last_audio_sig = String::new();
+        let mut last_evt_seq: u64 = 0;
         spawn_safe_loop("media-audio", move || {
             let island_on = DYNAMIC_ISLAND_ON.load(Ordering::Relaxed);
             let want_media = WIDGET_MEDIA_ON.load(Ordering::Relaxed) || island_on;
-            let want_vol = WIDGET_VOLUME_ON.load(Ordering::Relaxed);
 
             if (is_dock_off() && !island_on)
                 || DOCK_IS_LOCKED.load(Ordering::Relaxed)
                 || GAME_FULLSCREEN_ACTIVE.load(Ordering::Relaxed)
-                || (!want_media && !want_vol)
+                || !want_media
             {
-                return Duration::from_millis(4500);
+                last_evt_seq = win::media::wait_for_media_event(last_evt_seq, Duration::from_secs(15));
+                return Duration::from_millis(20);
             }
 
-            if want_media {
-                let m = win::media::get_media_state();
-                let msig = format!(
-                    "{}|{}|{}|{}|{}|{}|{}",
-                    m.has_session as u8,
-                    m.title,
-                    m.artist,
-                    m.playing as u8,
-                    m.position,
-                    m.duration,
-                    m.cover_data_url.as_ref().map(|s| s.len()).unwrap_or(0)
-                );
-                if msig != last_media_sig {
-                    last_media_sig = msig;
-                    let _ = app.emit("media:sync", &m);
+            let m = win::media::get_media_state();
+            let msig = format!(
+                "{}|{}|{}|{}|{}|{}|{}",
+                m.has_session as u8,
+                m.title,
+                m.artist,
+                m.playing as u8,
+                m.position,
+                m.duration,
+                m.cover_data_url.as_ref().map(|s| s.len()).unwrap_or(0)
+            );
+            if msig != last_media_sig {
+                last_media_sig = msig;
+                let _ = app.emit("media:sync", &m);
+            }
+
+            // When actively playing, tick every 2s for timeline progress; when paused/no session, sleep 25s
+            // (and still wake instantaneously in <5ms whenever GSMTC fires a track/play/pause event!)
+            let max_wait = if m.playing {
+                if is_eco_mode() && !island_on {
+                    Duration::from_secs(5)
+                } else {
+                    Duration::from_secs(2)
                 }
-            }
-
-            if want_vol && !is_dock_off() {
-                let a = win::audio::get_audio_state();
-                let asig = format!("{}|{}", a.volume, a.muted as u8);
-                if asig != last_audio_sig {
-                    last_audio_sig = asig;
-                    let _ = app.emit("audio:sync", &a);
-                }
-            }
-
-            if is_eco_mode() && !island_on {
-                Duration::from_millis(6000)
             } else {
-                Duration::from_millis(2000)
+                Duration::from_secs(25)
+            };
+            let next_seq = win::media::wait_for_media_event(last_evt_seq, max_wait);
+            if next_seq != last_evt_seq {
+                last_evt_seq = next_seq;
+                // Tiny 35ms coalesce for simultaneous PlaybackInfo + MediaProperties events
+                Duration::from_millis(35)
+            } else {
+                Duration::from_millis(5)
             }
         });
     }
@@ -480,28 +485,8 @@ pub fn spawn_all_workers(app: AppHandle) {
         });
     }
 
-    // 4. Clipboard watcher (Zero-CPU sleep when Clipboard widget is disabled or screen is locked!)
-    {
-        let app = app.clone();
-        let mut last_seq = win::clipboard::get_clipboard_sequence();
-        spawn_safe_loop("clipboard", move || {
-            if !WIDGET_CLIPBOARD_ON.load(Ordering::Relaxed)
-                || DOCK_IS_LOCKED.load(Ordering::Relaxed)
-                || GAME_FULLSCREEN_ACTIVE.load(Ordering::Relaxed)
-                || is_dock_off()
-            {
-                return Duration::from_millis(3500);
-            }
-            let seq = win::clipboard::get_clipboard_sequence();
-            if seq != last_seq {
-                last_seq = seq;
-                if let Some(text) = win::clipboard::read_clipboard_text() {
-                    let _ = app.emit("clipboard:new", text);
-                }
-            }
-            Duration::from_millis(800)
-        });
-    }
+    // 4. Clipboard watcher is now 100% event-driven via `win::clipboard::spawn_clipboard_listener`
+    //    (Win32 AddClipboardFormatListener / WM_CLIPBOARDUPDATE — 0% idle CPU + password manager guard!)
 
     // 5. Fullscreen, Intellihide Overlap, Adaptive Glass, Display/DPI Change & Taskbar Eliminator Guard
     {

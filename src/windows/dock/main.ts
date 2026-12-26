@@ -468,6 +468,53 @@ void safeListen<{ tabs?: TabItem[] }>("browser:tabs", (payload) => {
   }
 });
 
+void safeListen<
+  | string
+  | {
+      kind?: "text" | "color" | "files" | "image";
+      text?: string;
+      color?: string | null;
+      files?: string[] | null;
+      imageDataUrl?: string | null;
+    }
+>("clipboard:new", (raw) => {
+  const item =
+    typeof raw === "string"
+      ? { t: raw.trim(), pin: false, kind: "text" as const }
+      : {
+          t: (raw?.text || "").trim(),
+          pin: false,
+          kind: raw?.kind || "text",
+          ...(raw?.color ? { color: raw.color } : {}),
+          ...(Array.isArray(raw?.files) && raw.files.length ? { files: raw.files } : {}),
+          ...(raw?.imageDataUrl ? { imageDataUrl: raw.imageDataUrl } : {}),
+        };
+  if (!item.t) return;
+  const dedupKey = item.imageDataUrl
+    ? `img:${item.imageDataUrl.slice(-40)}`
+    : item.files?.length
+      ? `files:${item.files.join("|").toLowerCase()}`
+      : item.t;
+  const existingIdx = store.clips.findIndex((c) => {
+    const k = c.imageDataUrl
+      ? `img:${c.imageDataUrl.slice(-40)}`
+      : c.files?.length
+        ? `files:${c.files.join("|").toLowerCase()}`
+        : c.t;
+    return k === dedupKey;
+  });
+  if (existingIdx >= 0) {
+    const prev = store.clips.splice(existingIdx, 1)[0];
+    item.pin = Boolean(prev.pin);
+  }
+  store.clips.unshift(item);
+  if (store.clips.length > 20) {
+    store.clips.length = 20;
+  }
+  store.schedulePersist();
+  void safeEmit("clips:sync", store.clips);
+});
+
 void safeListen<CalendarState>("calendar:update", (nextCal) => {
   store.calendar.notes = nextCal.notes;
   store.calendar.rem = nextCal.rem;

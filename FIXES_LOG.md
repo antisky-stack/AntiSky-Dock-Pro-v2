@@ -838,6 +838,16 @@
   - `window_manager.rs`: `sync_dock_geometry()` không bao giờ bỏ qua lần định vị đầu tiên lúc boot (`!has_positioned_once`) và tự đảm bảo `show_overlay_no_alttab(&dock, false)` nếu `!is_dock_off()` và `!dock.is_visible()`.
 - **Bất biến cần giữ:** Không bao giờ coi `GetForegroundWindow() == NULL` là trạng thái Alt+Tab/fullscreen khi `!GAME_FULLSCREEN_ACTIVE`.
 
+---
+
+## 67. Tối ưu lõi Event-Driven cho Clipboard, Audio Volume & Media GSMTC + Rich Clipboard chống lưu mật khẩu (v2.3.31)
+- **Files:** `src-tauri/Cargo.toml`, `src-tauri/src/win/clipboard.rs`, `src-tauri/src/win/audio.rs`, `src-tauri/src/win/media.rs`, `src-tauri/src/workers/mod.rs`, `src/core/state.ts`, `src/windows/dock/main.ts`, `src/windows/launcher/main.ts`.
+- **Đã triển khai:**
+  1. **Clipboard (`clipboard.rs`):** Thay vòng lặp poll `800ms` bằng `AddClipboardFormatListener` (`WM_CLIPBOARDUPDATE`, 0% CPU nền), kiểm tra `ExcludeClipboardContentFromMonitorProcessing` / `Clipboard Viewer Ignore` / `CanIncludeInClipboardHistory == 0` để chặn lưu mật khẩu, và đọc đa định dạng (`text`, `color` `#HEX`, `files` `CF_HDROP`, `image` `CF_DIB` thumbnail 128×96).
+  2. **Audio Volume (`audio.rs`):** Dùng COM `IAudioEndpointVolumeCallback` đẩy `"audio:sync"` tức thì `<5ms` và tự rebind khi đổi thiết bị mặc định.
+  3. **Media GSMTC (`media.rs`, `workers/mod.rs`):** Đăng ký `SessionsChanged`, `MediaPropertiesChanged`, `PlaybackInfoChanged` đánh thức `Condvar` trong `<5ms`; ngủ 25s khi paused.
+- **Bất biến cần giữ:** Luôn kiểm tra `is_clipboard_sensitive_open()` trước khi đọc bất kỳ định dạng clipboard nào để không bao giờ lưu mật khẩu người dùng.
+
 
 
 

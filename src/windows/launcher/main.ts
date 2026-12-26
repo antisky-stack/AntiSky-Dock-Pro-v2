@@ -474,24 +474,55 @@ function buildResults(): void {
     });
   }
 
-  // 3c. Clipboard history
+  // 3c. Rich Clipboard history (Text, #HEX Color swatches, Image thumbnails, Copied Files)
+  // Triggered on any search query OR by typing "clip" / "cb" to list recent history!
   if (ql) {
-    clips
-      .filter((c) => c.t.toLowerCase().includes(ql))
-      .slice(0, 4)
-      .forEach((c) => {
-        out.push({
-          title: c.t.slice(0, 72),
-          sub: "Bấm Enter để chép lại vào Clipboard",
-          iconHtml: c.pin ? "📌" : "📋",
-          badge: "Clipboard",
-          run: () => {
-            void setClipboardText(c.t);
-            navigator.clipboard?.writeText(c.t).catch(() => {});
-            void toggleLauncherWindow(false);
-          },
-        });
+    const showAllClips = ql === "clip" || ql === "cb" || ql === "clipboard";
+    const matchedClips = showAllClips
+      ? clips.slice(0, 8)
+      : clips.filter(
+          (c) =>
+            c.t.toLowerCase().includes(ql) ||
+            (c.color && c.color.toLowerCase().includes(ql)) ||
+            (c.files && c.files.some((f) => f.toLowerCase().includes(ql)))
+        ).slice(0, 5);
+    matchedClips.forEach((c) => {
+      const iconHtml =
+        c.kind === "color" && c.color
+          ? `<span style="display:inline-block;width:16px;height:16px;border-radius:4px;background:${esc(c.color)};border:1px solid rgba(255,255,255,0.4);box-shadow:0 0 6px ${esc(c.color)}66"></span>`
+          : c.kind === "image" && c.imageDataUrl
+            ? `<img src="${esc(c.imageDataUrl)}" alt="" style="width:24px;height:18px;object-fit:cover;border-radius:4px" />`
+            : c.kind === "files"
+              ? "📁"
+              : c.pin
+                ? "📌"
+                : "📋";
+      const badge =
+        c.kind === "color"
+          ? "Màu"
+          : c.kind === "image"
+            ? "Ảnh"
+            : c.kind === "files"
+              ? "Tệp"
+              : "Clipboard";
+      const copyVal = c.files?.length ? c.files.join("\n") : c.t;
+      out.push({
+        title: c.t.slice(0, 72),
+        sub:
+          c.kind === "files" && c.files?.length
+            ? `Đường dẫn: ${c.files[0].slice(0, 64)}`
+            : c.kind === "image"
+              ? "Ảnh đã sao chép gần đây (lưu cục bộ, tự bỏ qua mật khẩu)"
+              : "Bấm Enter để chép lại vào Clipboard",
+        iconHtml,
+        badge,
+        run: () => {
+          void setClipboardText(copyVal);
+          navigator.clipboard?.writeText(copyVal).catch(() => {});
+          void toggleLauncherWindow(false);
+        },
       });
+    });
   }
 
   // 4. User Macros
