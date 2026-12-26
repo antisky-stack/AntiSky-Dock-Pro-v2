@@ -10,12 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.26";
+export const APP_VERSION = "2.3.27";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🛡️ Bịt kín 6 trường hợp biên khi chơi Game & Alt+Tab (v2.3.26)",
-  "- **Chống bấm nhầm phím tắt văng game (`hotkey.rs`):** Khóa `Alt+V`, `Alt+P`, `Alt+D`, `Alt+Space`... khi đang ở trong game fullscreen, nhưng **vẫn giữ** `Alt+S` (chụp màn hình GDI User-Mode an toàn), `Alt+G` (Game Mode) và `Ctrl+Alt+Shift+T` (cứu hộ).",
-  "- **Ổn định tuyệt đối cho Game & Đa màn hình:** Chặn `sync_dock_geometry` & `sync_desktop_widget` khi đang trong game / giữ `Alt+Tab`, tự phục hồi cờ `GAME_FULLSCREEN_ACTIVE` khi lướt qua game < 500ms, bỏ qua game đã thu nhỏ (`IsIconic`) và kiểm tra đúng màn hình đặt Dock cho `QUNS_RUNNING_D3D_FULL_SCREEN` (game màn 1 không ẩn oan Dock ở màn 2).",
+  "### 🎮 Chụp & Dịch Game tức thì sang Tiếng Việt (`Alt+T`) & sửa lỗi không tắt được Cài đặt / Dr. Doom (v2.3.27)",
+  "- **Chế độ Chụp & Dịch Game tức thì (`Alt+T`):** Hoạt động ngay cả trong game (dùng GDI User-Mode an toàn Anti-Cheat) — bấm `Alt+T`, kéo khung ngắm khoanh vùng hội thoại/nhiệm vụ/kỹ năng và thả chuột là **tự động dịch ngay sang Tiếng Việt** trên thẻ HUD Gaming kính mờ (hỗ trợ 🔄 Dịch vùng khác, 🔊 Đọc to tiếng Việt, 📋 Copy, Hỏi thêm AI, `Esc`/Chuột phải quay lại game ngay).",
+  "- **Sửa triệt để lỗi không tắt được Cài đặt (`×`) và `☠ Dr. Doom`:** Chuyển đóng Cài đặt sang Win32 `hide_overlay_now(SW_HIDE)`, đưa `Dr. Doom` lên trước chốt `hasHydratedState` và nâng cấp `quit_dock_app` ẩn ngay mọi cửa sổ rồi thoát sạch không bị kẹt.",
 ].join("\n");
 
 export interface NavGroup {

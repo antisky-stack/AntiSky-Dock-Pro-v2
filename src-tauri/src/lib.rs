@@ -434,6 +434,7 @@ pub fn run() {
             commands::windows::show_media_popup,
             commands::windows::start_screenshot_snip,
             commands::windows::start_color_picker,
+            commands::windows::start_game_translate,
             commands::windows::get_snip_mode,
             commands::windows::get_latest_screenshot,
             commands::windows::clear_latest_screenshot,

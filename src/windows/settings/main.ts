@@ -313,7 +313,7 @@ function drawS(resetScroll = false): void {
     `<span class="sp-logo"><svg viewBox="0 0 24 24"><path d="M3 15h18v4H3zM7 9h10v3H7z"/></svg></span>` +
     `<strong>Cài đặt antiSky Dock</strong><span class="sp-bdg">PRO</span>` +
     `<span class="sp-ver">v${esc(updateResult?.currentVersion || APP_VERSION)}</span>` +
-    `<button class="set-x" data-x="1" title="Đóng"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` +
+    `<button type="button" class="set-x" data-x="1" title="Đóng (Esc)"><svg viewBox="0 0 24 24" style="pointer-events:none"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` +
     `</div>` +
     `<div class="set-main">` +
     `<aside class="set-nav">` +
@@ -349,7 +349,11 @@ function drawS(resetScroll = false): void {
 
 cd.addEventListener("mousedown", (e) => {
   const target = e.target as HTMLElement | null;
-  if (target?.closest("#drag-head") && !target.closest("[data-x]") && isTauri()) {
+  if (target?.closest("[data-x]")) {
+    e.stopPropagation();
+    return;
+  }
+  if (target?.closest("#drag-head") && isTauri()) {
     void getCurrentWindow().startDragging();
   }
 });
@@ -369,7 +373,19 @@ cd.addEventListener("click", (e) => {
     return;
   }
   if (target?.closest("[data-x]")) {
+    e.preventDefault();
+    e.stopPropagation();
     void toggleSettingsWindow(false);
+    if (isTauri()) {
+      void getCurrentWindow().hide().catch(() => {});
+    }
+    return;
+  }
+
+  if (target?.closest("[data-doom]")) {
+    e.preventDefault();
+    e.stopPropagation();
+    void quitDockApp();
     return;
   }
 
@@ -979,11 +995,6 @@ cd.addEventListener("click", (e) => {
       body: model ? `Model: ${model} · Bấm Alt+Space để chat ngay` : "Đang tải danh sách model…",
       urgency: "info",
     });
-    return;
-  }
-
-  if (t.dataset.doom) {
-    void quitDockApp();
     return;
   }
 

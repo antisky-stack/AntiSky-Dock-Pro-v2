@@ -866,7 +866,7 @@ pub fn position_and_show_settings(app: &AppHandle, open: Option<bool>) -> Result
         None => !win.is_visible().unwrap_or(false),
     };
     if !should_open {
-        let _ = win.hide();
+        win::vibrancy::hide_overlay_now(&win);
         trim_hidden_window_memory(app, &win);
         enforce_z_order(app);
         return Ok(());

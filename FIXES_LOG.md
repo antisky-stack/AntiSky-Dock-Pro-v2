@@ -785,6 +785,27 @@
   5. **Chặn `IsIconic(fg)`** trong `is_fullscreen_active_on_monitor()` để game đã thu nhỏ không bị nhận nhầm là đang fullscreen.
   6. **Đa màn hình (`QUNS_RUNNING_D3D_FULL_SCREEN`):** kiểm tra tọa độ tâm cửa sổ `fg` có thực sự nằm trên màn hình đặt Dock không trước khi ẩn Dock (game màn 1 không ẩn oan Dock ở màn 2).
 
+---
+
+## 65. Thêm chế độ Chụp & Dịch Game tức thì sang Tiếng Việt (`Alt+T`) với giao diện HUD Gaming
+- **Files:** `src-tauri/src/commands/windows/media_tools.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/win/hotkey.rs`, `snip.html`, `src/windows/snip/main.ts`, `src/windows/settings/tabs/shortcuts.ts`.
+- **Tính năng mới:**
+  1. **Phím tắt toàn cục `Alt+T` (`start_game_translate`):** hoạt động ngay cả khi đang chơi game (dùng GDI User-Mode thuần an toàn Anti-Cheat), mở thẳng lớp phủ `overlayMode: "translate"`.
+  2. **1 bước siêu tốc:** Kéo khung ngắm góc phát sáng xanh ngọc quanh đoạn hội thoại / nhiệm vụ / kỹ năng / trang bị → **thả chuột là tự động dịch ngay sang Tiếng Việt** (prompt chuyên tối ưu cho game, in đậm tên kỹ năng/nhiệm vụ/vật phẩm).
+  3. **Thẻ dịch Gaming HUD kính mờ cao cấp (`#snip-tr-card`):** hiệu ứng shimmer lúc đang dịch, hiển thị định dạng rõ nét, kéo di chuyển tự do, hỗ trợ **🔄 Dịch vùng khác** (hoặc kéo khoanh thẳng vùng mới không cần bấm lại `Alt+T`), **🔊 Đọc to tiếng Việt** (Web Speech API), **📋 Copy**, ô **Hỏi thêm AI** về nhiệm vụ/kỹ năng, và bấm **`Esc` hoặc Chuột phải** để đóng quay lại game ngay lập tức.
+  4. Hiển thị bảng phím tắt hệ thống có sẵn (kèm `Alt+T`) trong `Cài đặt → Phím tắt`.
+
+---
+
+## 66. Sửa lỗi không tắt được cửa sổ Cài đặt (`×`) và nút `☠ Dr. Doom`
+- **Files:** `src-tauri/src/commands/windows/mod.rs`, `src-tauri/src/core/window_manager.rs`, `src-tauri/src/commands/system.rs`, `src/windows/settings/main.ts`.
+- **Nguyên nhân:**
+  1. `toggle_settings_window(false)` và `position_and_show_settings(false)` trước đây chỉ gọi `win.hide()` của Tao thay vì `win::vibrancy::hide_overlay_now(&win)` (gọi thẳng Win32 `ShowWindow(SW_HIDE)`), nên khi cửa sổ được hiện qua Win32 `bring_popup_above_dock` thì `win.hide()` có thể bị lệch trạng thái và không ẩn cửa sổ.
+  2. Nút `☠ Dr. Doom` (`[data-doom]`) nằm phía sau chốt chặn `if (!hasHydratedState) return;` trong `settings/main.ts` nên nếu mở Cài đặt khi chưa đồng bộ xong state thì bấm Dr. Doom không có tác dụng; đồng thời `quit_dock_app` chạy `sleep(120ms)` + `remove_appbar()` đồng bộ trên luồng chính IPC.
+- **Đã sửa:**
+  1. Đổi cả `toggle_settings_window(false)` và `position_and_show_settings(false)` sang `win::vibrancy::hide_overlay_now(&win)` + `trim_hidden_window_memory`, thêm `type="button"` + `pointer-events: none` trên SVG của `.set-x` và `stopPropagation` trên `mousedown`.
+  2. Đưa `[data-doom]` lên xử lý trực tiếp ngay cạnh `[data-x]` (trước `hasHydratedState`), và nâng cấp `quit_dock_app` ẩn ngay lập tức mọi cửa sổ bằng Win32 `SW_HIDE`, dọn AppBar/Taskbar trên luồng nền rồi `app.exit(0)` + fallback `std::process::exit(0)` sau 450ms.
+
 
 
 

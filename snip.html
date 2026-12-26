@@ -44,6 +44,85 @@
       user-select: text; -webkit-user-select: text;
     }
     #sn-ai-q:focus { border-color: #a78bfa; }
+
+    /* ===== Game Instant-Translate HUD (Alt+T) ===== */
+    #snip-dim.tr-mode {
+      background: linear-gradient(135deg, rgba(8, 20, 32, 0.92), rgba(10, 30, 38, 0.92));
+      border: 1px solid rgba(56, 232, 198, 0.48);
+      color: #e6fff9;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), 0 0 24px rgba(56, 232, 198, 0.16);
+      font-weight: 600;
+      letter-spacing: 0.15px;
+    }
+    #snip-tr-card {
+      position: fixed; display: none; flex-direction: column; gap: 10px;
+      width: 460px; max-width: calc(100vw - 24px); max-height: min(500px, calc(100vh - 32px));
+      padding: 14px 16px; border-radius: 18px;
+      background: linear-gradient(160deg, rgba(11, 17, 29, 0.96), rgba(8, 13, 24, 0.97));
+      border: 1px solid rgba(56, 232, 198, 0.42);
+      box-shadow: 0 22px 58px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.06) inset, 0 0 32px rgba(56, 232, 198, 0.14);
+      backdrop-filter: blur(18px);
+      color: #f1f5f9; z-index: 45;
+      animation: trCardPop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes trCardPop {
+      from { opacity: 0; transform: translateY(8px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .tr-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      cursor: grab; padding-bottom: 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    }
+    .tr-head:active { cursor: grabbing; }
+    .tr-title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .tr-badge {
+      padding: 3px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      background: linear-gradient(135deg, rgba(56, 232, 198, 0.22), rgba(56, 189, 248, 0.22));
+      border: 1px solid rgba(56, 232, 198, 0.45); color: #7efce4; white-space: nowrap;
+    }
+    .tr-model { font-size: 11px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tr-acts { display: flex; align-items: center; gap: 4px; flex: none; }
+    .tr-btn {
+      height: 27px; padding: 0 9px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.06); color: #e2e8f0; font: 600 11.5px/1 inherit;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+      transition: background 0.14s, border-color 0.14s, transform 0.1s; white-space: nowrap;
+    }
+    .tr-btn:hover { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.24); }
+    .tr-btn:active { transform: scale(0.96); }
+    .tr-btn.pri {
+      background: linear-gradient(135deg, rgba(56, 232, 198, 0.22), rgba(56, 189, 248, 0.24));
+      border-color: rgba(56, 232, 198, 0.5); color: #99ffec;
+    }
+    .tr-btn.pri:hover { background: linear-gradient(135deg, rgba(56, 232, 198, 0.34), rgba(56, 189, 248, 0.34)); }
+    .tr-body {
+      flex: 1; min-height: 74px; max-height: 310px; overflow-y: auto;
+      padding: 12px 14px; border-radius: 12px;
+      background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 14px; line-height: 1.62; color: #f8fafc;
+      word-break: break-word; user-select: text; -webkit-user-select: text;
+    }
+    .tr-body strong { color: #7efce4; font-weight: 700; }
+    .tr-body ul { margin: 4px 0 4px 18px; padding: 0; }
+    .tr-body li { margin-bottom: 4px; }
+    .tr-body p { margin: 0 0 6px; }
+    .tr-body p:last-child { margin-bottom: 0; }
+    .tr-skel { display: flex; flex-direction: column; gap: 8px; padding: 4px 0; }
+    .tr-skel i {
+      display: block; height: 12px; border-radius: 6px;
+      background: linear-gradient(90deg, rgba(255,255,255,0.06) 25%, rgba(56,232,198,0.22) 50%, rgba(255,255,255,0.06) 75%);
+      background-size: 200% 100%; animation: trShimmer 1.2s infinite linear;
+    }
+    @keyframes trShimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+    .tr-foot { display: flex; align-items: center; gap: 6px; }
+    #tr-q {
+      flex: 1; height: 32px; padding: 0 11px; border-radius: 9px;
+      background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #f8fafc; font: inherit; font-size: 12.5px; outline: none;
+      user-select: text; -webkit-user-select: text;
+    }
+    #tr-q:focus { border-color: #38e8c6; }
+    .tr-hint { font-size: 11px; color: #7c8ea8; display: flex; justify-content: space-between; align-items: center; }
   </style>
 </head>
 <body>
@@ -82,6 +161,29 @@
     <div class="sn-ai-foot">
       <input id="sn-ai-q" type="text" placeholder="Hỏi thêm về vùng ảnh này rồi nhấn Enter…" />
       <button type="button" class="sn-btn ai" id="sn-ai-send">Gửi</button>
+    </div>
+  </div>
+  <div id="snip-tr-card">
+    <div class="tr-head" id="tr-drag-handle" title="Giữ & kéo để di chuyển khung dịch">
+      <div class="tr-title-wrap">
+        <span class="tr-badge">🎮 Dịch Game · VI</span>
+        <span class="tr-model" id="tr-model">Gemini Vision</span>
+      </div>
+      <div class="tr-acts">
+        <button type="button" class="tr-btn pri" id="tr-reselect" title="Khoanh vùng khác để dịch tiếp">🔄 Dịch tiếp</button>
+        <button type="button" class="tr-btn" id="tr-speak" title="Đọc to bản dịch tiếng Việt">🔊</button>
+        <button type="button" class="tr-btn" id="tr-copy" title="Sao chép bản dịch">📋 Copy</button>
+        <button type="button" class="tr-btn" id="tr-close" title="Đóng và quay về game (Esc)">✕</button>
+      </div>
+    </div>
+    <div class="tr-body" id="tr-body"></div>
+    <div class="tr-foot">
+      <input id="tr-q" type="text" placeholder="Hỏi thêm về nhiệm vụ / kỹ năng này rồi Enter…" />
+      <button type="button" class="tr-btn pri" id="tr-send">Hỏi AI</button>
+    </div>
+    <div class="tr-hint">
+      <span>Kéo khoanh vùng khác bất kỳ để dịch tiếp</span>
+      <span>Esc / Chuột phải để về game</span>
     </div>
   </div>
   <script type="module" src="/src/windows/snip/main.ts"></script>

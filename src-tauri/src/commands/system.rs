@@ -152,18 +152,28 @@ pub fn is_running_as_admin() -> bool {
 
 #[tauri::command]
 pub fn quit_dock_app(app: AppHandle) {
-    let _ = app.emit("dock:flush-state", ());
-    std::thread::sleep(std::time::Duration::from_millis(120));
-    crate::core::state::release_instance_mutex();
-    crate::win::appbar::remove_appbar();
-    if crate::win::taskbar::is_taskbar_hidden() {
-        crate::win::taskbar::restore_windows_taskbar();
+    use tauri::Manager;
+    // Immediately hide visible UI windows via direct Win32 SW_HIDE so the user gets instant feedback
+    for lbl in ["settings", "dock", "island", "contextmenu", "preview", "launcher", "snip", "videoplayer"] {
+        if let Some(w) = app.get_webview_window(lbl) {
+            crate::win::vibrancy::hide_overlay_now(&w);
+        }
     }
-    std::thread::spawn(|| {
-        std::thread::sleep(std::time::Duration::from_millis(1200));
+    crate::commands::windows::hide_all_desktop_widgets(&app);
+    let _ = app.emit("dock:flush-state", ());
+
+    let app_c = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        crate::core::state::release_instance_mutex();
+        crate::win::appbar::remove_appbar();
+        if crate::win::taskbar::is_taskbar_hidden() {
+            crate::win::taskbar::restore_windows_taskbar();
+        }
+        app_c.exit(0);
+        std::thread::sleep(std::time::Duration::from_millis(450));
         std::process::exit(0);
     });
-    app.exit(0);
 }
 
 #[tauri::command]

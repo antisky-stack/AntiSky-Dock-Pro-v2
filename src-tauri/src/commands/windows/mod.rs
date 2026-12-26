@@ -77,7 +77,8 @@ pub fn toggle_settings_window(app: AppHandle, open: Option<bool>) -> Result<(), 
         };
         if !should_open {
             SETTINGS_PENDING_SHOW.store(false, Ordering::SeqCst);
-            let _ = win.hide();
+            win::vibrancy::hide_overlay_now(&win);
+            trim_hidden_window_memory(&app, &win);
             schedule_settings_idle_destroy(&app);
             enforce_z_order(&app);
             let _ = app.emit("popup:visibility", serde_json::json!({ "label": "settings", "open": false }));

@@ -3,6 +3,14 @@ import { esc, type MacroType, type ShortcutItem } from "../../../core/state";
 export function renderShortcutsTab(SC_LIST: ShortcutItem[], macroTypeSelected: MacroType): string {
   return (
     `<div class="sp-ph"><span class="sp-ic" style="--c:#ff7ab6">⌨️</span><div><h1>Phím tắt</h1><p>Phím tắt toàn cục và macro gắn lên Dock</p></div></div>` +
+    `<section class="sp-card"><h3>Phím tắt hệ thống có sẵn</h3>` +
+    `<div class="sp-mcs" style="padding:8px 14px 12px">` +
+    `<div class="sp-mc"><div class="sp-rt"><b>🎮 Chụp &amp; Dịch Game tức thì (Tiếng Việt)</b><small>Hoạt động ngay cả trong game · Khoanh vùng tự dịch ngay</small></div><kbd>Alt+T</kbd></div>` +
+    `<div class="sp-mc"><div class="sp-rt"><b>📸 Chụp màn hình (Lightshot + Dịch/Hỏi AI)</b><small>Chụp, vẽ mũi tên, copy hoặc lưu PNG</small></div><kbd>Alt+S</kbd></div>` +
+    `<div class="sp-mc"><div class="sp-rt"><b>🎮 Bật/tắt nhanh Chế độ Game</b><small>Đổi qua lại hồ sơ Làm việc ↔ Chơi game</small></div><kbd>Alt+G</kbd></div>` +
+    `<div class="sp-mc"><div class="sp-rt"><b>🎨 Chấm mã màu màn hình</b><small>Copy #HEX / RGB bất kỳ điểm ảnh nào</small></div><kbd>Alt+P</kbd></div>` +
+    `<div class="sp-mc"><div class="sp-rt"><b>🆘 Khôi phục Taskbar Windows khẩn cấp</b><small>Luôn hoạt động mọi lúc</small></div><kbd>Ctrl+Alt+Shift+T</kbd></div>` +
+    `</div></section>` +
     `<section class="sp-card"><h3>Thêm phím Macro mới</h3>` +
     `<div class="sp-frm"><input id="m-name" class="sp-in" placeholder="Tên nút (vd: Máy tính, GitHub…)" /><input id="m-key" class="sp-in" placeholder="Phím tắt (vd: Alt+1)" /></div>` +
     `<div class="sp-frm"><div class="sp-seg">` +

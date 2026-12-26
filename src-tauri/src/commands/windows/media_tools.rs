@@ -93,6 +93,11 @@ pub fn start_color_picker(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn start_game_translate(app: AppHandle) -> Result<(), String> {
+    launch_snip_overlay(app, "translate")
+}
+
+#[tauri::command]
 pub fn get_latest_screenshot() -> String {
     win::screenshot::get_latest_capture()
 }

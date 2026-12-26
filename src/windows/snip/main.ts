@@ -12,6 +12,13 @@ const aiTitle = document.querySelector<HTMLElement>("#sn-ai-title")!;
 const aiBody = document.querySelector<HTMLElement>("#sn-ai-body")!;
 const aiInput = document.querySelector<HTMLInputElement>("#sn-ai-q")!;
 const aiCopyBtn = document.querySelector<HTMLButtonElement>("#sn-ai-copy")!;
+const trCard = document.querySelector<HTMLElement>("#snip-tr-card")!;
+const trBody = document.querySelector<HTMLElement>("#tr-body")!;
+const trModelEl = document.querySelector<HTMLElement>("#tr-model")!;
+const trInput = document.querySelector<HTMLInputElement>("#tr-q")!;
+const trCopyBtn = document.querySelector<HTMLButtonElement>("#tr-copy")!;
+const trSpeakBtn = document.querySelector<HTMLButtonElement>("#tr-speak")!;
+const trDragHandle = document.querySelector<HTMLElement>("#tr-drag-handle")!;
 
 let geminiApiKey = "";
 let geminiModel = "gemini-2.5-flash";
@@ -38,11 +45,13 @@ interface Shape {
   pts: Array<{ x: number; y: number }>;
 }
 
-let overlayMode: "snip" | "picker" = "snip";
+let overlayMode: "snip" | "picker" | "translate" = "snip";
 let tool: Tool = "select";
 let color = "#ef4444";
 let sel: { x: number; y: number; w: number; h: number } | null = null;
 let draggingSel = false;
+let trCardDragging = false;
+let trCardDragOff = { x: 0, y: 0 };
 let drawingShape: Shape | null = null;
 let startX = 0;
 let startY = 0;
@@ -246,19 +255,93 @@ function redraw(): void {
     return;
   }
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+  ctx.fillStyle = overlayMode === "translate" ? "rgba(4, 10, 18, 0.36)" : "rgba(0, 0, 0, 0.45)";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   if (sel && sel.w > 2 && sel.h > 2) {
     ctx.clearRect(sel.x, sel.y, sel.w, sel.h);
-    ctx.strokeStyle = "#4fc0ff";
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(sel.x + 0.5, sel.y + 0.5, sel.w - 1, sel.h - 1);
+    if (overlayMode === "translate") {
+      // Sleek gaming HUD corner brackets + glowing cyan/emerald border
+      ctx.save();
+      ctx.strokeStyle = "rgba(56, 232, 198, 0.85)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(sel.x + 0.5, sel.y + 0.5, sel.w - 1, sel.h - 1);
+      const cl = Math.min(18, Math.max(8, Math.min(sel.w, sel.h) * 0.25));
+      ctx.strokeStyle = "#7efce4";
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      const x1 = sel.x, y1 = sel.y, x2 = sel.x + sel.w, y2 = sel.y + sel.h;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1 + cl); ctx.lineTo(x1, y1); ctx.lineTo(x1 + cl, y1);
+      ctx.moveTo(x2 - cl, y1); ctx.lineTo(x2, y1); ctx.lineTo(x2, y1 + cl);
+      ctx.moveTo(x1, y2 - cl); ctx.lineTo(x1, y2); ctx.lineTo(x1 + cl, y2);
+      ctx.moveTo(x2 - cl, y2); ctx.lineTo(x2, y2); ctx.lineTo(x2, y2 - cl);
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      ctx.strokeStyle = "#4fc0ff";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(sel.x + 0.5, sel.y + 0.5, sel.w - 1, sel.h - 1);
+    }
   }
   drawShapes(ctx);
 }
 
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function renderFormattedTranslation(raw: string): string {
+  const lines = raw.trim().split(/\r?\n/);
+  const out: string[] = [];
+  let inList = false;
+  const inlineFmt = (line: string) =>
+    escapeHtml(line)
+      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/`([^`]+)`/g, "<strong>$1</strong>");
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      if (inList) {
+        out.push("</ul>");
+        inList = false;
+      }
+      continue;
+    }
+    const bullet = trimmed.match(/^[-*•]\s+(.*)$/);
+    if (bullet) {
+      if (!inList) {
+        out.push("<ul>");
+        inList = true;
+      }
+      out.push(`<li>${inlineFmt(bullet[1])}</li>`);
+    } else {
+      if (inList) {
+        out.push("</ul>");
+        inList = false;
+      }
+      out.push(`<p>${inlineFmt(trimmed)}</p>`);
+    }
+  }
+  if (inList) out.push("</ul>");
+  return out.join("") || `<p>${escapeHtml(raw)}</p>`;
+}
+
+function stopSpeech(): void {
+  try {
+    window.speechSynthesis?.cancel();
+  } catch {
+    // ignore
+  }
+  if (trSpeakBtn) trSpeakBtn.textContent = "🔊";
+}
+
 function closeSnip(): void {
+  stopSpeech();
   sel = null;
   shapes = [];
   drawingShape = null;
@@ -268,10 +351,99 @@ function closeSnip(): void {
   aiBusy = false;
   bar.style.display = "none";
   aiPanel.style.display = "none";
+  trCard.style.display = "none";
   sizeBadge.style.display = "none";
   bgImg.removeAttribute("src");
   void safeInvoke("clear_latest_screenshot");
   void safeInvoke("hide_window", { label: "snip" });
+}
+
+function positionTrCard(): void {
+  trCard.style.display = "flex";
+  const pw = trCard.offsetWidth || 460;
+  const ph = trCard.offsetHeight || 220;
+  let left = Math.round((window.innerWidth - pw) / 2);
+  let top = Math.round((window.innerHeight - ph) / 2);
+  if (sel) {
+    if (sel.y + sel.h + ph + 18 < window.innerHeight) {
+      left = Math.max(12, Math.min(window.innerWidth - pw - 12, sel.x));
+      top = sel.y + sel.h + 12;
+    } else if (sel.y - ph - 18 > 10) {
+      left = Math.max(12, Math.min(window.innerWidth - pw - 12, sel.x));
+      top = sel.y - ph - 12;
+    } else if (sel.x + sel.w + pw + 18 < window.innerWidth) {
+      left = sel.x + sel.w + 12;
+      top = Math.max(12, Math.min(window.innerHeight - ph - 12, sel.y));
+    } else if (sel.x - pw - 18 > 10) {
+      left = sel.x - pw - 12;
+      top = Math.max(12, Math.min(window.innerHeight - ph - 12, sel.y));
+    }
+  }
+  trCard.style.left = `${left}px`;
+  trCard.style.top = `${top}px`;
+}
+
+async function runGameTranslate(customQuestion?: string): Promise<void> {
+  if (aiBusy) return;
+  stopSpeech();
+  if (!geminiApiKey) await refreshGeminiConfig();
+  if (!lastCroppedB64) {
+    const b64 = captureCroppedJpegBase64();
+    if (!b64) return;
+    lastCroppedB64 = b64;
+  }
+
+  trModelEl.textContent = geminiModel;
+  positionTrCard();
+
+  if (!geminiApiKey) {
+    lastAiText = "";
+    trBody.innerHTML =
+      `<p><strong>Chưa cấu hình Gemini API Key.</strong></p>` +
+      `<p>Vào <strong>Cài đặt → Gemini AI</strong> để dán API Key miễn phí từ Google AI Studio (chỉ mất 30 giây).</p>`;
+    return;
+  }
+
+  const prompt = customQuestion?.trim()
+    ? `Bạn là trợ lý chơi game người Việt. Trả lời ngắn gọn, dễ hiểu bằng tiếng Việt dựa trên ảnh chụp game đính kèm: ${customQuestion.trim()}`
+    : "Bạn là trợ lý dịch game chuyên nghiệp sang Tiếng Việt. Đọc chính xác toàn bộ chữ trong vùng ảnh chụp game này (hội thoại, nhiệm vụ, mô tả kỹ năng, chỉ số trang bị, menu...) và dịch sang Tiếng Việt tự nhiên, súc tích, dễ hiểu cho game thủ. Giữ nguyên bố cục đoạn/gạch đầu dòng nếu có, in đậm tên kỹ năng/nhiệm vụ/vật phẩm quan trọng bằng **...**. Chỉ trả về bản dịch sạch đẹp, không giải thích thừa.";
+
+  aiBusy = true;
+  lastAiText = "";
+  trBody.innerHTML =
+    `<div class="tr-skel"><i style="width:92%"></i><i style="width:78%"></i><i style="width:60%"></i></div>` +
+    `<p style="font-size:12px;color:#7efce4;margin-top:6px">⏳ Đang dịch sang Tiếng Việt…</p>`;
+  try {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent?key=${encodeURIComponent(geminiApiKey)}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: "user",
+            parts: [
+              { text: prompt },
+              { inline_data: { mime_type: "image/jpeg", data: lastCroppedB64 } },
+            ],
+          },
+        ],
+        generationConfig: { temperature: 0.25, maxOutputTokens: 1200 },
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+    const reply: string =
+      data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("")?.trim() ||
+      "(Không nhận diện được chữ trong vùng chọn)";
+    lastAiText = reply;
+    trBody.innerHTML = renderFormattedTranslation(reply);
+    positionTrCard();
+  } catch (err) {
+    trBody.innerHTML = `<p style="color:#fda4af">❌ Lỗi dịch (${escapeHtml(geminiModel)}): ${escapeHtml(err instanceof Error ? err.message : String(err))}</p>`;
+  } finally {
+    aiBusy = false;
+  }
 }
 
 function positionAiPanel(): void {
@@ -329,7 +501,7 @@ async function runGeminiVision(mode: "translate" | "explain", customQuestion?: s
   if (!geminiApiKey) {
     lastAiText = "";
     aiBody.textContent =
-      "Chưa cấu hình Gemini API Key.\n\nVào Cài đặt → Game & Hệ thống → mục Gemini AI để dán API Key miễn phí từ Google AI Studio.";
+      "Chưa cấu hình Gemini API Key.\n\nVào Cài đặt → Gemini AI để dán API Key miễn phí từ Google AI Studio.";
     return;
   }
 
@@ -447,14 +619,23 @@ canvas.addEventListener("pointerdown", (e) => {
     });
     return;
   }
+  if (overlayMode === "translate" && e.button === 2) {
+    closeSnip();
+    return;
+  }
   if (e.button !== 0) return;
   dimTip.style.display = "none";
   startX = e.clientX;
   startY = e.clientY;
-  if (tool === "select" || !sel) {
+  if (overlayMode === "translate" || tool === "select" || !sel) {
     draggingSel = true;
     sel = { x: startX, y: startY, w: 0, h: 0 };
     bar.style.display = "none";
+    if (overlayMode === "translate") {
+      trCard.style.display = "none";
+      lastCroppedB64 = "";
+      stopSpeech();
+    }
   } else {
     drawingShape = { tool, color, pts: [{ x: startX, y: startY }] };
   }
@@ -488,14 +669,100 @@ canvas.addEventListener("pointermove", (e) => {
 });
 
 window.addEventListener("pointerup", () => {
+  if (trCardDragging) {
+    trCardDragging = false;
+    return;
+  }
   if (draggingSel) {
     draggingSel = false;
-    positionToolbar();
     redraw();
+    if (overlayMode === "translate") {
+      sizeBadge.style.display = "none";
+      if (sel && sel.w >= 14 && sel.h >= 14) {
+        lastCroppedB64 = "";
+        void runGameTranslate();
+      }
+      return;
+    }
+    positionToolbar();
   } else if (drawingShape) {
     if (drawingShape.pts.length >= 2) shapes.push(drawingShape);
     drawingShape = null;
     redraw();
+  }
+});
+
+trDragHandle.addEventListener("pointerdown", (e) => {
+  if ((e.target as HTMLElement | null)?.closest("button")) return;
+  trCardDragging = true;
+  const r = trCard.getBoundingClientRect();
+  trCardDragOff = { x: e.clientX - r.left, y: e.clientY - r.top };
+  trDragHandle.setPointerCapture(e.pointerId);
+});
+
+trDragHandle.addEventListener("pointermove", (e) => {
+  if (!trCardDragging) return;
+  const pw = trCard.offsetWidth || 460;
+  const ph = trCard.offsetHeight || 220;
+  const left = Math.max(8, Math.min(window.innerWidth - pw - 8, e.clientX - trCardDragOff.x));
+  const top = Math.max(8, Math.min(window.innerHeight - ph - 8, e.clientY - trCardDragOff.y));
+  trCard.style.left = `${left}px`;
+  trCard.style.top = `${top}px`;
+});
+
+document.querySelector("#tr-close")?.addEventListener("click", () => closeSnip());
+document.querySelector("#tr-reselect")?.addEventListener("click", () => {
+  stopSpeech();
+  trCard.style.display = "none";
+  sel = null;
+  lastCroppedB64 = "";
+  dimTip.style.display = "block";
+  redraw();
+});
+trCopyBtn.addEventListener("click", () => {
+  if (!lastAiText) return;
+  void setClipboardText(lastAiText);
+  trCopyBtn.textContent = "✅ Đã copy";
+  window.setTimeout(() => {
+    trCopyBtn.textContent = "📋 Copy";
+  }, 1500);
+});
+trSpeakBtn.addEventListener("click", () => {
+  if (!lastAiText) return;
+  try {
+    if (window.speechSynthesis?.speaking) {
+      stopSpeech();
+      return;
+    }
+    const clean = lastAiText.replace(/\*\*/g, "").replace(/[`#]/g, "");
+    const u = new SpeechSynthesisUtterance(clean);
+    u.lang = "vi-VN";
+    u.rate = 1.05;
+    u.onend = () => {
+      trSpeakBtn.textContent = "🔊";
+    };
+    u.onerror = () => {
+      trSpeakBtn.textContent = "🔊";
+    };
+    trSpeakBtn.textContent = "⏹";
+    window.speechSynthesis?.speak(u);
+  } catch {
+    // ignore if TTS unavailable
+  }
+});
+document.querySelector("#tr-send")?.addEventListener("click", () => {
+  const q = trInput.value.trim();
+  if (!q) return;
+  trInput.value = "";
+  void runGameTranslate(q);
+});
+trInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    const q = trInput.value.trim();
+    if (!q) return;
+    trInput.value = "";
+    void runGameTranslate(q);
   }
 });
 
@@ -562,8 +829,12 @@ aiInput.addEventListener("keydown", (e) => {
 });
 
 window.addEventListener("keydown", (e) => {
-  const inInput = document.activeElement === aiInput;
+  const inInput = document.activeElement === aiInput || document.activeElement === trInput;
   if (e.key === "Escape") {
+    if (overlayMode === "translate") {
+      closeSnip();
+      return;
+    }
     if (aiPanel.style.display === "flex") {
       aiPanel.style.display = "none";
     } else {
@@ -584,7 +855,8 @@ window.addEventListener("keydown", (e) => {
 
 window.addEventListener("resize", resizeCanvas);
 
-async function loadLatestCapture(mode: "snip" | "picker" = "snip"): Promise<void> {
+async function loadLatestCapture(mode: "snip" | "picker" | "translate" = "snip"): Promise<void> {
+  stopSpeech();
   overlayMode = mode;
   sel = null;
   shapes = [];
@@ -592,14 +864,21 @@ async function loadLatestCapture(mode: "snip" | "picker" = "snip"): Promise<void
   pickX = -1;
   pickY = -1;
   tool = "select";
+  lastCroppedB64 = "";
+  lastAiText = "";
   bar.querySelectorAll<HTMLElement>("[data-tool]").forEach((b) => b.classList.remove("on"));
   bar.style.display = "none";
+  aiPanel.style.display = "none";
+  trCard.style.display = "none";
   sizeBadge.style.display = "none";
   dimTip.style.display = "block";
+  dimTip.classList.toggle("tr-mode", mode === "translate");
   dimTip.textContent =
     mode === "picker"
       ? "🎨 Chấm mã màu (Alt+P) · Chuột trái copy #HEX · Chuột phải copy RGB · Esc hủy"
-      : "Kéo chuột để chọn vùng chụp (Lightshot) · Esc để hủy";
+      : mode === "translate"
+        ? "🎮 Dịch Game (Alt+T) · Kéo khoanh vùng chữ cần dịch → Tự động dịch sang Tiếng Việt · Esc / Chuột phải về game"
+        : "Kéo chuột để chọn vùng chụp (Lightshot) · Esc để hủy";
   const dataUrl = await safeInvoke<string>("get_latest_screenshot");
   if (dataUrl) {
     bgImg.onload = () => {
@@ -611,11 +890,17 @@ async function loadLatestCapture(mode: "snip" | "picker" = "snip"): Promise<void
   resizeCanvas();
 }
 
+function normalizeSnipMode(mode: string | undefined): "snip" | "picker" | "translate" {
+  if (mode === "picker") return "picker";
+  if (mode === "translate") return "translate";
+  return "snip";
+}
+
 void safeListen<string>("snip:ready", (mode) => {
-  void loadLatestCapture(mode === "picker" ? "picker" : "snip");
+  void loadLatestCapture(normalizeSnipMode(mode));
 });
 
 resizeCanvas();
 void safeInvoke<string>("get_snip_mode").then((mode) => {
-  void loadLatestCapture(mode === "picker" ? "picker" : "snip");
+  void loadLatestCapture(normalizeSnipMode(mode));
 });

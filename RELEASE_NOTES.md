@@ -1,7 +1,9 @@
-## 🛡️ Bịt kín 6 trường hợp biên khi chơi Game & Alt+Tab (v2.3.26)
+## 🎮 Chụp & Dịch Game tức thì sang Tiếng Việt (`Alt+T`) & sửa lỗi không tắt được Cài đặt / Dr. Doom (v2.3.27)
 
-- **Chặn phím tắt dễ bấm nhầm gây văng focus trong game (`hotkey.rs`):** Khi đang trong game fullscreen, tạm khóa `Alt+V`, `Alt+P`, `Alt+D`, `Alt+Space`..., nhưng **vẫn giữ** `Alt+S` (chụp màn hình GDI User-Mode thuần an toàn Anti-Cheat), `Alt+G` (Game Mode) và `Ctrl+Alt+Shift+T` (cứu hộ).
-- **Bảo vệ `sync_dock_geometry` & `sync_desktop_widget`:** Thoát sớm khi `GAME_FULLSCREEN_ACTIVE` hoặc đang giữ `Alt+Tab`, tránh dời cửa sổ hay bật Widget trễ đè lên game.
-- **Tự phục hồi cờ `GAME_FULLSCREEN_ACTIVE` & chuẩn hóa đa màn hình / thu nhỏ:**
-  - Tự reset `GAME_FULLSCREEN_ACTIVE` ở nhánh `!fs && !hidden_for_fs` để không bao giờ kẹt cờ khi lướt qua game < 500ms.
-  - Bỏ qua cửa sổ đang thu nhỏ (`IsIconic`) và chỉ áp `QUNS_RUNNING_D3D_FULL_SCREEN` khi game thực sự nằm trên đúng màn hình đặt Dock (hỗ trợ chuẩn 2 màn hình).
+- **Chụp & Dịch Game tức thì (`Alt+T`):**
+  - Phím tắt toàn cục **`Alt+T`** hoạt động ngay cả khi đang chơi game (pure User-Mode GDI, an toàn Anti-Cheat).
+  - Kéo khung ngắm phát sáng quanh đoạn chữ cần dịch → **thả chuột là tự động dịch ngay sang Tiếng Việt** (tối ưu cho hội thoại, nhiệm vụ, kỹ năng, chỉ số trang bị).
+  - Thẻ dịch **HUD Gaming** kính mờ kéo di chuyển được, hỗ trợ **🔄 Dịch tiếp vùng khác**, **🔊 Đọc to tiếng Việt**, **📋 Copy**, **Hỏi thêm AI**, bấm **`Esc` hoặc Chuột phải** để quay lại game ngay.
+- **Sửa triệt để lỗi không tắt được Cài đặt (`×`) và nút `☠ Dr. Doom`:**
+  - `toggle_settings_window(false)` và `position_and_show_settings(false)` dùng trực tiếp Win32 `hide_overlay_now` (`SW_HIDE`) + `trim_hidden_window_memory`.
+  - Đưa `[data-doom]` ra trước chốt chặn `hasHydratedState` và nâng cấp `quit_dock_app` ẩn ngay mọi cửa sổ + dọn AppBar/Taskbar trên luồng nền rồi thoát gọn.

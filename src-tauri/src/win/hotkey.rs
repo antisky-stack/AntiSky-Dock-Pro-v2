@@ -109,6 +109,7 @@ pub fn spawn_emergency_hotkey(app: AppHandle) {
         const PICKER_ID: i32 = 0x504B; // 'PK'
         const DESKTOP_ICONS_ID: i32 = 0x4449; // 'DI'
         const PROFILE_TOGGLE_ID: i32 = 0x5052; // 'PR'
+        const GAME_TRANSLATE_ID: i32 = 0x4754; // 'GT'
         const VK_T: u32 = 0x54;
         const VK_V: u32 = 0x56;
         const VK_S: u32 = 0x53;
@@ -135,6 +136,8 @@ pub fn spawn_emergency_hotkey(app: AppHandle) {
         let _ = RegisterHotKey(None, DESKTOP_ICONS_ID, MOD_ALT | MOD_NOREPEAT, VK_D);
         // Global Alt+G hotkey to toggle Work <-> Game profile
         let _ = RegisterHotKey(None, PROFILE_TOGGLE_ID, MOD_ALT | MOD_NOREPEAT, VK_G);
+        // Global Alt+T hotkey to launch Game Instant-Translate Snip (works in games too!)
+        let _ = RegisterHotKey(None, GAME_TRANSLATE_ID, MOD_ALT | MOD_NOREPEAT, VK_T);
 
         let mut registered: HashMap<i32, String> = HashMap::new();
 
@@ -180,6 +183,12 @@ pub fn spawn_emergency_hotkey(app: AppHandle) {
                     let app_c = app.clone();
                     let _ = app.run_on_main_thread(move || {
                         let _ = crate::commands::windows::start_screenshot_snip(app_c);
+                    });
+                } else if id == GAME_TRANSLATE_ID {
+                    // Always allow intentional Alt+T Game Instant-Translate (pure user-mode GDI + Gemini Vision)
+                    let app_c = app.clone();
+                    let _ = app.run_on_main_thread(move || {
+                        let _ = crate::commands::windows::start_game_translate(app_c);
                     });
                 } else if id == PROFILE_TOGGLE_ID {
                     let _ = app.emit("dock:toggle-profile", ());
@@ -234,6 +243,7 @@ pub fn spawn_emergency_hotkey(app: AppHandle) {
         let _ = UnregisterHotKey(None, PICKER_ID);
         let _ = UnregisterHotKey(None, DESKTOP_ICONS_ID);
         let _ = UnregisterHotKey(None, PROFILE_TOGGLE_ID);
+        let _ = UnregisterHotKey(None, GAME_TRANSLATE_ID);
     });
 }
 
