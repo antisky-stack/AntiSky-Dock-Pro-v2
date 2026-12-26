@@ -10,12 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.28";
+export const APP_VERSION = "2.3.29";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### ⚡ Khử triệt để lỗi màn Widget Theme bị đứng / treo 10–25 giây (v2.3.28)",
-  "- **Chạy AI tách nền trên Web Worker (`proxyToWorker: true`) & bỏ qua slide cũ:** Slideshow nền dùng `isnet_quint8` (768px, nhanh hơn 3–4×, nhẹ RAM 50%) chạy tách luồng UI nên không bao giờ làm đứng Widget hay treo IPC Cài đặt (Depth Studio vẫn giữ `isnet_fp16` 1280px siêu nét).",
-  "- **Phản hồi tức thì khi bấm trong Cài đặt & chống kẹt ảnh lỗi:** `applyTheme()` luôn vẽ ngay 1 frame mới kể cả khi Smart Pause đang bật do có cửa sổ phóng to sau Cài đặt; bổ sung watchdog 8 giây cho `img.decode()` để ảnh lỗi không làm đứng slideshow.",
+  "### 🧠 Tự phân tầng cấu hình máy cho AI tách nền Siêu nét (v2.3.29)",
+  "- **Máy mạnh (WebGPU + >= 8 luồng CPU + >= 8GB RAM):** Tự chạy **`1280px + isnet_fp16`** (xuất mask tới 1920px) trên WebGPU + Web Worker (`proxyToWorker: true`) để đạt độ nét tối đa mà vẫn mượt 0 đứng hình.",
+  "- **Máy trung bình / yếu (hoặc chế độ Máy yếu / CPU WASM):** Tự chuyển sang **`768px + isnet_quint8`** trên Web Worker (nhanh hơn 3–4×, nhẹ RAM 50%), không bao giờ làm treo Widget.",
 ].join("\n");
 
 export interface NavGroup {

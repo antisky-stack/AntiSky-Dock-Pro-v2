@@ -899,6 +899,20 @@ export function refineCutoutEdges(
  * Pro AI Segmentation (ISNet FP16 via @imgly/background-removal, lazy-loaded on demand):
  * Runs 100% locally on user's WebGPU/CPU hardware; handles anime, silhouettes, vehicles, objects & fine hair!
  */
+let aiLowEndMode = false;
+
+export function setDepthLowEndMode(lowEnd: boolean): void {
+  aiLowEndMode = Boolean(lowEnd);
+}
+
+function isStrongAiHardware(): boolean {
+  if (aiLowEndMode || typeof navigator === "undefined") return false;
+  const hasWebGpu = "gpu" in navigator;
+  const cores = navigator.hardwareConcurrency || 4;
+  const memGb = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
+  return hasWebGpu && cores >= 8 && memGb >= 8;
+}
+
 export async function runProAiSeg(
   bg: DrawableBg,
   onProgress?: (label: string) => void,
@@ -911,9 +925,11 @@ export async function runProAiSeg(
   onProgress?.("✨ Đang khởi tạo AI Siêu nét (ISNet)…");
   const mod = await import("@imgly/background-removal");
 
-  // Use 768px + quantized isnet_quint8 for live slideshow so it runs 3–4x faster without freezing the widget;
-  // keep full 1280px + isnet_fp16 when explicitly triggered in Depth Studio!
-  const maxSide = forLiveWidget ? 768 : 1280;
+  // Auto hardware tiering:
+  // - Strong PC (WebGPU + >=8 threads + >=8GB RAM + not Low-End Mode) or Depth Studio -> full 1280px + isnet_fp16
+  // - Mid/Weak PC during live slideshow -> 768px + isnet_quint8 (3-4x faster, 50% less RAM, zero freeze)
+  const useHighQuality = !forLiveWidget || isStrongAiHardware();
+  const maxSide = useHighQuality ? 1280 : 768;
   const scale = Math.min(1, maxSide / Math.max(bw, bh));
   const tw = Math.max(16, Math.round(bw * scale));
   const th = Math.max(16, Math.round(bh * scale));
@@ -928,8 +944,8 @@ export async function runProAiSeg(
   if (!blob) return null;
 
   const hasWebGpu = typeof navigator !== "undefined" && "gpu" in navigator;
-  const makeCfg = (device: "gpu" | "cpu") => ({
-    model: (forLiveWidget ? "isnet_quint8" : "isnet_fp16") as "isnet_quint8" | "isnet_fp16",
+  const makeCfg = (device: "gpu" | "cpu", model: "isnet_quint8" | "isnet_fp16") => ({
+    model,
     device,
     proxyToWorker: true,
     output: { format: "image/png" as const, quality: 0.92 },
@@ -944,12 +960,16 @@ export async function runProAiSeg(
   });
 
   let outBlob: Blob;
+  const preferredModel = useHighQuality ? "isnet_fp16" : "isnet_quint8";
   try {
-    outBlob = await mod.removeBackground(blob, makeCfg(hasWebGpu ? "gpu" : "cpu"));
+    outBlob = await mod.removeBackground(blob, makeCfg(hasWebGpu ? "gpu" : "cpu", preferredModel));
   } catch {
-    // Fallback cleanly to CPU WASM if WebGPU adapter is unavailable on older GPUs/Win10
+    // Fallback cleanly to CPU WASM (use fast quint8 on live slideshow so CPU fallback never stalls)
     onProgress?.("✨ Đang quét chủ thể bằng CPU (WASM)…");
-    outBlob = await mod.removeBackground(blob, makeCfg("cpu"));
+    outBlob = await mod.removeBackground(
+      blob,
+      makeCfg("cpu", forLiveWidget ? "isnet_quint8" : "isnet_fp16")
+    );
   }
 
   const url = URL.createObjectURL(outBlob);
@@ -962,7 +982,7 @@ export async function runProAiSeg(
     });
     if (!img) return null;
     const out = document.createElement("canvas");
-    out.width = Math.min(forLiveWidget ? 1280 : 1920, bw);
+    out.width = Math.min(useHighQuality ? 1920 : 1280, bw);
     out.height = Math.max(1, Math.round((out.width * bh) / bw));
     out.getContext("2d")!.drawImage(img, 0, 0, out.width, out.height);
     return out;

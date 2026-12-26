@@ -819,6 +819,15 @@
   2. `applyTheme()` luôn vẽ ngay 1 frame mới khi `!document.hidden && !gameFullscreen` (kể cả lúc Smart Pause đang bật vì có cửa sổ phóng to sau Cài đặt).
   3. Thêm watchdog 8 giây cho `img.onload`/`img.decode()` trong `showSlideAt()` để ảnh lỗi không bao giờ làm kẹt slideshow.
 
+---
+
+## 68. Tự phân tầng cấu hình máy cho AI tách nền Siêu nét (Máy mạnh siêu nét `fp16` · Máy yếu/trung bình siêu mượt `quint8`)
+- **Files:** `src/windows/desktopwidget/canvas-themes.ts`, `src/windows/desktopwidget/main.ts`.
+- **Đã bổ sung:**
+  - `isStrongAiHardware()`: tự kiểm tra WebGPU + `hardwareConcurrency >= 8` + `deviceMemory >= 8GB` + không bật `lowEndMode`.
+  - **Máy mạnh:** chạy **`1280px + isnet_fp16`** (xuất mask tới 1920px) trên WebGPU + Web Worker (`proxyToWorker: true`) → vừa sắc nét tối đa vừa không đứng UI.
+  - **Máy trung bình / yếu** (hoặc fallback CPU WASM): tự hạ xuống **`768px + isnet_quint8`** trên Web Worker → nhanh hơn 3–4×, nhẹ RAM 50%, không đứng hình.
+
 
 
 
