@@ -643,7 +643,23 @@ let lastMediaPipeLoadFailed = false;
 let mpScriptPromise: Promise<boolean> | null = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let mpSeg: any = null;
+let mpDisposeTimer = 0;
 let mpQueue: Promise<unknown> = Promise.resolve();
+
+function scheduleDisposeMediaPipe(delayMs = 20_000): void {
+  window.clearTimeout(mpDisposeTimer);
+  mpDisposeTimer = window.setTimeout(() => {
+    mpDisposeTimer = 0;
+    if (mpSeg) {
+      try {
+        mpSeg.close?.();
+      } catch {
+        /* ignore close errors */
+      }
+      mpSeg = null;
+    }
+  }, delayMs);
+}
 
 function loadMediaPipeOnce(): Promise<boolean> {
   if (mpScriptPromise) return mpScriptPromise;
@@ -678,6 +694,7 @@ async function runPersonSeg(bg: DrawableBg): Promise<HTMLCanvasElement | null> {
   if (bw < 16 || bh < 16) return null;
 
   let resolveMask: ((m: CanvasImageSource) => void) | null = null;
+  window.clearTimeout(mpDisposeTimer);
   if (!mpSeg) {
     mpSeg = new Ctor({
       locateFile: (f: string) =>
@@ -702,6 +719,10 @@ async function runPersonSeg(bg: DrawableBg): Promise<HTMLCanvasElement | null> {
     resolveMask = res;
     mpSeg.send({ image: small }).catch(rej);
   });
+  // Release temporary GPU backing texture immediately & auto-dispose MediaPipe after 20s idle
+  small.width = 0;
+  small.height = 0;
+  scheduleDisposeMediaPipe(20_000);
 
   const probe = document.createElement("canvas");
   probe.width = 64;
@@ -725,6 +746,8 @@ async function runPersonSeg(bg: DrawableBg): Promise<HTMLCanvasElement | null> {
     }
   }
   const solidRatio = solidHits / totalPx;
+  probe.width = 0;
+  probe.height = 0;
   const topRatio = topHits / Math.max(1, topPxLimit);
   const fuzzyRatio = fuzzyHits / Math.max(1, solidHits + fuzzyHits);
   // Reject empty cutouts (<4%), full-screen false positives (>72% or >72% of clock zone),
@@ -941,6 +964,8 @@ export async function runProAiSeg(
   const blob = await new Promise<Blob | null>((resolve) =>
     prep.toBlob((b) => resolve(b), "image/png")
   );
+  prep.width = 0;
+  prep.height = 0;
   if (!blob) return null;
 
   const hasWebGpu = typeof navigator !== "undefined" && "gpu" in navigator;

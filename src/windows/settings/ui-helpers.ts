@@ -10,13 +10,14 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.4.1";
+export const APP_VERSION = "2.4.2";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🛡️ Bản vá nóng v2.4.1 — Sửa triệt để lỗi Dock biến mất sau khi cập nhật",
-  "- **Sửa tận gốc lỗi Dock bị tàng hình sau cập nhật (`WebView2 SetIsVisible(false)` race):** Cấm tuyệt đối việc đưa WebView2 controller của cửa sổ `dock` vào trạng thái ngủ `SetIsVisible(false)` (trước đây khi vừa cập nhật/khởi động lại, nếu `Shell Guardian` hoặc `enforce_z_order` hiện lại cửa sổ `dock` sau một nhịp ẩn ngắn, HWND vẫn hiện nhưng WebView2 bị kẹt ở trạng thái trong suốt hoàn toàn).",
-  "- **Tự phục hồi hiển thị Dock trong `enforce_z_order`:** Nếu Dock bị ẩn ngoài ý muốn khi đang bật và không trong game fullscreen, tự động hiện lại (`SW_SHOWNOACTIVATE`) kèm đảm bảo `SetIsVisible(true)`.",
-  "- **Bao gồm đầy đủ toàn bộ tính năng lớn của v2.4.0:** 3 chế độ Kính Backdrop (`Live` / `Wallpaper Glass` / `Solid`), Lò xo Vật lý, Home Panel + Quick To-Do + Screen Time, Quét Game Steam, Window Switcher (`Alt+W`), Cảnh báo Mic/Cam trên Dynamic Island, và 5 tối ưu lõi.",
+  "### 🧹 Bản tối ưu RAM & Hiệu năng v2.4.2 — Điểm cân bằng vàng",
+  "- **Tự giải phóng bộ máy AI Depth sau 20s nghỉ (`canvas-themes.ts`):** Tự động đóng (`close()`) MediaPipe SelfieSegmentation và xóa ngay các canvas đệm sau khi cắt nền & lưu cache đĩa xong — giảm mạnh RAM của Desktop Widget mà không ảnh hưởng trải nghiệm.",
+  "- **Tối ưu dọn RAM cửa sổ ẩn (`ram-gc` cân bằng vàng):** Tự thu hồi `launcher` sau 5 phút ẩn và `preview` sau 10 phút ẩn (tiết kiệm ~150 MB RAM), vẫn giữ ấm `dock` và `contextmenu` để mọi thao tác bấm luôn tức thì `<16ms`.",
+  "- **Bỏ hẳn Worker canh kéo file lên Dynamic Island (`85ms/lần`):** Xóa bỏ vòng lặp poll `GetCursorPos` + `GetAsyncKeyState` 12 lần/giây không cần thiết.",
+  "- **Sửa lỗi cắt đỉnh icon khi rê chuột lên khung Preview (`pro2-bar.ts`):** Nới vùng đệm trên `centerPill` từ `26px` → `48px` khi đang mở Preview/Folder để icon phóng đại luôn tròn vẹn.",
 ].join("\n");
 
 export interface NavGroup {

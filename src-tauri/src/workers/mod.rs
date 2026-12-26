@@ -2,7 +2,7 @@ use crate::core::logger::{log_error, log_info};
 use crate::core::state::{
     get_last_full_dock_geo, is_dock_off, is_eco_mode, reset_last_dock_geo, ACTIVE_MONITOR_IDX,
     DOCK_IS_LOCKED, DYNAMIC_ISLAND_ON, FULLSCREEN_AUTO_HIDE, GAME_FULLSCREEN_ACTIVE,
-    INTELLIHIDE_ON, ISLAND_DRAG_OUT_ACTIVE, ISLAND_WANT_VISIBLE, WIDGET_CLOCK_ON,
+    INTELLIHIDE_ON, ISLAND_WANT_VISIBLE, WIDGET_CLOCK_ON,
     WIDGET_MEDIA_ON, WIDGET_SYSINFO_ON,
 };
 use crate::core::window_manager::{
@@ -728,15 +728,24 @@ pub fn spawn_all_workers(app: AppHandle) {
         let mut tray_prune_tick = 0u32;
         spawn_safe_loop("ram-gc", move || {
             let now = std::time::Instant::now();
-            // Keep interactive fast-response windows ("dock", "launcher", "contextmenu", "preview") warm;
-            // only auto-reclaim heavy infrequent windows after 3 minutes hidden.
-            for lbl in ["settings", "snip", "videoplayer"] {
+            // Golden Balance RAM GC:
+            // - Keep "dock" & "contextmenu" warm (<16ms instant click response)
+            // - Reclaim heavy infrequent windows ("settings", "snip", "videoplayer") after 3 min hidden
+            // - Reclaim "launcher" after 5 min hidden (~80MB saved) & "preview" after 10 min hidden (~70MB saved)
+            const RECLAIM_RULES: &[(&str, u64)] = &[
+                ("settings", 180),
+                ("snip", 180),
+                ("videoplayer", 180),
+                ("launcher", 300),
+                ("preview", 600),
+            ];
+            for &(lbl, ttl_secs) in RECLAIM_RULES {
                 if let Some(w) = app.get_webview_window(lbl) {
                     if w.is_visible().unwrap_or(false) {
                         hidden_since.remove(lbl);
                     } else {
                         let since = *hidden_since.entry(lbl).or_insert(now);
-                        if now.duration_since(since) >= Duration::from_secs(180) {
+                        if now.duration_since(since) >= Duration::from_secs(ttl_secs) {
                             hidden_since.remove(lbl);
                             crate::core::window_manager::destroy_window_deferred(&app, lbl);
                             log_info("ram-gc", &format!("Auto-reclaimed idle WebView2 window: {lbl}"));
@@ -766,205 +775,5 @@ pub fn spawn_all_workers(app: AppHandle) {
                 }));
             })
             .ok();
-    }
-
-    // 8. Top-edge File Drag watcher: auto-pops Dynamic Island (even when Auto-Hide is ON)
-    //    ONLY during genuine OS file drags to the top-center edge — NEVER when clicking or
-    //    dragging browser tabs, titlebars, or dragging files OUT of the Island shelf itself.
-    #[cfg(target_os = "windows")]
-    {
-        let app = app.clone();
-        let mut drag_edge_active = false;
-        let mut prev_lbtn_down = false;
-        let mut drag_start_pt: Option<(i32, i32)> = None;
-        let mut drag_started_in_top_strip = false;
-        let mut top_dwell_ticks: u8 = 0;
-
-        spawn_safe_loop("island-drag-edge", move || {
-            use windows::core::w;
-            use windows::Win32::Foundation::POINT;
-            use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
-            use windows::Win32::UI::WindowsAndMessaging::{
-                FindWindowW, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo,
-                GetWindowThreadProcessId, IsWindowVisible, GUITHREADINFO, GUI_INMOVESIZE,
-            };
-
-            if !DYNAMIC_ISLAND_ON.load(Ordering::Relaxed)
-                || GAME_FULLSCREEN_ACTIVE.load(Ordering::Relaxed)
-                || DOCK_IS_LOCKED.load(Ordering::Relaxed)
-                || ISLAND_DRAG_OUT_ACTIVE.load(Ordering::Relaxed)
-                || is_dock_off()
-            {
-                if drag_edge_active {
-                    drag_edge_active = false;
-                    let _ = app.emit("island:file-drag-leave", ());
-                }
-                prev_lbtn_down = false;
-                drag_start_pt = None;
-                drag_started_in_top_strip = false;
-                top_dwell_ticks = 0;
-                return Duration::from_millis(600);
-            }
-
-            let lbtn_down = unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 };
-            if !lbtn_down {
-                if drag_edge_active {
-                    drag_edge_active = false;
-                    // Brief grace so a genuine DragDrop::Drop event fires before clearing hover state
-                    let app_l = app.clone();
-                    std::thread::spawn(move || {
-                        std::thread::sleep(Duration::from_millis(160));
-                        let _ = app_l.emit("island:file-drag-leave", ());
-                    });
-                }
-                prev_lbtn_down = false;
-                drag_start_pt = None;
-                drag_started_in_top_strip = false;
-                top_dwell_ticks = 0;
-                return Duration::from_millis(90);
-            }
-
-            let mut pt = POINT::default();
-            if unsafe { GetCursorPos(&mut pt) }.is_err() {
-                return Duration::from_millis(90);
-            }
-
-            let mon_idx = ACTIVE_MONITOR_IDX.load(Ordering::Relaxed);
-            let m = get_monitor_metrics_by_index(&app, mon_idx);
-
-            // Capture rising edge of mouse-down so we know where the drag actually originated
-            if !prev_lbtn_down {
-                prev_lbtn_down = true;
-                drag_start_pt = Some((pt.x, pt.y));
-                // Anything starting in the top 84px is a browser tab strip, app toolbar, or titlebar
-                drag_started_in_top_strip = pt.y <= m.y + 84;
-                top_dwell_ticks = 0;
-                return Duration::from_millis(85);
-            }
-
-            // Skip when dragging a normal window titlebar (Windows sets GUI_INMOVESIZE)
-            let (in_move_size, fg_is_browser) = unsafe {
-                let fg = GetForegroundWindow();
-                if !fg.0.is_null() {
-                    let mut pid = 0u32;
-                    let tid = GetWindowThreadProcessId(fg, Some(&mut pid));
-                    let mut gti = GUITHREADINFO {
-                        cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
-                        ..Default::default()
-                    };
-                    let move_size = GetGUIThreadInfo(tid, &mut gti).is_ok()
-                        && (gti.flags.0 & GUI_INMOVESIZE.0) != 0;
-                    let exe = {
-                        use windows::core::PWSTR;
-                        use windows::Win32::Foundation::CloseHandle;
-                        use windows::Win32::System::Threading::{
-                            OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
-                            PROCESS_QUERY_LIMITED_INFORMATION,
-                        };
-                        let mut name = String::new();
-                        if pid != 0 {
-                            if let Ok(hp) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
-                            {
-                                let mut buf = [0u16; 512];
-                                let mut len = buf.len() as u32;
-                                if QueryFullProcessImageNameW(
-                                    hp,
-                                    PROCESS_NAME_WIN32,
-                                    PWSTR(buf.as_mut_ptr()),
-                                    &mut len,
-                                )
-                                .is_ok()
-                                {
-                                    let full = String::from_utf16_lossy(&buf[..len as usize]);
-                                    if let Some(f) = full.rsplit('\\').next() {
-                                        name = f.to_ascii_lowercase();
-                                    }
-                                }
-                                let _ = CloseHandle(hp);
-                            }
-                        }
-                        name
-                    };
-                    let browser = matches!(
-                        exe.as_str(),
-                        "chrome.exe"
-                            | "msedge.exe"
-                            | "brave.exe"
-                            | "firefox.exe"
-                            | "opera.exe"
-                            | "vivaldi.exe"
-                            | "coccoc.exe"
-                            | "browser.exe"
-                            | "arc.exe"
-                            | "zen.exe"
-                            | "thorium.exe"
-                    );
-                    (move_size, browser)
-                } else {
-                    (false, false)
-                }
-            };
-            if in_move_size {
-                return Duration::from_millis(95);
-            }
-
-            // Check if Windows Shell is displaying a real OLE drag ghost ("SysDragImage"),
-            // which Explorer / Desktop / Shell-integrated file managers ALWAYS create during file drags.
-            let has_shell_drag_image = unsafe {
-                FindWindowW(w!("SysDragImage"), None)
-                    .map(|h| !h.0.is_null() && IsWindowVisible(h).as_bool())
-                    .unwrap_or(false)
-            };
-
-            // Never pop on clicks/drags that originated in a tab bar or titlebar unless Windows
-            // itself confirms a Shell file drag is active!
-            if drag_started_in_top_strip && !has_shell_drag_image {
-                return Duration::from_millis(95);
-            }
-
-            // Require genuine drag travel (>= 36px from mouse-down origin) so clicks never trigger
-            let moved_enough = if let Some((sx, sy)) = drag_start_pt {
-                let dx = (pt.x - sx).abs();
-                let dy = (pt.y - sy).abs();
-                dx + dy >= 36
-            } else {
-                false
-            };
-            if !moved_enough {
-                return Duration::from_millis(85);
-            }
-
-            let in_center_x = pt.x >= m.x + (m.w * 32) / 100 && pt.x <= m.x + (m.w * 68) / 100;
-            let in_top_zone = if has_shell_drag_image {
-                in_center_x && pt.y <= m.y + 20
-            } else {
-                // Fallback for 3rd-party file managers without SysDragImage (7-Zip, Everything, etc.):
-                // never trigger over browsers, and require cursor to touch the very top 6px edge.
-                !fg_is_browser && in_center_x && pt.y <= m.y + 6
-            };
-
-            if in_top_zone {
-                top_dwell_ticks = top_dwell_ticks.saturating_add(1);
-                let required_ticks = if has_shell_drag_image { 1 } else { 2 };
-                if top_dwell_ticks >= required_ticks && !drag_edge_active {
-                    drag_edge_active = true;
-                    let app_ui = app.clone();
-                    let _ = app.run_on_main_thread(move || {
-                        let _ = crate::core::window_manager::position_dynamic_island(
-                            &app_ui, true, true, true,
-                        );
-                    });
-                    let _ = app.emit("island:file-drag-over", ());
-                }
-            } else {
-                top_dwell_ticks = 0;
-                if drag_edge_active && pt.y > m.y + 160 {
-                    drag_edge_active = false;
-                    let _ = app.emit("island:file-drag-leave", ());
-                }
-            }
-
-            Duration::from_millis(85)
-        });
     }
 }

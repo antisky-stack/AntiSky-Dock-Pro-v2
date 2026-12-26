@@ -536,12 +536,14 @@ export class Pro2Bar {
       } else if (this.isHoverHeldByOverlay()) {
         const cr = this.centerPill.getBoundingClientRect();
         if (cr.width >= 10) {
-          const heldTop = Math.max(0, Math.floor(cr.top - 26));
+          // Reserve 48px headroom above centerPill so magnified + lifted icons (up to 1.85x + -15px)
+          // are NEVER clipped at the top edge when moving cursor up onto the Live Preview card!
+          const heldTop = Math.max(0, Math.floor(cr.top - 48));
           rects.push({
             x: Math.max(0, Math.floor(cr.left - 24)),
             y: heldTop,
             w: Math.ceil(cr.width + 48),
-            h: Math.ceil(cr.bottom - heldTop + 6),
+            h: Math.ceil(cr.bottom - heldTop + 10),
             r: 18,
           });
         }
@@ -559,14 +561,14 @@ export class Pro2Bar {
     if (cr.width < 10) return;
 
     // Only expand Center Pill hit region upward while actively hovered for magnification/tooltip;
-    // when held by preview/folder overlay, reserve only tight 26px headroom for the lifted icon (zero dead zone!).
+    // when held by preview/folder overlay, reserve 48px headroom so magnified lifted icons never clip at top!
     // Idle pills keep +10px soft shadow padding so SetWindowRgn never hard-clips outer ambient glass shadows.
     const heldByOverlay = this.isHoverHeldByOverlay();
     const shadowPad = 10;
     const centerTop = this.isCenterHovered
       ? 0
       : heldByOverlay
-        ? Math.max(0, Math.floor(cr.top - 26))
+        ? Math.max(0, Math.floor(cr.top - 48))
         : Math.max(0, Math.floor(cr.top - shadowPad));
     const centerSidePad = this.isCenterHovered ? 48 : heldByOverlay ? 24 : shadowPad;
 
