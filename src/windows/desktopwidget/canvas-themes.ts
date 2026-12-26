@@ -901,7 +901,8 @@ export function refineCutoutEdges(
  */
 export async function runProAiSeg(
   bg: DrawableBg,
-  onProgress?: (label: string) => void
+  onProgress?: (label: string) => void,
+  forLiveWidget = false
 ): Promise<HTMLCanvasElement | null> {
   const bw = bg instanceof HTMLImageElement ? bg.naturalWidth || bg.width : bg.width;
   const bh = bg instanceof HTMLImageElement ? bg.naturalHeight || bg.height : bg.height;
@@ -910,7 +911,9 @@ export async function runProAiSeg(
   onProgress?.("✨ Đang khởi tạo AI Siêu nét (ISNet)…");
   const mod = await import("@imgly/background-removal");
 
-  const maxSide = 1440;
+  // Use 768px + quantized isnet_quint8 for live slideshow so it runs 3–4x faster without freezing the widget;
+  // keep full 1280px + isnet_fp16 when explicitly triggered in Depth Studio!
+  const maxSide = forLiveWidget ? 768 : 1280;
   const scale = Math.min(1, maxSide / Math.max(bw, bh));
   const tw = Math.max(16, Math.round(bw * scale));
   const th = Math.max(16, Math.round(bh * scale));
@@ -926,8 +929,9 @@ export async function runProAiSeg(
 
   const hasWebGpu = typeof navigator !== "undefined" && "gpu" in navigator;
   const makeCfg = (device: "gpu" | "cpu") => ({
-    model: "isnet_fp16" as const,
+    model: (forLiveWidget ? "isnet_quint8" : "isnet_fp16") as "isnet_quint8" | "isnet_fp16",
     device,
+    proxyToWorker: true,
     output: { format: "image/png" as const, quality: 0.92 },
     progress: (key: string, current: number, total: number) => {
       if (!onProgress) return;
@@ -958,7 +962,7 @@ export async function runProAiSeg(
     });
     if (!img) return null;
     const out = document.createElement("canvas");
-    out.width = Math.min(1920, bw);
+    out.width = Math.min(forLiveWidget ? 1280 : 1920, bw);
     out.height = Math.max(1, Math.round((out.width * bh) / bw));
     out.getContext("2d")!.drawImage(img, 0, 0, out.width, out.height);
     return out;
@@ -970,10 +974,11 @@ export async function runProAiSeg(
 export async function runAiSegByMode(
   bg: DrawableBg,
   mode: DesktopWidgetDepthAiMode,
-  onProgress?: (label: string) => void
+  onProgress?: (label: string) => void,
+  forLiveWidget = false
 ): Promise<HTMLCanvasElement | null> {
   if (mode === "pro") {
-    return runProAiSeg(bg, onProgress);
+    return runProAiSeg(bg, onProgress, forLiveWidget);
   }
   onProgress?.(mode === "refined" ? "🎯 Đang chạy AI + Tinh viền sắc nét…" : "⚡ Đang chạy AI Nhanh (MediaPipe)…");
   const base = await runPersonSeg(bg);
@@ -1030,7 +1035,12 @@ function getForegroundLayer(bg: DrawableBg, tol: number): HTMLCanvasElement | nu
           const cached = await loadCachedMaskCanvas(autoCacheKey);
           if (cached) return cached;
         }
-        const seg = await runAiSegByMode(bg, runMode);
+        // Skip stale queued slide that is no longer displayed so rapid slide switches never pile up AI jobs!
+        if (bg !== customBgImg && bg !== wpImg) {
+          peopleCache.delete(bg);
+          return null;
+        }
+        const seg = await runAiSegByMode(bg, runMode, undefined, true);
         if (seg && autoCacheKey) {
           try {
             // Persist AI cutout PNG to disk so future boots load in <15ms with 0% CPU/network

@@ -10,12 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.27";
+export const APP_VERSION = "2.3.28";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🎮 Chụp & Dịch Game tức thì sang Tiếng Việt (`Alt+T`) & sửa lỗi không tắt được Cài đặt / Dr. Doom (v2.3.27)",
-  "- **Chế độ Chụp & Dịch Game tức thì (`Alt+T`):** Hoạt động ngay cả trong game (dùng GDI User-Mode an toàn Anti-Cheat) — bấm `Alt+T`, kéo khung ngắm khoanh vùng hội thoại/nhiệm vụ/kỹ năng và thả chuột là **tự động dịch ngay sang Tiếng Việt** trên thẻ HUD Gaming kính mờ (hỗ trợ 🔄 Dịch vùng khác, 🔊 Đọc to tiếng Việt, 📋 Copy, Hỏi thêm AI, `Esc`/Chuột phải quay lại game ngay).",
-  "- **Sửa triệt để lỗi không tắt được Cài đặt (`×`) và `☠ Dr. Doom`:** Chuyển đóng Cài đặt sang Win32 `hide_overlay_now(SW_HIDE)`, đưa `Dr. Doom` lên trước chốt `hasHydratedState` và nâng cấp `quit_dock_app` ẩn ngay mọi cửa sổ rồi thoát sạch không bị kẹt.",
+  "### ⚡ Khử triệt để lỗi màn Widget Theme bị đứng / treo 10–25 giây (v2.3.28)",
+  "- **Chạy AI tách nền trên Web Worker (`proxyToWorker: true`) & bỏ qua slide cũ:** Slideshow nền dùng `isnet_quint8` (768px, nhanh hơn 3–4×, nhẹ RAM 50%) chạy tách luồng UI nên không bao giờ làm đứng Widget hay treo IPC Cài đặt (Depth Studio vẫn giữ `isnet_fp16` 1280px siêu nét).",
+  "- **Phản hồi tức thì khi bấm trong Cài đặt & chống kẹt ảnh lỗi:** `applyTheme()` luôn vẽ ngay 1 frame mới kể cả khi Smart Pause đang bật do có cửa sổ phóng to sau Cài đặt; bổ sung watchdog 8 giây cho `img.decode()` để ảnh lỗi không làm đứng slideshow.",
 ].join("\n");
 
 export interface NavGroup {

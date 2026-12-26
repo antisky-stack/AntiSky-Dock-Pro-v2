@@ -1,9 +1,8 @@
-## 🎮 Chụp & Dịch Game tức thì sang Tiếng Việt (`Alt+T`) & sửa lỗi không tắt được Cài đặt / Dr. Doom (v2.3.27)
+## ⚡ Khử triệt để lỗi màn Widget Theme bị đứng / treo 10–25 giây (v2.3.28)
 
-- **Chụp & Dịch Game tức thì (`Alt+T`):**
-  - Phím tắt toàn cục **`Alt+T`** hoạt động ngay cả khi đang chơi game (pure User-Mode GDI, an toàn Anti-Cheat).
-  - Kéo khung ngắm phát sáng quanh đoạn chữ cần dịch → **thả chuột là tự động dịch ngay sang Tiếng Việt** (tối ưu cho hội thoại, nhiệm vụ, kỹ năng, chỉ số trang bị).
-  - Thẻ dịch **HUD Gaming** kính mờ kéo di chuyển được, hỗ trợ **🔄 Dịch tiếp vùng khác**, **🔊 Đọc to tiếng Việt**, **📋 Copy**, **Hỏi thêm AI**, bấm **`Esc` hoặc Chuột phải** để quay lại game ngay.
-- **Sửa triệt để lỗi không tắt được Cài đặt (`×`) và nút `☠ Dr. Doom`:**
-  - `toggle_settings_window(false)` và `position_and_show_settings(false)` dùng trực tiếp Win32 `hide_overlay_now` (`SW_HIDE`) + `trim_hidden_window_memory`.
-  - Đưa `[data-doom]` ra trước chốt chặn `hasHydratedState` và nâng cấp `quit_dock_app` ẩn ngay mọi cửa sổ + dọn AppBar/Taskbar trên luồng nền rồi thoát gọn.
+- **Không còn đóng băng luồng UI khi AI tách nền ảnh mới (`canvas-themes.ts`):**
+  - Bật `proxyToWorker: true` để ONNX chạy trên Web Worker tách khỏi luồng giao diện Widget.
+  - Dùng `768px + isnet_quint8` (nhanh hơn 3–4×, tiết kiệm 50% RAM) cho slideshow tự động (vẫn giữ `1280px + isnet_fp16` khi cắt trong Depth Studio), và tự hủy các slide cũ trong hàng đợi `mpQueue` khi người dùng đã chuyển qua ảnh khác.
+- **Bấm đổi trong Cài đặt phản hồi ngay & chống kẹt ảnh lỗi (`desktopwidget/main.ts`):**
+  - `applyTheme()` luôn vẽ ngay 1 frame mới kể cả khi Smart Pause đang bật do có cửa sổ phóng to sau Cài đặt.
+  - Thêm watchdog 8 giây cho `img.onload`/`img.decode()` để 1 ảnh nặng/lỗi không bao giờ làm đứng slideshow.

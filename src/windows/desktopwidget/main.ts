@@ -457,12 +457,27 @@ function showSlideAt(idx: number): void {
 
   const img = new Image();
   img.crossOrigin = "anonymous";
+  let settled = false;
+  const loadWatchdog = window.setTimeout(() => {
+    if (settled) return;
+    settled = true;
+    // Recover cleanly if a huge/corrupt image stalls decode so the slideshow never freezes
+    if (mediaMode === "folder" && playlist[playlistIdx]?.path === item.path && playlist.length > 1) {
+      scheduleNextSlide(1500);
+    }
+  }, 8000);
   img.onload = () => {
     void (img.decode ? img.decode().catch(() => {}) : Promise.resolve()).then(() => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(loadWatchdog);
       applyLoadedSlide(img);
     });
   };
   img.onerror = () => {
+    if (settled) return;
+    settled = true;
+    window.clearTimeout(loadWatchdog);
     if (playlist.length > 1) scheduleNextSlide(1500);
   };
   img.src = item.url;
@@ -901,7 +916,7 @@ function applyTheme(next: WallTheme, solidBg: boolean, opacityPct: number): void
     ) {
       ensureWallpaperLoaded();
     }
-    if (prevTheme !== next && !isOccludedPaused() && W > 0 && H > 0) {
+    if (!document.hidden && !gameFullscreen && W > 0 && H > 0) {
       const now = performance.now();
       lastFrameAt = now;
       t = now / 1000;

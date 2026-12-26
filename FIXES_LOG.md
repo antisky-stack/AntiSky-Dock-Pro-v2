@@ -806,6 +806,19 @@
   1. Đổi cả `toggle_settings_window(false)` và `position_and_show_settings(false)` sang `win::vibrancy::hide_overlay_now(&win)` + `trim_hidden_window_memory`, thêm `type="button"` + `pointer-events: none` trên SVG của `.set-x` và `stopPropagation` trên `mousedown`.
   2. Đưa `[data-doom]` lên xử lý trực tiếp ngay cạnh `[data-x]` (trước `hasHydratedState`), và nâng cấp `quit_dock_app` ẩn ngay lập tức mọi cửa sổ bằng Win32 `SW_HIDE`, dọn AppBar/Taskbar trên luồng nền rồi `app.exit(0)` + fallback `std::process::exit(0)` sau 450ms.
 
+---
+
+## 67. Khử lỗi màn hình Widget Theme bị đứng 10–25 giây (không load, bấm Settings không ăn)
+- **Files:** `src/windows/desktopwidget/canvas-themes.ts`, `src/windows/desktopwidget/main.ts`.
+- **Nguyên nhân:**
+  1. Khi bật AI tách nền `Siêu nét` (`isnet_fp16`), mỗi ảnh mới chưa có cache đĩa chạy `runProAiSeg` ở độ phân giải 1440px trên luồng chính UI của `desktopwidget` (không dùng `proxyToWorker: true`) và xếp hàng cả các slide cũ đã trượt qua → đóng băng toàn bộ luồng JS/IPC của Widget trong 10–25 giây.
+  2. Trong `applyTheme()`, điều kiện `!isOccludedPaused()` chặn vẽ lại khung hình khi có cửa sổ phóng to nằm sau Cài đặt → bấm đổi mẫu/cỡ/màu trong Cài đặt không thấy Widget phản hồi ngay.
+  3. Trong `showSlideAt()`, nếu 1 ảnh lớn/lỗi bị treo `img.decode()` thì không có watchdog để tự vượt qua.
+- **Đã sửa:**
+  1. Trong `runProAiSeg` & `getForegroundLayer`: bật `proxyToWorker: true` (chạy ONNX trên Web Worker tách khỏi luồng UI), dùng `768px + isnet_quint8` (nhanh hơn 3–4×, nhẹ RAM 50%) cho slideshow nền trực tiếp (vẫn giữ `1280px + isnet_fp16` khi cắt tay trong Depth Studio), và tự bỏ qua các slide cũ trong hàng đợi `mpQueue` nếu không còn hiển thị.
+  2. `applyTheme()` luôn vẽ ngay 1 frame mới khi `!document.hidden && !gameFullscreen` (kể cả lúc Smart Pause đang bật vì có cửa sổ phóng to sau Cài đặt).
+  3. Thêm watchdog 8 giây cho `img.onload`/`img.decode()` trong `showSlideAt()` để ảnh lỗi không bao giờ làm kẹt slideshow.
+
 
 
 
