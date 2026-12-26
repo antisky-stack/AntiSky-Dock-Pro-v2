@@ -157,8 +157,9 @@ pub fn enforce_z_order(app: &AppHandle) {
 
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongW, SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE,
-        SWP_NOSIZE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+        GetWindowLongW, IsWindowVisible, SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_TOPMOST,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOWNOACTIVATE, WS_EX_APPWINDOW,
+        WS_EX_TOOLWINDOW,
     };
 
     let Some(dock) = app.get_webview_window("dock") else {
@@ -169,8 +170,15 @@ pub fn enforce_z_order(app: &AppHandle) {
     };
     let dock_hwnd = HWND(dock_raw.0);
 
-    // Self-heal Alt+Tab exclusion if Tao/Windows ever cleared WS_EX_TOOLWINDOW or re-added WS_EX_APPWINDOW
+    // Self-heal Alt+Tab exclusion AND visibility if Dock HWND was transiently hidden
+    // during post-update / Explorer TaskbarCreated recovery while dock is supposed to be ON
     unsafe {
+        if !crate::core::state::is_dock_off() && !IsWindowVisible(dock_hwnd).as_bool() {
+            let _ = ShowWindow(dock_hwnd, SW_SHOWNOACTIVATE);
+            let _ = dock.with_webview(|wv| {
+                let _ = wv.controller().SetIsVisible(true);
+            });
+        }
         let ex = GetWindowLongW(dock_hwnd, GWL_EXSTYLE);
         if (ex & WS_EX_TOOLWINDOW.0 as i32) == 0 || (ex & WS_EX_APPWINDOW.0 as i32) != 0 {
             win::vibrancy::show_overlay_no_alttab(&dock, false);
@@ -333,8 +341,10 @@ pub fn focus_webview_controller(_app: &AppHandle, _win: &WebviewWindow) {}
 #[cfg(target_os = "windows")]
 pub fn trim_hidden_window_memory(app: &AppHandle, win: &WebviewWindow) {
     let label = win.label().to_string();
-    // Keep interactive warm popups composited so showing them never flashes a blank HWND frame
-    if matches!(label.as_str(), "contextmenu" | "preview" | "launcher" | "settings") {
+    // NEVER call SetIsVisible(false) on "dock" or warm popups: suspending dock's WebView2
+    // controller can leave the Dock HWND visible/hit-testable yet 100% blank/invisible if
+    // Shell Guardian or enforce_z_order re-shows the HWND without wake_webview_visibility!
+    if matches!(label.as_str(), "dock" | "contextmenu" | "preview" | "launcher" | "settings") {
         return;
     }
     let app_ui = app.clone();

@@ -623,8 +623,8 @@ pub fn spawn_all_workers(app: AppHandle) {
                 // Keep the invisible AppBar helper registered (just like Windows' own Taskbar):
                 // fullscreen games naturally cover 100% of the monitor, and avoiding ABM_REMOVE/ABM_NEW
                 // prevents WM_SETTINGCHANGE / SPI_SETWORKAREA storms that kick games out to Desktop on Alt+Tab!
+                // Note: NEVER trim/suspend `dock` WebView2 controller (SW_HIDE already drops DWM cost to 0%).
                 win::vibrancy::hide_overlay_now(&dock);
-                trim_hidden_window_memory(&app, &dock);
                 // Hide ALL overlay windows via direct Win32 SW_HIDE so ZERO overlay sits over fullscreen/borderless games
                 for lbl in ["contextmenu", "preview", "island", "snip", "videoplayer"] {
                     if let Some(w) = app.get_webview_window(lbl) {

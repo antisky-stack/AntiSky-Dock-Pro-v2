@@ -122,7 +122,7 @@ pub fn run() {
         prev_hook(info);
     }));
 
-    log_info("boot", "Starting antiSky dock pro 2 v2.0.0");
+    log_info("boot", &format!("Starting antiSky dock pro 2 v{}", env!("CARGO_PKG_VERSION")));
     win::appbar::cleanup_stale_appbar_on_startup();
     win::taskbar::load_preserved_taskbar_state_on_startup();
     std::thread::spawn(win::autostart::sync_autostart_path_on_boot);
