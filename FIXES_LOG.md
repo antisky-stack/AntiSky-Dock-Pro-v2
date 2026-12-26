@@ -757,6 +757,22 @@
   3. Cập nhật `currentSlideKind = item.kind` trước khi gọi `applyTheme(...)` trong `showSlideAt()` để chuyển đổi giữa mẫu Classic ↔ Canvas hiển thị nền ảnh/video đúng ngay frame đầu.
 - **Bất biến cần giữ:** `settings:sync` tuyệt đối không được gọi `applyTheme(valid, ...)` đè lên `activeSlideMapped` khi `s.desktopWidgetTheme` không đổi.
 
+---
+
+## 63. Khử triệt để lỗi giật thanh Dock & đá văng ra Trang chủ khi `Alt+Tab` ra / vào game Fullscreen (cả 2 chiều)
+- **Files:** `src-tauri/src/win/fullscreen.rs`, `src-tauri/src/core/window_manager.rs`, `src-tauri/src/workers/mod.rs`.
+- **Nguyên nhân:**
+  1. Gỡ `remove_appbar()` lúc vào game và gọi `set_appbar()` liên tiếp 2 lần lúc thoát game gây bão `WM_SETTINGCHANGE`/`SPI_SETWORKAREA` làm giật cửa sổ và đá game Exclusive Fullscreen ra ngoài Desktop.
+  2. Race condition 500ms khi từ Trang chủ quay lại vào Game: worker `apps` thức dậy trong <16ms trước worker `fullscreen` (500ms), tưởng không ở trong game nên gọi ngay `set_appbar()` + `enforce_z_order()` (`HWND_TOPMOST`) + `keep_desktop_widget_visible_on_desktop()` đúng lúc DirectX/Vulkan đang chiếm lại fullscreen → game mất focus và văng ngược ra Trang chủ.
+  3. `is_alt_tab_or_transition_active()` chưa kiểm tra phím `Alt` (`VK_MENU`) đang giữ nên người dùng giữ `Alt+Tab` lâu >0.2s bị Dock nhảy ra sớm làm hủy phiên Alt+Tab.
+  4. Thoát game gọi `SetWindowPos(last_geo)` rồi lại bắn `dock:reposition` làm thanh Dock nhảy giật 2 nhịp.
+- **Đã sửa:**
+  1. `is_alt_tab_or_transition_active()` kiểm tra thêm `GetAsyncKeyState(VK_MENU)` để đóng băng hoàn toàn mọi can thiệp Dock/AppBar/Z-order suốt lúc giữ phím `Alt`.
+  2. Giữ AppBar helper ổn định khi vào game (không `remove_appbar()`), chỉ tự phục hồi `set_appbar()` đúng 1 lần lúc thoát game nếu Windows thực sự làm mất `rcWork` (ví dụ game stretched-res).
+  3. Worker `apps` kiểm tra `is_fullscreen_active_on_monitor()` trực tiếp (<0.1ms) trước mọi `set_appbar()` / `enforce_z_order()` / `keep_desktop_widget_visible_on_desktop()` và bật ngay `GAME_FULLSCREEN_ACTIVE`; `enforce_z_order()` tự thoát sớm khi `GAME_FULLSCREEN_ACTIVE || is_alt_tab_or_transition_active()`.
+  4. Khi thoát game mà độ phân giải không đổi, hiện Dock ngay tại chỗ không gọi `reset_last_dock_geo()` + `dock:reposition` thừa.
+- **Bất biến cần giữ:** Không bao giờ gọi `remove_appbar()` khi vào game fullscreen, không gọi `enforce_z_order()` / `set_appbar()` khi đang giữ phím `Alt` (`VK_MENU`) hoặc foreground là game fullscreen.
+
 
 
 

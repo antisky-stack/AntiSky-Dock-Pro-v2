@@ -10,12 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.24";
+export const APP_VERSION = "2.3.25";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🛠️ Sửa lỗi nút ⏭️ Chuyển tiếp & Tự đổi mẫu đồng hồ đứng yên 1 mẫu (v2.3.24)",
-  "- **Nút `⏭️ Chuyển tiếp` luôn có tác dụng ngay lập tức:** Khi bật Smart Pause (có cửa sổ phóng to sau Settings), bấm `⏭️ Chuyển tiếp` nay ép vẽ ngay 1 frame mới trên Canvas để thấy slide & mẫu đồng hồ mới tức thì; nếu chưa chọn thư mục hoặc chỉ có 1 file mà đang bật `Tự đổi mẫu đồng hồ`, nút `Chuyển tiếp` cũng tự chuyển ngay sang mẫu đồng hồ kế tiếp (và báo nhắc rõ nếu chưa chọn thư mục).",
-  "- **Sửa bật `Tự đổi mẫu đồng hồ` bị đứng yên 1 mẫu:** Bổ sung bộ đếm tự xoay mẫu đồng hồ độc lập theo `Thời gian giữ mỗi ảnh` khi không có thư mục nhiều file (hoặc dùng hình nền Windows tĩnh), tự đổi ngay 1 mẫu lúc vừa gạt bật để phản hồi trực quan và giữ nguyên mẫu đã xoay khi nhận `settings:sync`.",
+  "### 🎮 Khử triệt để giật thanh Dock & văng ra Trang chủ khi Alt+Tab game Fullscreen (v2.3.25)",
+  "- **Chống đá game văng ra Trang chủ (cả chiều ra & chiều vào lại game):** Không gỡ/đăng ký lại AppBar liên tục lúc vào/thoát game (tránh bão `WM_SETTINGCHANGE`/`rcWork`), đóng kín khoảng race 500ms trong worker `apps` khi quay lại vào game DirectX/Vulkan và chặn `enforce_z_order` lúc đang trong game.",
+  "- **Chặn giật Dock khi giữ `Alt+Tab`:** Kiểm tra trực tiếp phím `Alt` (`VK_MENU`) trong `is_alt_tab_or_transition_active()` và hiện Dock tại chỗ khi thoát game (không dời 2 nhịp `SetWindowPos` + `dock:reposition` trừ khi đổi độ phân giải).",
 ].join("\n");
 
 export interface NavGroup {

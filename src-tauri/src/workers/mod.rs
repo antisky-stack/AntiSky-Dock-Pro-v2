@@ -275,9 +275,26 @@ pub fn spawn_all_workers(app: AppHandle) {
                 return Duration::from_millis(50);
             }
 
-            // Instant maximized-state check on every WinEvent (skip while Alt+Tab switcher is open or in fullscreen game!)
-            let alt_tab_open = win::fullscreen::is_alt_tab_switcher_active();
-            let in_fs_game = GAME_FULLSCREEN_ACTIVE.load(Ordering::SeqCst);
+            // Instant maximized-state & fullscreen guard on every WinEvent
+            // (skip while Alt key / Alt+Tab switcher is active or entering/inside a fullscreen game!)
+            let alt_tab_open = win::fullscreen::is_alt_tab_or_transition_active();
+            let live_fs = if let Some(dock) = app.get_webview_window("dock") {
+                let mon_idx = ACTIVE_MONITOR_IDX.load(Ordering::SeqCst);
+                let m = get_monitor_metrics_by_index(&app, mon_idx);
+                let dock_hwnd = dock.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+                !alt_tab_open
+                    && FULLSCREEN_AUTO_HIDE.load(Ordering::SeqCst)
+                    && win::fullscreen::is_fullscreen_active_on_monitor(
+                        m.x, m.y, m.w, m.h, dock_hwnd,
+                    )
+            } else {
+                false
+            };
+            if live_fs {
+                // Close the 500ms race window immediately when returning from Desktop into a fullscreen game
+                GAME_FULLSCREEN_ACTIVE.store(true, Ordering::SeqCst);
+            }
+            let in_fs_game = GAME_FULLSCREEN_ACTIVE.load(Ordering::SeqCst) || live_fs;
             if !alt_tab_open && !in_fs_game {
                 if let Some(dock) = app.get_webview_window("dock") {
                     let mon_idx = ACTIVE_MONITOR_IDX.load(Ordering::SeqCst);
@@ -315,7 +332,7 @@ pub fn spawn_all_workers(app: AppHandle) {
                 }
                 if !alt_tab_open
                     && !is_dock_off()
-                    && !GAME_FULLSCREEN_ACTIVE.load(Ordering::SeqCst)
+                    && !in_fs_game
                     && now_epoch_ms() >= FS_EXIT_GRACE_UNTIL_MS.load(Ordering::Relaxed)
                 {
                     let cfg = crate::core::state::get_replace_cfg();
@@ -357,7 +374,9 @@ pub fn spawn_all_workers(app: AppHandle) {
                     });
                 }
             }
-            crate::commands::windows::keep_desktop_widget_visible_on_desktop(&app);
+            if !alt_tab_open && !in_fs_game {
+                crate::commands::windows::keep_desktop_widget_visible_on_desktop(&app);
+            }
 
             let max_wait = if is_eco_mode() && !DYNAMIC_ISLAND_ON.load(Ordering::SeqCst) {
                 Duration::from_secs(18)
@@ -609,7 +628,9 @@ pub fn spawn_all_workers(app: AppHandle) {
                 fs_exit_streak = 0;
                 hidden_for_fs = true;
                 GAME_FULLSCREEN_ACTIVE.store(true, Ordering::SeqCst);
-                win::appbar::remove_appbar();
+                // Keep the invisible AppBar helper registered (just like Windows' own Taskbar):
+                // fullscreen games naturally cover 100% of the monitor, and avoiding ABM_REMOVE/ABM_NEW
+                // prevents WM_SETTINGCHANGE / SPI_SETWORKAREA storms that kick games out to Desktop on Alt+Tab!
                 win::vibrancy::hide_overlay_now(&dock);
                 trim_hidden_window_memory(&app, &dock);
                 // Hide ALL overlay windows via direct Win32 SW_HIDE so ZERO overlay sits over fullscreen/borderless games
@@ -628,8 +649,8 @@ pub fn spawn_all_workers(app: AppHandle) {
                     win::vibrancy::hide_overlay_now(&isl);
                 }
             } else if !fs && hidden_for_fs {
-                // Require 2 consecutive stable non-fullscreen checks (~220ms apart) before restoring
-                // Dock & AppBar so quick Alt+Tab bounces or DXGI focus glitches NEVER flash/jitter the Dock!
+                // Require 2 consecutive stable non-fullscreen checks (~220ms apart, with Alt released)
+                // before restoring Dock so quick Alt+Tab bounces or DXGI focus glitches NEVER flash/jitter the Dock!
                 fs_exit_streak = fs_exit_streak.saturating_add(1);
                 if fs_exit_streak < 2 {
                     return Duration::from_millis(220);
@@ -640,31 +661,17 @@ pub fn spawn_all_workers(app: AppHandle) {
                 FS_EXIT_GRACE_UNTIL_MS.store(now_epoch_ms().saturating_add(550), Ordering::SeqCst);
                 GAME_FULLSCREEN_ACTIVE.store(false, Ordering::SeqCst);
                 let last_geo = crate::core::state::get_last_dock_geo();
+                let geo_in_bounds = last_geo.2 > 20
+                    && last_geo.3 > 20
+                    && last_geo.0 >= m.x - 16
+                    && last_geo.0 + last_geo.2 as i32 <= m.x + m.w + 16
+                    && last_geo.1 >= m.y - 16
+                    && last_geo.1 + last_geo.3 as i32 <= m.y + m.h + 16;
                 let show_island = DYNAMIC_ISLAND_ON.load(Ordering::SeqCst)
                     && ISLAND_WANT_VISIBLE.load(Ordering::SeqCst);
                 let app_ui = app.clone();
                 let _ = app.run_on_main_thread(move || {
                     if let Some(dock_w) = app_ui.get_webview_window("dock") {
-                        #[cfg(target_os = "windows")]
-                        if last_geo.2 > 20 && last_geo.3 > 20 {
-                            if let Ok(raw) = dock_w.hwnd() {
-                                use windows::Win32::Foundation::HWND;
-                                use windows::Win32::UI::WindowsAndMessaging::{
-                                    SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE,
-                                };
-                                unsafe {
-                                    let _ = SetWindowPos(
-                                        HWND(raw.0),
-                                        HWND_TOPMOST,
-                                        last_geo.0,
-                                        last_geo.1,
-                                        last_geo.2 as i32,
-                                        last_geo.3 as i32,
-                                        SWP_NOACTIVATE,
-                                    );
-                                }
-                            }
-                        }
                         wake_webview_visibility(&app_ui, &dock_w);
                         win::vibrancy::show_overlay_no_alttab(&dock_w, false);
                     }
@@ -677,7 +684,7 @@ pub fn spawn_all_workers(app: AppHandle) {
                     enforce_z_order(&app_ui);
                 });
                 let _ = app.emit("dock:fullscreen-state", false);
-                // Immediately restore AppBar & keep Windows Taskbar hidden when exiting fullscreen games
+                // Only self-heal AppBar ONCE if Windows actually dropped rcWork (e.g. stretched-res game)
                 let rep_cfg = crate::core::state::get_replace_cfg();
                 if rep_cfg.enabled && !is_dock_off() {
                     win::taskbar::preserve_hidden_taskbar_now();
@@ -690,31 +697,32 @@ pub fn spawn_all_workers(app: AppHandle) {
                             };
                             let phys_thick = (bar_logical * m.scale).round() as i32;
                             let edge_enum = win::appbar::AppBarEdge::from_str(&rep_cfg.edge);
-                            let raw_isize = raw.0 as isize;
-                            win::appbar::set_appbar(raw_isize, edge_enum, m.x, m.y, m.w, m.h, phys_thick);
-                            let app_re = app.clone();
-                            std::thread::spawn(move || {
-                                std::thread::sleep(Duration::from_millis(240));
-                                if crate::core::state::get_replace_cfg().enabled
-                                    && !GAME_FULLSCREEN_ACTIVE.load(Ordering::SeqCst)
-                                    && !is_dock_off()
-                                {
-                                    win::taskbar::preserve_hidden_taskbar_now();
-                                    win::appbar::set_appbar(raw_isize, edge_enum, m.x, m.y, m.w, m.h, phys_thick);
-                                    let app_ui = app_re.clone();
-                                    let _ = app_re.run_on_main_thread(move || {
-                                        enforce_z_order(&app_ui);
-                                    });
-                                }
-                            });
+                            if !win::appbar::is_registered()
+                                || !win::appbar::is_workarea_reserved(
+                                    edge_enum, m.x, m.y, m.w, m.h, phys_thick,
+                                )
+                            {
+                                win::appbar::set_appbar(
+                                    raw.0 as isize,
+                                    edge_enum,
+                                    m.x,
+                                    m.y,
+                                    m.w,
+                                    m.h,
+                                    phys_thick,
+                                );
+                            }
                         }
                     }
                 }
                 // Immediately refresh media state on game exit so Dock & Island show the latest track without delay
                 let fresh_media = win::media::get_media_state();
                 let _ = app.emit("media:sync", &fresh_media);
-                reset_last_dock_geo();
-                let _ = app.emit("dock:reposition", ());
+                // Only trigger a frontend reposition if the monitor resolution actually shifted out of bounds
+                if !geo_in_bounds {
+                    reset_last_dock_geo();
+                    let _ = app.emit("dock:reposition", ());
+                }
             }
 
             Duration::from_millis(500)

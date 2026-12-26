@@ -149,6 +149,12 @@ pub fn list_monitors(app: &AppHandle) -> Vec<MonitorInfo> {
 /// Ensures Dock NEVER covers higher-tier windows (Settings, Launcher, Calendar, Preview, Notifications).
 #[cfg(target_os = "windows")]
 pub fn enforce_z_order(app: &AppHandle) {
+    if crate::core::state::GAME_FULLSCREEN_ACTIVE.load(Ordering::SeqCst)
+        || crate::win::fullscreen::is_alt_tab_or_transition_active()
+    {
+        return;
+    }
+
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
         GetWindowLongW, SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE,

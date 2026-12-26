@@ -1,8 +1,8 @@
-## 🛠️ Sửa lỗi nút ⏭️ Chuyển tiếp & Tự đổi mẫu đồng hồ đứng yên 1 mẫu (v2.3.24)
+## 🎮 Khử triệt để giật thanh Dock & văng ra Trang chủ khi Alt+Tab game Fullscreen (v2.3.25)
 
-- **Nút `⏭️ Chuyển tiếp` hoạt động ngay cả khi đang bật Smart Pause:**
-  - Trước đây khi có cửa sổ phóng to phía sau Settings, Smart Pause dừng vòng lặp `rAF` nên bấm `⏭️ Chuyển tiếp` không vẽ lại Canvas; ngoài ra khi chưa chọn thư mục hoặc chỉ có 1 ảnh/video thì nút này im lặng không làm gì.
-  - Nay bấm `⏭️ Chuyển tiếp` luôn ép vẽ ngay 1 frame mới (`renderCanvasOnceNow()`), tự chuyển sang mẫu đồng hồ khác nếu đang bật `Tự đổi mẫu đồng hồ` mà chưa có nhiều slide, và hiển thị thông báo nhắc rõ ràng nếu chưa chọn thư mục Ảnh+Video.
-- **Sửa bật `Tự đổi mẫu đồng hồ` (random đồng hồ) đứng yên 1 mẫu:**
-  - Bổ sung bộ đếm xoay mẫu đồng hồ độc lập (`syncThemeAutoRotateTimer`) theo nhịp `Thời gian giữ mỗi ảnh` khi dùng hình nền Windows tĩnh, chưa chọn thư mục hoặc thư mục chỉ có 1 file.
-  - Khi gạt bật công tắc `Tự đổi mẫu đồng hồ`, đổi ngay sang mẫu mới để phản hồi trực quan và không bị `settings:sync` kéo ngược về mẫu mặc định.
+- **Chống đá game văng ra Trang chủ ở cả 2 chiều (Alt+Tab ra & quay lại vào game):**
+  - Không gỡ `remove_appbar()` lúc vào game và không gọi `set_appbar()` 2 lần lúc thoát game (chỉ tự phục hồi 1 lần nếu game đổi độ phân giải làm Windows mất `rcWork`), loại bỏ hoàn toàn bão `WM_SETTINGCHANGE` / `SPI_SETWORKAREA`.
+  - Đóng kín race condition 500ms trong worker `apps`: kiểm tra `is_fullscreen_active_on_monitor()` trực tiếp (<0.1ms) trước khi đụng vào `set_appbar()`, `enforce_z_order()` hay `keep_desktop_widget_visible_on_desktop()`.
+- **Hết giật thanh Dock khi giữ `Alt+Tab`:**
+  - `is_alt_tab_or_transition_active()` kiểm tra trực tiếp phím `Alt` (`VK_MENU`) đang giữ để không bao giờ can thiệp giữa phiên Alt+Tab.
+  - Hiện Dock tại chỗ khi thoát game (chỉ gửi `dock:reposition` nếu độ phân giải màn hình thực sự thay đổi).

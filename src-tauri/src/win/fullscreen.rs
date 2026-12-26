@@ -49,13 +49,15 @@ pub fn is_alt_tab_switcher_active() -> bool {
     false
 }
 
-/// Returns true while the Alt+Tab switcher is open OR foreground is transiently NULL
-/// (common during DXGI/Vulkan exclusive-fullscreen Alt+Tab mode switches).
+/// Returns true while the Alt+Tab switcher is open, the `Alt` key (`VK_MENU`) is still held down,
+/// or foreground is transiently NULL (common during DXGI/Vulkan exclusive-fullscreen Alt+Tab switches).
 #[cfg(target_os = "windows")]
 pub fn is_alt_tab_or_transition_active() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_MENU};
     use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
     unsafe {
-        if GetForegroundWindow().0.is_null() {
+        let alt_held = (GetAsyncKeyState(VK_MENU.0 as i32) as u16 & 0x8000) != 0;
+        if alt_held || GetForegroundWindow().0.is_null() {
             return true;
         }
     }
