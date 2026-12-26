@@ -10,12 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.3.25";
+export const APP_VERSION = "2.3.26";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🎮 Khử triệt để giật thanh Dock & văng ra Trang chủ khi Alt+Tab game Fullscreen (v2.3.25)",
-  "- **Chống đá game văng ra Trang chủ (cả chiều ra & chiều vào lại game):** Không gỡ/đăng ký lại AppBar liên tục lúc vào/thoát game (tránh bão `WM_SETTINGCHANGE`/`rcWork`), đóng kín khoảng race 500ms trong worker `apps` khi quay lại vào game DirectX/Vulkan và chặn `enforce_z_order` lúc đang trong game.",
-  "- **Chặn giật Dock khi giữ `Alt+Tab`:** Kiểm tra trực tiếp phím `Alt` (`VK_MENU`) trong `is_alt_tab_or_transition_active()` và hiện Dock tại chỗ khi thoát game (không dời 2 nhịp `SetWindowPos` + `dock:reposition` trừ khi đổi độ phân giải).",
+  "### 🛡️ Bịt kín 6 trường hợp biên khi chơi Game & Alt+Tab (v2.3.26)",
+  "- **Chống bấm nhầm phím tắt văng game (`hotkey.rs`):** Khóa `Alt+V`, `Alt+P`, `Alt+D`, `Alt+Space`... khi đang ở trong game fullscreen, nhưng **vẫn giữ** `Alt+S` (chụp màn hình GDI User-Mode an toàn), `Alt+G` (Game Mode) và `Ctrl+Alt+Shift+T` (cứu hộ).",
+  "- **Ổn định tuyệt đối cho Game & Đa màn hình:** Chặn `sync_dock_geometry` & `sync_desktop_widget` khi đang trong game / giữ `Alt+Tab`, tự phục hồi cờ `GAME_FULLSCREEN_ACTIVE` khi lướt qua game < 500ms, bỏ qua game đã thu nhỏ (`IsIconic`) và kiểm tra đúng màn hình đặt Dock cho `QUNS_RUNNING_D3D_FULL_SCREEN` (game màn 1 không ẩn oan Dock ở màn 2).",
 ].join("\n");
 
 export interface NavGroup {

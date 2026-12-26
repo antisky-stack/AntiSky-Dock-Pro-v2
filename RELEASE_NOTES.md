@@ -1,8 +1,7 @@
-## 🎮 Khử triệt để giật thanh Dock & văng ra Trang chủ khi Alt+Tab game Fullscreen (v2.3.25)
+## 🛡️ Bịt kín 6 trường hợp biên khi chơi Game & Alt+Tab (v2.3.26)
 
-- **Chống đá game văng ra Trang chủ ở cả 2 chiều (Alt+Tab ra & quay lại vào game):**
-  - Không gỡ `remove_appbar()` lúc vào game và không gọi `set_appbar()` 2 lần lúc thoát game (chỉ tự phục hồi 1 lần nếu game đổi độ phân giải làm Windows mất `rcWork`), loại bỏ hoàn toàn bão `WM_SETTINGCHANGE` / `SPI_SETWORKAREA`.
-  - Đóng kín race condition 500ms trong worker `apps`: kiểm tra `is_fullscreen_active_on_monitor()` trực tiếp (<0.1ms) trước khi đụng vào `set_appbar()`, `enforce_z_order()` hay `keep_desktop_widget_visible_on_desktop()`.
-- **Hết giật thanh Dock khi giữ `Alt+Tab`:**
-  - `is_alt_tab_or_transition_active()` kiểm tra trực tiếp phím `Alt` (`VK_MENU`) đang giữ để không bao giờ can thiệp giữa phiên Alt+Tab.
-  - Hiện Dock tại chỗ khi thoát game (chỉ gửi `dock:reposition` nếu độ phân giải màn hình thực sự thay đổi).
+- **Chặn phím tắt dễ bấm nhầm gây văng focus trong game (`hotkey.rs`):** Khi đang trong game fullscreen, tạm khóa `Alt+V`, `Alt+P`, `Alt+D`, `Alt+Space`..., nhưng **vẫn giữ** `Alt+S` (chụp màn hình GDI User-Mode thuần an toàn Anti-Cheat), `Alt+G` (Game Mode) và `Ctrl+Alt+Shift+T` (cứu hộ).
+- **Bảo vệ `sync_dock_geometry` & `sync_desktop_widget`:** Thoát sớm khi `GAME_FULLSCREEN_ACTIVE` hoặc đang giữ `Alt+Tab`, tránh dời cửa sổ hay bật Widget trễ đè lên game.
+- **Tự phục hồi cờ `GAME_FULLSCREEN_ACTIVE` & chuẩn hóa đa màn hình / thu nhỏ:**
+  - Tự reset `GAME_FULLSCREEN_ACTIVE` ở nhánh `!fs && !hidden_for_fs` để không bao giờ kẹt cờ khi lướt qua game < 500ms.
+  - Bỏ qua cửa sổ đang thu nhỏ (`IsIconic`) và chỉ áp `QUNS_RUNNING_D3D_FULL_SCREEN` khi game thực sự nằm trên đúng màn hình đặt Dock (hỗ trợ chuẩn 2 màn hình).

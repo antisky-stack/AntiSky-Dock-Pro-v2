@@ -169,19 +169,28 @@ pub fn spawn_emergency_hotkey(app: AppHandle) {
                 reload(&mut registered);
             } else if msg.message == WM_HOTKEY {
                 let id = msg.wParam.0 as i32;
+                let in_game_fs =
+                    crate::core::state::GAME_FULLSCREEN_ACTIVE.load(Ordering::SeqCst);
                 if id == EMERGENCY_ID {
                     crate::win::appbar::remove_appbar();
                     crate::win::taskbar::restore_windows_taskbar();
                     let _ = app.emit("taskbar:restored", ());
+                } else if id == SNIP_ID {
+                    // Always allow intentional Alt+S screenshot snip (pure user-mode GDI)
+                    let app_c = app.clone();
+                    let _ = app.run_on_main_thread(move || {
+                        let _ = crate::commands::windows::start_screenshot_snip(app_c);
+                    });
+                } else if id == PROFILE_TOGGLE_ID {
+                    let _ = app.emit("dock:toggle-profile", ());
+                } else if in_game_fs {
+                    // Ignore accidental focus-stealing hotkeys (Alt+V, Alt+P, Alt+D, Alt+Space, etc.)
+                    // while playing a fullscreen game so players never get kicked out to Desktop.
+                    continue;
                 } else if id == VIDEO_TOGGLE_ID {
                     let app_c = app.clone();
                     let _ = app.run_on_main_thread(move || {
                         let _ = crate::commands::windows::toggle_video_player(app_c, None, None);
-                    });
-                } else if id == SNIP_ID {
-                    let app_c = app.clone();
-                    let _ = app.run_on_main_thread(move || {
-                        let _ = crate::commands::windows::start_screenshot_snip(app_c);
                     });
                 } else if id == PICKER_ID {
                     let app_c = app.clone();
@@ -200,8 +209,6 @@ pub fn spawn_emergency_hotkey(app: AppHandle) {
                             "urgency": "info"
                         }),
                     );
-                } else if id == PROFILE_TOGGLE_ID {
-                    let _ = app.emit("dock:toggle-profile", ());
                 } else if let Some(action) = registered.get(&id) {
                     if action == "launcher" {
                         let _ = windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(

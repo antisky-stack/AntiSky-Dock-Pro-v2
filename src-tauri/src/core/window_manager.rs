@@ -565,6 +565,11 @@ pub fn sync_dock_geometry(
     width_mode: Option<&str>,
     pinned_bar: Option<bool>,
 ) -> Result<(), String> {
+    if crate::core::state::GAME_FULLSCREEN_ACTIVE.load(Ordering::SeqCst)
+        || win::fullscreen::is_alt_tab_or_transition_active()
+    {
+        return Ok(());
+    }
     let Some(dock) = app.get_webview_window("dock") else {
         return Ok(());
     };

@@ -773,6 +773,18 @@
   4. Khi thoát game mà độ phân giải không đổi, hiện Dock ngay tại chỗ không gọi `reset_last_dock_geo()` + `dock:reposition` thừa.
 - **Bất biến cần giữ:** Không bao giờ gọi `remove_appbar()` khi vào game fullscreen, không gọi `enforce_z_order()` / `set_appbar()` khi đang giữ phím `Alt` (`VK_MENU`) hoặc foreground là game fullscreen.
 
+---
+
+## 64. Bịt kín 6 trường hợp biên khi chơi Game & `Alt+Tab` (Hotkey, Geometry, Desktop Widget, Self-heal cờ FS, Minimized & Đa màn hình)
+- **Files:** `src-tauri/src/win/hotkey.rs`, `src-tauri/src/core/window_manager.rs`, `src-tauri/src/commands/windows/desktop_widget.rs`, `src-tauri/src/workers/mod.rs`, `src-tauri/src/win/fullscreen.rs`.
+- **Đã sửa:**
+  1. **Hotkey trong game (`hotkey.rs`):** khi `GAME_FULLSCREEN_ACTIVE == true`, chặn các phím tắt dễ bấm nhầm gây mất focus (`Alt+V`, `Alt+P`, `Alt+D`, `Alt+Space`...) nhưng **vẫn giữ** `Alt+S` (chụp màn hình GDI User-Mode thuần), `Alt+G` (Game Mode) và `Ctrl+Alt+Shift+T` (cứu hộ).
+  2. **Chặn `sync_dock_geometry()`** khi đang trong game fullscreen hoặc đang giữ `Alt+Tab` để không gọi `SetWindowPos`/`set_appbar` ngầm.
+  3. **Chặn `sync_desktop_widget()`** không hiện/tạo widget khi `GAME_FULLSCREEN_ACTIVE == true` (tránh timer 180ms khi thoát game bắn trễ vào lúc người dùng đã quay lại game).
+  4. **Self-heal cờ `GAME_FULLSCREEN_ACTIVE`** ở nhánh `!fs && !hidden_for_fs` trong worker `fullscreen` để không bao giờ kẹt cờ khi lướt qua game < 500ms.
+  5. **Chặn `IsIconic(fg)`** trong `is_fullscreen_active_on_monitor()` để game đã thu nhỏ không bị nhận nhầm là đang fullscreen.
+  6. **Đa màn hình (`QUNS_RUNNING_D3D_FULL_SCREEN`):** kiểm tra tọa độ tâm cửa sổ `fg` có thực sự nằm trên màn hình đặt Dock không trước khi ẩn Dock (game màn 1 không ẩn oan Dock ở màn 2).
+
 
 
 

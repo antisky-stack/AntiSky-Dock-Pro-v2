@@ -559,6 +559,9 @@ pub fn sync_desktop_widget(
     static DESKTOP_WIDGET_CREATING: AtomicBool = AtomicBool::new(false);
 
     crate::core::state::DESKTOP_WIDGET_ON.store(enabled, Ordering::SeqCst);
+    if enabled && crate::core::state::GAME_FULLSCREEN_ACTIVE.load(Ordering::SeqCst) {
+        return Ok(());
+    }
     if !enabled {
         for lbl in all_desktop_widget_labels() {
             if app.get_webview_window(&lbl).is_some() {

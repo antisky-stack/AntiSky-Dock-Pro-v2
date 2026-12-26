@@ -622,6 +622,11 @@ pub fn spawn_all_workers(app: AppHandle) {
 
             let fs = win::fullscreen::is_fullscreen_active_on_monitor(m.x, m.y, m.w, m.h, dock_hwnd);
             if !fs && !hidden_for_fs {
+                // Self-heal: if the `apps` worker briefly set GAME_FULLSCREEN_ACTIVE during a <500ms
+                // focus glance at a fullscreen game, clear it cleanly so it can never get stuck true!
+                if GAME_FULLSCREEN_ACTIVE.load(Ordering::SeqCst) {
+                    GAME_FULLSCREEN_ACTIVE.store(false, Ordering::SeqCst);
+                }
                 crate::commands::windows::keep_desktop_widget_visible_on_desktop(&app);
             }
             if fs && !hidden_for_fs {

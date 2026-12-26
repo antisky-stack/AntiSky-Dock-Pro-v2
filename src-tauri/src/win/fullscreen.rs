@@ -93,18 +93,34 @@ pub fn is_fullscreen_active_on_monitor(
     use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
     use windows::Win32::UI::WindowsAndMessaging::{
         GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect,
-        GetWindowThreadProcessId, IsWindowVisible, IsZoomed, GWL_STYLE, WS_CAPTION,
+        GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, GWL_STYLE, WS_CAPTION,
     };
 
     unsafe {
-        // 1. Direct3D exclusive fullscreen (DX9/DX11/DX12/Vulkan)
+        let fg: HWND = GetForegroundWindow();
+
+        // 1. Direct3D exclusive fullscreen (DX9/DX11/DX12/Vulkan) — monitor-aware so a fullscreen
+        //    game on Monitor 1 does NOT hide the Dock when placed on Monitor 2!
         if let Ok(state) = SHQueryUserNotificationState() {
             if state == QUNS_RUNNING_D3D_FULL_SCREEN {
-                return true;
+                if fg.0.is_null() {
+                    return true;
+                }
+                let mut fg_rc = RECT::default();
+                if GetWindowRect(fg, &mut fg_rc).is_ok() {
+                    let cx = (fg_rc.left + fg_rc.right) / 2;
+                    let cy = (fg_rc.top + fg_rc.bottom) / 2;
+                    let on_this_mon =
+                        cx >= mon_x && cx < mon_x + mon_w && cy >= mon_y && cy < mon_y + mon_h;
+                    if on_this_mon {
+                        return true;
+                    }
+                } else {
+                    return true;
+                }
             }
         }
 
-        let fg: HWND = GetForegroundWindow();
         if fg.0.is_null() || fg.0 as isize == dock_hwnd_raw {
             return false;
         }
@@ -114,7 +130,7 @@ pub fn is_fullscreen_active_on_monitor(
         if fg_pid == std::process::id() {
             return false;
         }
-        if !IsWindowVisible(fg).as_bool() {
+        if !IsWindowVisible(fg).as_bool() || IsIconic(fg).as_bool() {
             return false;
         }
 
