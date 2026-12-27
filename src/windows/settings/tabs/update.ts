@@ -78,7 +78,7 @@ export function renderUpdateTab(ctx: UpdateTabContext): string {
       "📦",
       "#2dd4bf",
       `Phiên bản hiện tại: v${esc(curVer)}`,
-      `Kho lưu trữ: ${esc(S.githubRepo || "antisky-stack/AntiSky-Dock-Pro-v2")}`,
+      `Sáng lập: AntiSky & Tanaka · Kho: ${esc(S.githubRepo || "antisky-stack/AntiSky-Dock-Pro-v2")}`,
       `<div class="rw-acts">` +
         `<button class="sb${updateChecking ? "" : " on"}" data-upd-chk="1"${updateChecking ? " disabled" : ""}>${updateChecking ? "⏳ Đang kiểm tra…" : "🔍 Kiểm tra"}</button>` +
         (hasNewUpdate && updateResult?.downloadUrl && updateResult?.assetName

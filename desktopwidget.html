@@ -1,9 +1,11 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="vi" data-theme="aurora" data-bg="transparent">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>antiSky Wallpaper Clock & Music</title>
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Be+Vietnam+Pro:wght@400;600&family=Big+Shoulders+Display:wght@900&family=Chakra+Petch:wght@300;700&family=Dancing+Script:wght@700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;600&family=Oswald:wght@600&family=Outfit:wght@200;400&family=Sora:wght@200;400&family=Space+Grotesk:wght@300;500&display=swap" rel="stylesheet" />
@@ -21,7 +23,7 @@
       background-image: var(--bgi);
     }
 
-    /* ===== 6 THEME = 6 BỐ CỤC (Exact match to user's Wallpaper HTML) ===== */
+    /* ===== 6 THEME = 6 Bá» Cá»¤C (Exact match to user's Wallpaper HTML) ===== */
     :root, [data-theme="aurora"] {
       --bg: #050b14;
       --bgi: radial-gradient(50% 50% at 22% 30%, #0f766e66, transparent), radial-gradient(45% 50% at 82% 72%, #6d28d966, transparent);
@@ -244,33 +246,33 @@
       font-family: "JetBrains Mono", monospace;
     }
 
-    /* 1 aurora: đồng hồ giữa, sóng chạy ngang toàn màn hình */
+    /* 1 aurora: Ä‘á»“ng há»“ giá»¯a, sÃ³ng cháº¡y ngang toÃ n mÃ n hÃ¬nh */
     [data-theme="aurora"] .clock { left: 50%; top: 20%; translate: -50% 0; text-align: center; font-size: clamp(84px, 19vw, 250px); }
     [data-theme="aurora"] .track { left: 50%; top: 69%; translate: -50% 0; text-align: center; }
     [data-theme="aurora"] .row { justify-content: center; }
 
-    /* 2 ring: đồng hồ trong vòng sóng tròn */
+    /* 2 ring: Ä‘á»“ng há»“ trong vÃ²ng sÃ³ng trÃ²n */
     [data-theme="ring"] .clock { left: 50%; top: 48%; translate: -50% -50%; text-align: center; font-size: clamp(44px, min(11vw, 14vh), 146px); }
     [data-theme="ring"] .track { left: 50%; bottom: 9%; translate: -50% 0; text-align: center; }
     [data-theme="ring"] .row { justify-content: center; }
 
-    /* 3 corner: số khổng lồ góc trái, nhịp tim chạy sát đáy */
+    /* 3 corner: sá»‘ khá»•ng lá»“ gÃ³c trÃ¡i, nhá»‹p tim cháº¡y sÃ¡t Ä‘Ã¡y */
     [data-theme="corner"] .clock { left: 4vw; top: 3.5vh; font-size: clamp(92px, 23vw, 340px); letter-spacing: -0.05em; }
     [data-theme="corner"] .track { right: 5vw; bottom: 16%; text-align: right; }
     [data-theme="corner"] .row { flex-direction: row-reverse; }
 
-    /* 4 stack: giờ xếp trên phút, vạch mảnh bên phải */
+    /* 4 stack: giá» xáº¿p trÃªn phÃºt, váº¡ch máº£nh bÃªn pháº£i */
     [data-theme="stack"] .clock { left: 6vw; top: 48%; translate: 0 -50%; font-size: min(29vh, 21vw); line-height: 0.82; }
     [data-theme="stack"] .tm { flex-direction: column; align-items: flex-start; }
     [data-theme="stack"] .sep { display: none; }
     [data-theme="stack"] .track { left: 52vw; bottom: 11%; width: min(420px, 42vw); }
 
-    /* 5 ribbon: dải lụa giữa màn hình, đồng hồ nghiêng dưới trái */
+    /* 5 ribbon: dáº£i lá»¥a giá»¯a mÃ n hÃ¬nh, Ä‘á»“ng há»“ nghiÃªng dÆ°á»›i trÃ¡i */
     [data-theme="ribbon"] .clock { left: 6vw; bottom: 10%; font-size: clamp(70px, 14.5vw, 190px); font-style: italic; }
     [data-theme="ribbon"] .track { right: 6vw; top: 9%; text-align: right; }
     [data-theme="ribbon"] .row { flex-direction: row-reverse; }
 
-    /* 6 edge: sóng dọc sát cạnh trái, mọi thứ dồn về phải */
+    /* 6 edge: sÃ³ng dá»c sÃ¡t cáº¡nh trÃ¡i, má»i thá»© dá»“n vá» pháº£i */
     [data-theme="edge"] .clock { right: 7vw; top: 46%; translate: 0 -50%; text-align: right; font-size: clamp(64px, 13vw, 168px); }
     [data-theme="edge"] .track { right: 7vw; bottom: 11%; text-align: right; }
     [data-theme="edge"] .row { flex-direction: row-reverse; }
@@ -348,10 +350,10 @@
     </div>
     <div class="track" id="track">
       <div class="row">
-        <div class="pl" id="pl">▶</div>
+        <div class="pl" id="pl">â–¶</div>
         <div class="meta">
-          <span class="ti" id="ti">Chưa có nhạc đang phát</span>
-          <span class="ar" id="ar">Mở YouTube hoặc Spotify để sóng nhạc chuyển động</span>
+          <span class="ti" id="ti">ChÆ°a cÃ³ nháº¡c Ä‘ang phÃ¡t</span>
+          <span class="ar" id="ar">Má»Ÿ YouTube hoáº·c Spotify Ä‘á»ƒ sÃ³ng nháº¡c chuyá»ƒn Ä‘á»™ng</span>
         </div>
       </div>
       <div class="prog"><i id="pg"></i></div>

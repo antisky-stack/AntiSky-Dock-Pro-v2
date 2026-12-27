@@ -311,7 +311,7 @@ function drawS(resetScroll = false): void {
   const showUpdateBadge = Boolean(updateResult?.hasUpdate || justUpdatedFrom);
   cd.innerHTML =
     `<div class="set-head" id="drag-head">` +
-    `<span class="sp-logo"><svg viewBox="0 0 24 24"><path d="M3 15h18v4H3zM7 9h10v3H7z"/></svg></span>` +
+    `<span class="sp-logo" style="padding:0;overflow:hidden;background:transparent"><img src="/favicon.png" alt="antiSky" style="width:100%;height:100%;object-fit:contain;display:block" /></span>` +
     `<strong>Cài đặt antiSky Dock</strong><span class="sp-bdg">PRO</span>` +
     `<span class="sp-ver">v${esc(updateResult?.currentVersion || APP_VERSION)}</span>` +
     `<button type="button" class="set-x" data-x="1" title="Đóng (Esc)"><svg viewBox="0 0 24 24" style="pointer-events:none"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` +
@@ -329,7 +329,7 @@ function drawS(resetScroll = false): void {
           .join("")
     ).join("") +
     `<button type="button" class="sp-doom-btn" data-doom="1" title="Đóng và tắt hoàn toàn antiSky Dock">☠ Dr. Doom</button>` +
-    `<div class="sp-ft">ⓘ Thay đổi được lưu tự động</div>` +
+    `<div class="sp-ft">ⓘ Lưu tự động · Sáng lập: <b>AntiSky &amp; Tanaka</b></div>` +
     `</aside>` +
     `<div class="set-body">${renderTabBody()}</div>` +
     `</div>`;
