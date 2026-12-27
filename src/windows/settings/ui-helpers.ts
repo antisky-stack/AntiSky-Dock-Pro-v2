@@ -10,14 +10,13 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.4.2";
+export const APP_VERSION = "2.5.0";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🧹 Bản tối ưu RAM & Hiệu năng v2.4.2 — Điểm cân bằng vàng",
-  "- **Tự giải phóng bộ máy AI Depth sau 20s nghỉ (`canvas-themes.ts`):** Tự động đóng (`close()`) MediaPipe SelfieSegmentation và xóa ngay các canvas đệm sau khi cắt nền & lưu cache đĩa xong — giảm mạnh RAM của Desktop Widget mà không ảnh hưởng trải nghiệm.",
-  "- **Tối ưu dọn RAM cửa sổ ẩn (`ram-gc` cân bằng vàng):** Tự thu hồi `launcher` sau 5 phút ẩn và `preview` sau 10 phút ẩn (tiết kiệm ~150 MB RAM), vẫn giữ ấm `dock` và `contextmenu` để mọi thao tác bấm luôn tức thì `<16ms`.",
-  "- **Bỏ hẳn Worker canh kéo file lên Dynamic Island (`85ms/lần`):** Xóa bỏ vòng lặp poll `GetCursorPos` + `GetAsyncKeyState` 12 lần/giây không cần thiết.",
-  "- **Sửa lỗi cắt đỉnh icon khi rê chuột lên khung Preview (`pro2-bar.ts`):** Nới vùng đệm trên `centerPill` từ `26px` → `48px` khi đang mở Preview/Folder để icon phóng đại luôn tròn vẹn.",
+  "### 🚀 Bản hợp nhất v2.5.0 — 0 MB AI Idle RAM · OSD CPU/GPU thật · Module đồng hồ",
+  "- **Tách bộ máy AI Depth sang `ai-worker` tự hủy sau 8 giây:** Chỉ khởi chạy ngầm khi cần cắt nền ảnh chưa có cache, sau khi lưu PNG xong sẽ hủy hẳn WebView `ai-worker` để trả 100% RAM WASM/ONNX về Windows (0 MB idle AI RAM).",
+  "- **Thẻ OSD thông số phần cứng thật kiểu RivaTuner (`sysinfo.rs`):** Hiển thị % tải + nhiệt độ °C thật của CPU & GPU (qua NVML in-memory không spawn process) cùng dung lượng RAM đang dùng, tùy chỉnh vị trí 4 góc & bật/tắt từng dòng.",
+  "- **🧩 Module tùy chọn đồng hồ & tinh chỉnh hiển thị:** Cho phép bật/tắt đồng hồ, chế độ 24h/12h, hiện giây, định dạng ngày (VN/EN/Số), đổi kiểu sóng nhạc độc lập, thanh nhạc gọn/tự ẩn, cùng bản sửa căn chỉnh vòng số & sóng nhạc.",
 ].join("\n");
 
 export interface NavGroup {

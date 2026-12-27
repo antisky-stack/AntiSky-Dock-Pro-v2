@@ -292,8 +292,49 @@
       color: var(--ink);
       backdrop-filter: blur(10px);
     }
-    .sys-hud.on { display: inline-flex; }
+    .sys-hud.on { display: flex; flex-direction: column; padding: 0; background: transparent; border: none; backdrop-filter: none; }
     .sys-hud b { color: var(--a); font-weight: 600; }
+    .osd-card {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      min-width: 224px;
+      padding: 11px 14px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, rgba(12, 16, 26, 0.72), rgba(8, 11, 18, 0.84));
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      font-family: "JetBrains Mono", "Segoe UI", monospace;
+      font-variant-numeric: tabular-nums;
+      color: #f1f5f9;
+      backdrop-filter: blur(12px);
+    }
+    .osd-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+    .osd-tag { width: 30px; font-weight: 700; font-size: 11px; letter-spacing: 0.04em; }
+    .osd-tag.cpu { color: #38bdf8; }
+    .osd-tag.gpu { color: #4ade80; }
+    .osd-tag.ram { color: #c084fc; }
+    .osd-bar { flex: 1; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+    .osd-bar i { display: block; height: 100%; border-radius: 99px; transition: width 0.35s ease; }
+    .osd-bar i.cpu { background: linear-gradient(90deg, #0ea5e9, #38bdf8); }
+    .osd-bar i.gpu { background: linear-gradient(90deg, #22c55e, #4ade80); }
+    .osd-bar i.ram { background: linear-gradient(90deg, #a855f7, #c084fc); }
+    .osd-val { min-width: 34px; text-align: right; font-size: 12px; font-weight: 700; }
+    .osd-temp, .osd-sub { font-style: normal; font-size: 11px; font-weight: 700; min-width: 42px; text-align: right; }
+    .osd-temp.cool { color: #4ade80; }
+    .osd-temp.warm { color: #fbbf24; }
+    .osd-temp.hot { color: #f87171; }
+    .osd-sub { color: #94a3b8; font-weight: 500; }
+    .sec-part { font-size: 0.46em; opacity: 0.72; margin-left: 4px; font-weight: 400; }
+    .sec-part:empty { display: none; }
+    html[data-hide-clock="1"] .clock { display: none !important; }
+    html[data-hide-date="1"] #dt { display: none !important; }
+    html[data-music-style="compact"] .prog,
+    html[data-music-style="compact"] .tmr,
+    html[data-music-style="compact"] .ar { display: none !important; }
+    html[data-osd-pos="top-left"] .sys-hud { top: 18px; left: 22px; right: auto; bottom: auto; }
+    html[data-osd-pos="bottom-right"] .sys-hud { top: auto; bottom: calc(var(--dw-safe-bottom, 0px) + 18px); right: 22px; left: auto; }
+    html[data-osd-pos="bottom-left"] .sys-hud { top: auto; bottom: calc(var(--dw-safe-bottom, 0px) + 18px); left: 22px; right: auto; }
   </style>
 </head>
 <body>
@@ -302,7 +343,7 @@
   <canvas id="viz" aria-hidden="true"></canvas>
   <main class="wall" id="wall">
     <div class="clock">
-      <div class="tm"><span id="hh">00</span><span class="sep">:</span><span id="mm">00</span></div>
+      <div class="tm"><span id="hh">00</span><span class="sep">:</span><span id="mm">00</span><span id="ss" class="sec-part"></span></div>
       <small id="dt"></small>
     </div>
     <div class="track" id="track">

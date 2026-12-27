@@ -1,12 +1,15 @@
 use serde::Serialize;
 use std::sync::OnceLock;
-use sysinfo::System;
+use sysinfo::{Components, System};
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemStats {
     pub cpu: u32,
+    pub cpu_temp: Option<u32>,
     pub ram: u32,
+    pub ram_used_gb: f32,
+    pub ram_total_gb: f32,
     pub gpu: Option<u32>,
     pub temp: Option<u32>,
 }
@@ -125,6 +128,7 @@ mod nvml {
 
 pub struct SysMonitor {
     sys: System,
+    components: Components,
 }
 
 impl SysMonitor {
@@ -132,7 +136,27 @@ impl SysMonitor {
         let mut sys = System::new();
         sys.refresh_cpu_usage();
         sys.refresh_memory();
-        Self { sys }
+        let components = Components::new_with_refreshed_list();
+        Self { sys, components }
+    }
+
+    fn read_cpu_temp(&mut self) -> Option<u32> {
+        self.components.refresh(false);
+        let mut best: Option<f32> = None;
+        for c in &self.components {
+            let Some(t) = c.temperature() else { continue };
+            if !(18.0..=115.0).contains(&t) {
+                continue;
+            }
+            let lbl = c.label().to_ascii_lowercase();
+            if lbl.contains("cpu") || lbl.contains("package") || lbl.contains("core") || lbl.contains("tctl") || lbl.contains("tdie") {
+                return Some(t.round() as u32);
+            }
+            if best.is_none() {
+                best = Some(t);
+            }
+        }
+        best.map(|t| t.round() as u32)
     }
 
     pub fn sample(&mut self) -> SystemStats {
@@ -140,13 +164,25 @@ impl SysMonitor {
         self.sys.refresh_memory();
 
         let cpu = self.sys.global_cpu_usage().round().clamp(0.0, 100.0) as u32;
+        let cpu_temp = self.read_cpu_temp();
         let total_mem = self.sys.total_memory().max(1);
         let used_mem = self.sys.used_memory();
         let ram = ((used_mem as f64 / total_mem as f64) * 100.0)
             .round()
             .clamp(0.0, 100.0) as u32;
+        let gb = 1024.0 * 1024.0 * 1024.0;
+        let ram_used_gb = ((used_mem as f64 / gb) * 10.0).round() as f32 / 10.0;
+        let ram_total_gb = ((total_mem as f64 / gb) * 10.0).round() as f32 / 10.0;
         let (gpu, temp) = nvml::query();
 
-        SystemStats { cpu, ram, gpu, temp }
+        SystemStats {
+            cpu,
+            cpu_temp,
+            ram,
+            ram_used_gb,
+            ram_total_gb,
+            gpu,
+            temp,
+        }
     }
 }

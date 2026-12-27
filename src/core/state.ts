@@ -97,6 +97,34 @@ export interface DesktopWidgetThemePreset {
 export type DesktopWidgetImageDepthMode = "auto" | "manual" | "sky" | "off";
 export type DesktopWidgetDepthAiMode = "fast" | "refined" | "pro";
 
+export interface ClockModules {
+  showClock: boolean;
+  clock24h: boolean;
+  showSeconds: boolean;
+  showDate: boolean;
+  dateFormat: "vi" | "en" | "short";
+  visualizerStyle: "theme" | "aurora" | "ring" | "corner" | "stack" | "ribbon" | "edge" | "off";
+  musicStyle: "full" | "compact" | "auto-hide";
+  osdPosition: "top-right" | "top-left" | "bottom-right" | "bottom-left";
+  osdShowCpu: boolean;
+  osdShowGpu: boolean;
+  osdShowRam: boolean;
+}
+
+export const DEFAULT_CLOCK_MODULES: ClockModules = {
+  showClock: true,
+  clock24h: true,
+  showSeconds: false,
+  showDate: true,
+  dateFormat: "vi",
+  visualizerStyle: "theme",
+  musicStyle: "full",
+  osdPosition: "top-right",
+  osdShowCpu: true,
+  osdShowGpu: true,
+  osdShowRam: true,
+};
+
 export interface DesktopWidgetImageDepthOverride {
   mode: DesktopWidgetImageDepthMode;
   tol?: number;
@@ -194,6 +222,8 @@ export interface DockSettings {
   desktopWidgetMediaThemeMap?: Record<string, DesktopWidgetTheme>;
   desktopWidgetExcludedMedia?: string[];
   desktopWidgetImageDepth?: Record<string, DesktopWidgetImageDepthOverride>;
+  desktopWidgetModules?: Partial<ClockModules>;
+  desktopWidgetEnabledThemes?: DesktopWidgetTheme[];
   activeProfile?: "work" | "game";
   preGameDesktopWidget?: boolean;
   preGameDynamicIsland?: boolean;

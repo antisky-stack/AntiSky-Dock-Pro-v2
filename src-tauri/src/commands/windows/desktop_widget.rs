@@ -698,3 +698,121 @@ pub fn keep_desktop_widget_visible_on_desktop(app: &AppHandle) {
 
 #[cfg(not(target_os = "windows"))]
 pub fn keep_desktop_widget_visible_on_desktop(_app: &AppHandle) {}
+
+// ======================== Disposable 0 MB Idle RAM AI Depth Worker ========================
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiDepthJob {
+    pub key: String,
+    pub data_url: String,
+    pub mode: String,
+    pub low_end: bool,
+    pub for_live_widget: bool,
+}
+
+static AI_QUEUE: OnceLock<Mutex<std::collections::VecDeque<AiDepthJob>>> = OnceLock::new();
+static AI_WORKER_READY: AtomicBool = AtomicBool::new(false);
+static AI_WORKER_SPAWNING: AtomicBool = AtomicBool::new(false);
+static AI_REAPER_STARTED: AtomicBool = AtomicBool::new(false);
+static AI_LAST_ACTIVITY_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn ai_now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn ai_queue() -> &'static Mutex<std::collections::VecDeque<AiDepthJob>> {
+    AI_QUEUE.get_or_init(|| Mutex::new(std::collections::VecDeque::new()))
+}
+
+fn ensure_ai_reaper(app: &AppHandle) {
+    if AI_REAPER_STARTED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app_c = app.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        if app_c.get_webview_window("ai-worker").is_none() {
+            AI_WORKER_READY.store(false, Ordering::SeqCst);
+            continue;
+        }
+        let idle_ms = ai_now_ms().saturating_sub(AI_LAST_ACTIVITY_MS.load(Ordering::SeqCst));
+        let queue_empty = ai_queue().lock().map(|q| q.is_empty()).unwrap_or(true);
+        // Destroy disposable AI worker 8 seconds after finishing all jobs -> 0 MB idle AI RAM!
+        if queue_empty && idle_ms >= 8_000 {
+            AI_WORKER_READY.store(false, Ordering::SeqCst);
+            let app_ui = app_c.clone();
+            let _ = app_c.run_on_main_thread(move || {
+                if let Some(w) = app_ui.get_webview_window("ai-worker") {
+                    let _ = w.destroy();
+                }
+            });
+        }
+    });
+}
+
+fn dispatch_next_ai_job(app: &AppHandle) {
+    if !AI_WORKER_READY.load(Ordering::SeqCst) {
+        return;
+    }
+    let next = ai_queue().lock().ok().and_then(|mut q| q.pop_front());
+    if let Some(job) = next {
+        AI_LAST_ACTIVITY_MS.store(ai_now_ms(), Ordering::SeqCst);
+        let _ = tauri::Emitter::emit_to(app, "ai-worker", "ai-worker:job", job);
+    }
+}
+
+#[tauri::command]
+pub fn request_ai_depth_job(app: AppHandle, job: AiDepthJob) {
+    ensure_ai_reaper(&app);
+    AI_LAST_ACTIVITY_MS.store(ai_now_ms(), Ordering::SeqCst);
+    if let Ok(mut q) = ai_queue().lock() {
+        if !q.iter().any(|x| x.key == job.key) {
+            q.push_back(job);
+        }
+    }
+    if AI_WORKER_READY.load(Ordering::SeqCst) && app.get_webview_window("ai-worker").is_some() {
+        dispatch_next_ai_job(&app);
+        return;
+    }
+    if AI_WORKER_SPAWNING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app_c = app.clone();
+    std::thread::spawn(move || {
+        let _ = WebviewWindowBuilder::new(
+            &app_c,
+            "ai-worker",
+            WebviewUrl::App("ai-worker.html".into()),
+        )
+        .title("antiSky AI Depth Worker")
+        .inner_size(64.0, 64.0)
+        .decorations(false)
+        .skip_taskbar(true)
+        .focused(false)
+        .visible(false)
+        .build();
+        AI_WORKER_SPAWNING.store(false, Ordering::SeqCst);
+    });
+}
+
+#[tauri::command]
+pub fn ai_worker_ready(app: AppHandle) {
+    AI_WORKER_READY.store(true, Ordering::SeqCst);
+    AI_LAST_ACTIVITY_MS.store(ai_now_ms(), Ordering::SeqCst);
+    dispatch_next_ai_job(&app);
+}
+
+#[tauri::command]
+pub fn ai_worker_job_done(app: AppHandle, key: String, ok: bool, method: String) {
+    AI_LAST_ACTIVITY_MS.store(ai_now_ms(), Ordering::SeqCst);
+    let _ = tauri::Emitter::emit(
+        &app,
+        "depth:mask-ready",
+        serde_json::json!({ "key": key, "ok": ok, "method": method }),
+    );
+    dispatch_next_ai_job(&app);
+}

@@ -1,4 +1,4 @@
-import { esc, type DockSettings, type MonitorInfo } from "../../../core/state";
+import { DEFAULT_CLOCK_MODULES, esc, type DockSettings, type MonitorInfo } from "../../../core/state";
 import { THEME_LABELS } from "../depth-studio";
 import { spRow, spTg } from "../ui-helpers";
 
@@ -337,11 +337,70 @@ export function renderWidgetTab(
         spRow("☀️", "#2dd4bf", "Độ rõ (Opacity)", "40% – 100%", `<div class="sp-rg"><b class="val-pill" id="l13">${S.desktopWidgetOpacity ?? 100}%</b><input type="range" min="40" max="100" step="5" value="${S.desktopWidgetOpacity ?? 100}" data-r="desktopWidgetOpacity"></div>`) +
         spRow("↺", "#98a2b3", "Đặt lại vị trí & kích thước", "Đưa mọi thanh chỉnh chi tiết về mặc định", `<button type="button" class="sb" data-dw-fine-rst="1">↺ Mặc định</button>`) +
         `</section>` +
+        `<section class="sp-card"><h3>🧩 Module đồng hồ & Thẻ OSD phần cứng (RivaTuner style)</h3>` +
+        (() => {
+          const m = { ...DEFAULT_CLOCK_MODULES, ...(S.desktopWidgetModules || {}) };
+          return (
+            spRow(
+              "🕒",
+              "#4cc2ff",
+              "Định dạng giờ & Hiện giây",
+              "Tùy chọn 24h / 12h và bật thêm phần giây (:ss)",
+              `<div class="sp-seg">` +
+                `<button type="button" class="sb${m.clock24h ? " on" : ""}" data-dw-mod-tg="clock24h">${m.clock24h ? "24h" : "12h"}</button>` +
+                `<button type="button" class="sb${m.showSeconds ? " on" : ""}" data-dw-mod-tg="showSeconds">Giây :ss</button>` +
+                `<button type="button" class="sb${m.showDate ? " on" : ""}" data-dw-mod-tg="showDate">Hiện ngày</button>` +
+                `</div>`
+            ) +
+            spRow(
+              "📅",
+              "#2dd4bf",
+              "Kiểu hiển thị ngày",
+              "Tiếng Việt · Tiếng Anh · Số gọn (dd.MM.yyyy)",
+              `<div class="sp-seg">` +
+                `<button type="button" class="sb${m.dateFormat === "vi" ? " on" : ""}" data-dw-mod-val="dateFormat:vi">Việt</button>` +
+                `<button type="button" class="sb${m.dateFormat === "en" ? " on" : ""}" data-dw-mod-val="dateFormat:en">English</button>` +
+                `<button type="button" class="sb${m.dateFormat === "short" ? " on" : ""}" data-dw-mod-val="dateFormat:short">27.12.2026</button>` +
+                `</div>`
+            ) +
+            spRow(
+              "🎵",
+              "#a78bfa",
+              "Thanh nhạc & Tự ẩn khi dừng",
+              "Đầy đủ · Gọn (chỉ tên bài) · Tự ẩn khi không phát nhạc",
+              `<div class="sp-seg">` +
+                `<button type="button" class="sb${m.musicStyle === "full" ? " on" : ""}" data-dw-mod-val="musicStyle:full">Đầy đủ</button>` +
+                `<button type="button" class="sb${m.musicStyle === "compact" ? " on" : ""}" data-dw-mod-val="musicStyle:compact">Gọn</button>` +
+                `<button type="button" class="sb${m.musicStyle === "auto-hide" ? " on" : ""}" data-dw-mod-val="musicStyle:auto-hide">Tự ẩn</button>` +
+                `</div>`
+            ) +
+            spRow(
+              "🌡️",
+              "#ff7070",
+              "Thẻ OSD CPU/GPU (°C & % tải) — Vị trí & Thành phần",
+              "Bật công tắc 'Hiện CPU · RAM · GPU' bên dưới · NVML đọc trực tiếp, 0% CPU khi tắt",
+              `<div class="sp-sws">` +
+                `<div class="sp-seg">` +
+                `<button type="button" class="sb${m.osdShowCpu ? " on" : ""}" data-dw-mod-tg="osdShowCpu">CPU</button>` +
+                `<button type="button" class="sb${m.osdShowGpu ? " on" : ""}" data-dw-mod-tg="osdShowGpu">GPU</button>` +
+                `<button type="button" class="sb${m.osdShowRam ? " on" : ""}" data-dw-mod-tg="osdShowRam">RAM</button>` +
+                `</div>` +
+                `<div class="sp-seg">` +
+                `<button type="button" class="sb${m.osdPosition === "top-right" ? " on" : ""}" data-dw-mod-val="osdPosition:top-right">↗</button>` +
+                `<button type="button" class="sb${m.osdPosition === "top-left" ? " on" : ""}" data-dw-mod-val="osdPosition:top-left">↖</button>` +
+                `<button type="button" class="sb${m.osdPosition === "bottom-right" ? " on" : ""}" data-dw-mod-val="osdPosition:bottom-right">↘</button>` +
+                `<button type="button" class="sb${m.osdPosition === "bottom-left" ? " on" : ""}" data-dw-mod-val="osdPosition:bottom-left">↙</button>` +
+                `</div>` +
+                `</div>`
+            )
+          );
+        })() +
+        `</section>` +
         `<section class="sp-card"><h3>Tùy chọn khác</h3>` +
         spTg(S, "desktopWidgetAvoidDock", "🛡️", "#38bdf8", "Tránh thanh Dock (chữ luôn nằm trên Dock)", "Tự chừa khoảng trống để tên bài hát & đồng hồ không bao giờ bị Dock che") +
         spTg(S, "desktopWidgetThemeBg", "🖼️", "#ff7ab6", "Nền tối mờ của theme", "Tắt để trong suốt, xuyên hình nền Windows") +
         spTg(S, "desktopWidgetShowMusic", "🎵", "#4ade80", "Hiện tên bài hát & thanh tiến độ") +
-        spTg(S, "desktopWidgetShowSys", "📊", "#ff7070", "Hiện CPU · RAM · GPU góc trên") +
+        spTg(S, "desktopWidgetShowSys", "📊", "#ff7070", "Hiện thẻ OSD CPU · GPU (°C / % load) · RAM", "Đọc cảm biến thật CPU/GPU qua NVML in-memory, chỉ chạy khi bật") +
         `</section>`
       : `<section class="sp-card"><div class="sp-row"><span class="th">Bật công tắc phía trên để cấu hình 16 bố cục đồng hồ & sóng nhạc.</span></div></section>`)
   );

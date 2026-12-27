@@ -1,8 +1,15 @@
 import {
-  type DesktopWidgetDepthAiMode,
-  type DesktopWidgetImageDepthOverride,
+  getCurrentWallpaperDataUrl,
+  loadDepthMaskCache,
+  requestAiDepthJob,
+  safeEmit,
+  safeListen,
+  saveDepthMaskCache,
+} from "../../core/tauri-bridge";
+import type {
+  DesktopWidgetDepthAiMode,
+  DesktopWidgetImageDepthOverride,
 } from "../../core/state";
-import { getCurrentWallpaperDataUrl, loadDepthMaskCache, safeEmit, saveDepthMaskCache } from "../../core/tauri-bridge";
 
 export interface DepthStatusPayload {
   state: "off" | "loading" | "ai-ok" | "sky-ok" | "skipped-complex" | "offline" | "video";
@@ -82,6 +89,10 @@ export interface CanvasRenderContext {
   depthTol: number;
   depthX: number; // 0.1..0.9
   depthY: number; // 0.15..0.8
+  clock24h?: boolean;
+  showSeconds?: boolean;
+  showDate?: boolean;
+  dateFormat?: "vi" | "en" | "short";
 }
 
 let lastClassicBg: DrawableBg | null = null;
@@ -639,6 +650,21 @@ function skyFront(bg: DrawableBg, tol: number): HTMLCanvasElement | null {
 }
 
 const peopleCache = new WeakMap<DrawableBg, HTMLCanvasElement | null | "wait">();
+const pendingAiJobs = new Map<string, DrawableBg>();
+void safeListen<{ key?: string; ok?: boolean }>("depth:mask-ready", (p) => {
+  if (!p?.key) return;
+  const bg = pendingAiJobs.get(p.key);
+  if (!bg) return;
+  pendingAiJobs.delete(p.key);
+  if (!p.ok) {
+    peopleCache.set(bg, null);
+    return;
+  }
+  void loadCachedMaskCanvas(p.key).then((c) => {
+    peopleCache.set(bg, c);
+    onWpChangedCb?.();
+  });
+});
 let lastMediaPipeLoadFailed = false;
 let mpScriptPromise: Promise<boolean> | null = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1085,19 +1111,37 @@ function getForegroundLayer(bg: DrawableBg, tol: number): HTMLCanvasElement | nu
           peopleCache.delete(bg);
           return null;
         }
-        const seg = await runAiSegByMode(bg, runMode, undefined, true);
-        if (seg && autoCacheKey) {
+        // Dispatch AI segmentation to disposable hidden `ai-worker` window (auto-destroys 8s after idle = 0 MB RAM!)
+        if (autoCacheKey) {
           try {
-            // Persist AI cutout PNG to disk so future boots load in <15ms with 0% CPU/network
-            const dataUrl = seg.toDataURL("image/png");
-            void saveDepthMaskCache(autoCacheKey, dataUrl);
+            const bw = bg instanceof HTMLImageElement ? bg.naturalWidth || bg.width : bg.width;
+            const bh = bg instanceof HTMLImageElement ? bg.naturalHeight || bg.height : bg.height;
+            const sc = Math.min(1, 1280 / Math.max(1, bw, bh));
+            const tmp = document.createElement("canvas");
+            tmp.width = Math.max(16, Math.round(bw * sc));
+            tmp.height = Math.max(16, Math.round(bh * sc));
+            tmp.getContext("2d")!.drawImage(bg, 0, 0, tmp.width, tmp.height);
+            const dataUrl = tmp.toDataURL("image/jpeg", 0.9);
+            tmp.width = 0;
+            tmp.height = 0;
+            pendingAiJobs.set(autoCacheKey, bg);
+            void requestAiDepthJob({
+              key: autoCacheKey,
+              dataUrl,
+              mode: runMode,
+              lowEnd: aiLowEndMode,
+              forLiveWidget: true,
+            });
+            return "wait" as unknown as HTMLCanvasElement;
           } catch {
-            // ignore canvas encode errors
+            return null;
           }
         }
-        return seg;
+        return null;
       })
-      .then((c) => peopleCache.set(bg, c))
+      .then((c) => {
+        if ((c as unknown) !== "wait") peopleCache.set(bg, c);
+      })
       .catch(() => peopleCache.set(bg, null));
   }
   const p = peopleCache.get(bg);
@@ -1348,14 +1392,25 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
   updateSpectrum(t, dt, playing);
 
   const d = new Date();
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mm = String(d.getMinutes()).padStart(2, "0");
-  const dateStr = d.toLocaleDateString("vi-VN", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
+  const rawH = d.getHours();
+  const dispH = ctx.clock24h === false ? (rawH % 12) || 12 : rawH;
+  const hh = String(dispH).padStart(2, "0");
+  const mmBase = String(d.getMinutes()).padStart(2, "0");
+  const ssBase = String(d.getSeconds()).padStart(2, "0");
+  const mm = ctx.showSeconds ? `${mmBase}:${ssBase}` : mmBase;
+  const dateStr =
+    ctx.showDate === false
+      ? ""
+      : ctx.dateFormat === "en"
+        ? d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })
+        : ctx.dateFormat === "short"
+          ? `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`
+          : d.toLocaleDateString("vi-VN", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+            });
   const trackLabel = showMusic ? title : "";
 
   g.save();
@@ -1559,7 +1614,7 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       const ease = Math.min(1, ms * 4);
       const sm = d.getSeconds() - 1 + ease;
 
-      roundBox(g, 0, cy - R * 0.065, W, R * 0.13, 0, hexToRgba(acc, 0.72 + bass * 0.25 * bsc));
+      roundBox(g, 0, cy - R * 0.072, W, R * 0.144, 0, hexToRgba(acc, 0.72 + bass * 0.25 * bsc));
 
       const drawRing = (n: number, val: number, rad: number, size: number, step: number, alpha: number) => {
         for (let i = 0; i < n; i++) {
@@ -1571,12 +1626,14 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
           g.translate(cx, cy);
           g.rotate(a);
           const on = Math.abs(a) < TAU / n / 2;
+          const fs = on ? size * 1.24 : size;
+          // Optical vertical centering for Anton uppercase digits inside the horizontal highlight band
           drawText(
             g,
             String(i).padStart(2, "0"),
             rad,
-            0,
-            on ? size * 1.3 : size,
+            fs * 0.055,
+            fs,
             "Anton",
             "center",
             on ? "#ffffff" : hexToRgba("#ffffff", alpha)

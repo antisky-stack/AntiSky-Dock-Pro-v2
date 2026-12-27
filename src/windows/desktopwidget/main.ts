@@ -1,4 +1,11 @@
-import { type DesktopWidgetTheme, type DockSettings, type MediaState, type TabItem } from "../../core/state";
+import {
+  DEFAULT_CLOCK_MODULES,
+  type ClockModules,
+  type DesktopWidgetTheme,
+  type DockSettings,
+  type MediaState,
+  type TabItem,
+} from "../../core/state";
 import {
   getDesktopRegionColor,
   listWallpaperFolderMedia,
@@ -31,7 +38,10 @@ import {
 
 interface SysStatsPayload {
   cpu: number;
+  cpuTemp?: number | null;
   ram: number;
+  ramUsedGb?: number | null;
+  ramTotalGb?: number | null;
   gpu?: number | null;
   temp?: number | null;
 }
@@ -59,6 +69,7 @@ const cv = document.getElementById("viz") as HTMLCanvasElement;
 const g = cv.getContext("2d")!;
 const hhEl = document.getElementById("hh")!;
 const mmEl = document.getElementById("mm")!;
+const ssEl = document.getElementById("ss");
 const dtEl = document.getElementById("dt")!;
 const trackEl = document.getElementById("track")!;
 const plEl = document.getElementById("pl")!;
@@ -100,6 +111,8 @@ let smartPauseEnabled = true;
 let fpsCap: 30 | 60 = 30;
 let autoRotateTheme = false;
 let hasAutoRotatedOnce = false;
+let clockModules: ClockModules = { ...DEFAULT_CLOCK_MODULES };
+let lastSysStats: SysStatsPayload | null = null;
 let themeRotateTimer = 0;
 let currentOpacityPct = 100;
 let hasShownFirstSlide = false;
@@ -842,14 +855,33 @@ function fmtTime(sec: number): string {
 
 function tickClock(): void {
   const d = new Date();
-  hhEl.textContent = String(d.getHours()).padStart(2, "0");
+  const rawH = d.getHours();
+  const dispH = clockModules.clock24h ? rawH : (rawH % 12) || 12;
+  hhEl.textContent = String(dispH).padStart(2, "0");
   mmEl.textContent = String(d.getMinutes()).padStart(2, "0");
-  dtEl.textContent = `${DAYS_VI[d.getDay()]}, ${d.getDate()} tháng ${d.getMonth() + 1}`;
+  if (ssEl) {
+    ssEl.textContent = clockModules.showSeconds ? `:${String(d.getSeconds()).padStart(2, "0")}` : "";
+  }
+  if (!clockModules.showDate) {
+    dtEl.textContent = "";
+  } else if (clockModules.dateFormat === "en") {
+    dtEl.textContent = d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  } else if (clockModules.dateFormat === "short") {
+    dtEl.textContent = `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`;
+  } else {
+    dtEl.textContent = `${DAYS_VI[d.getDay()]}, ${d.getDate()} tháng ${d.getMonth() + 1}`;
+  }
 }
 tickClock();
-window.setInterval(tickClock, 5000);
+window.setInterval(tickClock, 1000);
+
+function syncMusicVisibility(): void {
+  const hideForIdle = clockModules.musicStyle === "auto-hide" && !playing;
+  trackEl.classList.toggle("hidden", !showMusic || hideForIdle);
+}
 
 function buildCanvasRenderCtx(now: number, dt: number) {
+  const effectiveShowMusic = showMusic && !(clockModules.musicStyle === "auto-hide" && !playing);
   return {
     g,
     W,
@@ -858,7 +890,7 @@ function buildCanvasRenderCtx(now: number, dt: number) {
     dt,
     now,
     playing,
-    showMusic,
+    showMusic: effectiveShowMusic,
     solidBg: solidBgMode,
     title: currentTrackTitle,
     coverDataUrl: currentCoverDataUrl,
@@ -881,6 +913,10 @@ function buildCanvasRenderCtx(now: number, dt: number) {
     depthTol,
     depthX,
     depthY,
+    clock24h: clockModules.clock24h,
+    showSeconds: clockModules.showSeconds,
+    showDate: clockModules.showDate,
+    dateFormat: clockModules.dateFormat,
   };
 }
 
@@ -1150,6 +1186,13 @@ const settingsSyncReady = safeListen<DockSettings>("settings:sync", (s) => {
   setImageDepthOverrides(s.desktopWidgetImageDepth);
   showMusic = s.desktopWidgetShowMusic !== false;
   showSys = Boolean(s.desktopWidgetShowSys);
+  clockModules = { ...DEFAULT_CLOCK_MODULES, ...(s.desktopWidgetModules || {}) };
+  root.dataset.hideClock = clockModules.showClock ? "0" : "1";
+  root.dataset.hideDate = clockModules.showDate ? "0" : "1";
+  root.dataset.musicStyle = clockModules.musicStyle;
+  root.dataset.osdPos = clockModules.osdPosition;
+  tickClock();
+  renderSysHudNow();
   lowEndMode = Boolean(s.lowEndMode);
   smartPauseEnabled = s.desktopWidgetSmartPause !== false;
   fpsCap = s.desktopWidgetFpsCap === 60 ? 60 : 30;
@@ -1195,7 +1238,7 @@ const settingsSyncReady = safeListen<DockSettings>("settings:sync", (s) => {
   root.style.setProperty("--dw-safe-top", `${safeTopPx}px`);
   depthX = Math.max(0.1, Math.min(0.9, (s.desktopWidgetDepthX ?? 50) / 100));
   depthY = Math.max(0.15, Math.min(0.8, (s.desktopWidgetDepthY ?? 45) / 100));
-  trackEl.classList.toggle("hidden", !showMusic);
+  syncMusicVisibility();
   sysHudEl.classList.toggle("on", showSys);
   applyTheme(effectiveTheme, Boolean(s.desktopWidgetThemeBg), currentOpacityPct);
   if (wasInitialized && !prevAutoRotate && autoRotateTheme) {
@@ -1359,10 +1402,49 @@ void safeListen("desktopwidget:depth-updated", () => {
   }
 });
 
-void safeListen<SysStatsPayload>("sysinfo:sync", (st) => {
+function renderSysHudNow(): void {
+  const st = lastSysStats;
   if (!showSys || !st) return;
-  const gpu = typeof st.gpu === "number" ? `<span>GPU <b>${st.gpu}%</b>${typeof st.temp === "number" ? ` · ${st.temp}°C` : ""}</span>` : "";
-  sysHudEl.innerHTML = `<span>CPU <b>${st.cpu}%</b></span><span>RAM <b>${st.ram}%</b></span>${gpu}`;
+  const tempCls = (t: number) => (t >= 85 ? "hot" : t >= 70 ? "warm" : "cool");
+  const cpuTempHtml =
+    typeof st.cpuTemp === "number"
+      ? `<em class="osd-temp ${tempCls(st.cpuTemp)}">${st.cpuTemp}°C</em>`
+      : "";
+  const cpuRowHtml = clockModules.osdShowCpu
+    ? `<div class="osd-row">` +
+      `<span class="osd-tag cpu">CPU</span>` +
+      `<div class="osd-bar"><i class="cpu" style="width:${Math.min(100, st.cpu)}%"></i></div>` +
+      `<b class="osd-val">${st.cpu}%</b>${cpuTempHtml}` +
+      `</div>`
+    : "";
+  const gpuRowHtml =
+    clockModules.osdShowGpu && (typeof st.gpu === "number" || typeof st.temp === "number")
+      ? `<div class="osd-row">` +
+        `<span class="osd-tag gpu">GPU</span>` +
+        `<div class="osd-bar"><i class="gpu" style="width:${Math.min(100, st.gpu ?? 0)}%"></i></div>` +
+        `<b class="osd-val">${typeof st.gpu === "number" ? `${st.gpu}%` : "--"}</b>` +
+        (typeof st.temp === "number" ? `<em class="osd-temp ${tempCls(st.temp)}">${st.temp}°C</em>` : "") +
+        `</div>`
+      : "";
+  const ramGb =
+    typeof st.ramUsedGb === "number" && typeof st.ramTotalGb === "number"
+      ? `<em class="osd-sub">${st.ramUsedGb.toFixed(1)}/${st.ramTotalGb.toFixed(0)}G</em>`
+      : "";
+  const ramRowHtml = clockModules.osdShowRam
+    ? `<div class="osd-row">` +
+      `<span class="osd-tag ram">RAM</span>` +
+      `<div class="osd-bar"><i class="ram" style="width:${Math.min(100, st.ram)}%"></i></div>` +
+      `<b class="osd-val">${st.ram}%</b>${ramGb}` +
+      `</div>`
+    : "";
+  const body = `${cpuRowHtml}${gpuRowHtml}${ramRowHtml}`;
+  sysHudEl.innerHTML = body ? `<div class="osd-card">${body}</div>` : "";
+}
+
+void safeListen<SysStatsPayload>("sysinfo:sync", (st) => {
+  if (!st) return;
+  lastSysStats = st;
+  renderSysHudNow();
 });
 
 void safeListen<boolean>("dock:fullscreen-state", (fs) => {

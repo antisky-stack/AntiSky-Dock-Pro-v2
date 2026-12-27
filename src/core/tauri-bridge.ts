@@ -874,6 +874,26 @@ export function loadDepthMaskCache(key: string): Promise<string | undefined> {
   return safeInvoke<string>("load_depth_mask_cache", { key });
 }
 
+export interface AiDepthJob {
+  key: string;
+  dataUrl: string;
+  mode: "fast" | "refined" | "pro";
+  lowEnd: boolean;
+  forLiveWidget: boolean;
+}
+
+export function requestAiDepthJob(job: AiDepthJob): Promise<void> {
+  return safeInvoke("request_ai_depth_job", { job });
+}
+
+export function aiWorkerReady(): Promise<void> {
+  return safeInvoke("ai_worker_ready");
+}
+
+export function aiWorkerJobDone(key: string, ok: boolean, method: string): Promise<void> {
+  return safeInvoke("ai_worker_job_done", { key, ok, method });
+}
+
 export function saveDepthMaskCache(key: string, dataUrl: string): Promise<void> {
   return safeInvoke("save_depth_mask_cache", { key, dataUrl });
 }

@@ -32,6 +32,7 @@ export default defineConfig({
         island: resolve(__dirname, "island.html"),
         snip: resolve(__dirname, "snip.html"),
         desktopwidget: resolve(__dirname, "desktopwidget.html"),
+        aiworker: resolve(__dirname, "ai-worker.html"),
         videoplayer: resolve(__dirname, "videoplayer.html"),
       },
     },
