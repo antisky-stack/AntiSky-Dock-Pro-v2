@@ -136,7 +136,8 @@ export class Pro2Bar {
   private hitRegionTimer = 0;
   private lastHitSig = "";
   private isCenterHovered = false;
-  private pinnedHoverX: number | null = null;
+  private shrinkRgnTimer = 0;
+  private activePreviewIdx: number | null = null;
   private morphingUntil = 0;
   private morphTimer = 0;
   private centerHoverWatchdog = 0;
@@ -201,7 +202,8 @@ export class Pro2Bar {
       if (!open && label === "preview") {
         this.previewHwnd = null;
         this.previewHovered = false;
-        if (!this.centerPill.matches(":hover") && !this.isHoverHeldByOverlay()) {
+        this.setPreviewHighlight(null);
+        if (!this.centerPill.matches(":hover")) {
           this.resetCenterHover(true);
         }
         return;
@@ -213,7 +215,8 @@ export class Pro2Bar {
         ) {
           this.lastClosedPopup = { key: this.openPopupKey, at: Date.now() };
           this.openPopupKey = null;
-          if (!this.centerPill.matches(":hover") && !this.isHoverHeldByOverlay()) {
+          this.setPreviewHighlight(null);
+          if (!this.centerPill.matches(":hover")) {
             this.resetCenterHover(true);
           }
         }
@@ -321,39 +324,47 @@ export class Pro2Bar {
     });
     document.addEventListener("pointerdown", (e) => {
       const target = e.target as HTMLElement | null;
-      if (
-        !target?.closest("#p2-left, #p2-center, #p2-right") &&
-        (this.isCenterHovered || this.isHoverHeldByOverlay())
-      ) {
+      if (!target?.closest("#p2-left, #p2-center, #p2-right") && this.isCenterHovered) {
         this.resetCenterHover(true);
       }
     });
   }
 
-  private isHoverHeldByOverlay(): boolean {
-    return (
-      this.previewHwnd !== null ||
-      Boolean(this.openPopupKey && this.openPopupKey.startsWith("folder:"))
-    );
+  private setPreviewHighlight(appIdx: number | null, folderId?: string): void {
+    this.activePreviewIdx = appIdx;
+    this.centerPill.querySelectorAll<HTMLElement>(".pro2-preview-active").forEach((el) => {
+      el.classList.remove("pro2-preview-active");
+    });
+    if (appIdx !== null) {
+      this.centerPill
+        .querySelector<HTMLElement>(`[data-app-idx="${appIdx}"]`)
+        ?.classList.add("pro2-preview-active");
+    } else if (folderId) {
+      this.centerPill
+        .querySelector<HTMLElement>(`[data-folder-id="${CSS.escape(folderId)}"]`)
+        ?.classList.add("pro2-preview-active");
+    }
   }
 
-  private resetCenterHover(force = false): void {
+  private resetCenterHover(immediate = false): void {
     window.clearTimeout(this.centerHoverWatchdog);
+    window.clearTimeout(this.shrinkRgnTimer);
     window.cancelAnimationFrame(this.magRaf);
-    if (!force && this.isHoverHeldByOverlay() && this.pinnedHoverX !== null) {
-      this.tipEl.classList.remove("show");
-      this.applyMagnification(this.pinnedHoverX, true);
-      if (this.isCenterHovered) {
-        this.isCenterHovered = false;
-        this.syncHitRegionsNow();
-      }
-      return;
-    }
-    this.pinnedHoverX = null;
     this.applyMagnification(null);
-    if (this.isCenterHovered) {
+    if (!this.isCenterHovered) return;
+    if (immediate) {
       this.isCenterHovered = false;
       this.syncHitRegionsNow();
+    } else {
+      // Wait 125ms for icon spring-down to settle inside the pill before tightening SetWindowRgn
+      // so the icon is NEVER sliced mid-animation AND never leaves a dead zone above the Dock!
+      this.shrinkRgnTimer = window.setTimeout(() => {
+        this.shrinkRgnTimer = 0;
+        if (!this.centerPill.matches(":hover")) {
+          this.isCenterHovered = false;
+          this.syncHitRegionsNow();
+        }
+      }, 125);
     }
   }
 
@@ -561,12 +572,9 @@ export class Pro2Bar {
     const isTopEdge = this.store.settings.pos === "top";
     const iconPx = Math.max(32, Math.min(60, this.store.settings.size || 42));
     const mag = Math.max(1.0, Math.min(1.85, this.store.settings.mag || 1.54));
-    // Full headroom for magnified icon + -15px lift + tooltip across ALL screen sizes & DPI scales (100%-200%),
-    // paired with 0ms pointermove release so it shrinks immediately the moment cursor leaves centerPill!
+    // Full headroom for magnified icon + -15px lift + tooltip ONLY while actively hovered on centerPill;
+    // when cursor leaves, icons spring back inside the pill and SetWindowRgn stays strictly tight!
     const hoverHeadroom = Math.ceil(iconPx * (mag - 1) + 64);
-    // Only give minimal 16px headroom when a Folder popup holds magnification; NEVER block 48px above Dock for previews!
-    const folderHeld = Boolean(this.openPopupKey && this.openPopupKey.startsWith("folder:"));
-    const heldHeadroom = folderHeld ? 16 : 0;
 
     if (this.root.classList.contains("pro2-unified")) {
       const br = this.root.getBoundingClientRect();
@@ -582,14 +590,13 @@ export class Pro2Bar {
         r: 28,
       };
       const rects = [capsuleRect];
-      const extraHead = this.isCenterHovered ? hoverHeadroom : heldHeadroom;
-      if (extraHead > 0) {
+      if (this.isCenterHovered) {
         const cr = this.centerPill.getBoundingClientRect();
         if (cr.width >= 10) {
-          const sidePad = this.isCenterHovered ? 48 : 16;
+          const sidePad = 48;
           if (isTopEdge) {
             const topY = Math.max(0, Math.floor(cr.top - 4));
-            const botY = Math.min(Math.ceil(window.innerHeight), Math.ceil(cr.bottom + extraHead));
+            const botY = Math.min(Math.ceil(window.innerHeight), Math.ceil(cr.bottom + hoverHeadroom));
             rects.push({
               x: Math.max(0, Math.floor(cr.left - sidePad)),
               y: topY,
@@ -598,7 +605,7 @@ export class Pro2Bar {
               r: 18,
             });
           } else {
-            const topY = Math.max(0, Math.floor(cr.top - extraHead));
+            const topY = Math.max(0, Math.floor(cr.top - hoverHeadroom));
             rects.push({
               x: Math.max(0, Math.floor(cr.left - sidePad)),
               y: topY,
@@ -621,17 +628,15 @@ export class Pro2Bar {
     const rr = this.rightPill.getBoundingClientRect();
     if (cr.width < 10) return;
 
-    // Tight, exact hit regions: idle pills only keep +8px shadow padding; active hover only expands
-    // by exact magnification+tooltip height (and shrinks back in 0ms as soon as cursor moves above pill).
     const shadowPad = 8;
-    const extraHead = this.isCenterHovered ? hoverHeadroom : heldHeadroom;
+    const extraHead = this.isCenterHovered ? hoverHeadroom : 0;
     const centerTop = isTopEdge
       ? Math.max(0, Math.floor(cr.top - shadowPad))
       : Math.max(0, Math.floor(cr.top - Math.max(shadowPad, extraHead)));
     const centerBottom = isTopEdge
       ? Math.min(Math.ceil(window.innerHeight), Math.ceil(cr.bottom + Math.max(shadowPad, extraHead)))
       : Math.ceil(cr.bottom + shadowPad + 4);
-    const centerSidePad = this.isCenterHovered ? 48 : folderHeld ? 16 : shadowPad;
+    const centerSidePad = this.isCenterHovered ? 48 : shadowPad;
 
     const rects = [
       {
@@ -932,8 +937,8 @@ export class Pro2Bar {
       foldersHtml +
       `<span class="pro2-sep"></span>` +
       `<button type="button" class="pro2-app-item pro2-trash-btn" data-p2="trash" data-tip="Recycle Bin">${TRASH_SVG}</button>`;
-    if (this.isHoverHeldByOverlay() && this.pinnedHoverX !== null) {
-      this.applyMagnification(this.pinnedHoverX, true);
+    if (this.activePreviewIdx !== null) {
+      this.setPreviewHighlight(this.activePreviewIdx);
     }
     this.scheduleHitRegionsSync();
   }
@@ -1029,7 +1034,7 @@ export class Pro2Bar {
     let closest: HTMLElement | null = null;
     let minDist = Infinity;
     const radius = isMax ? 70 : 120;
-    const maxScale = isMax ? 1.14 : Math.max(1.0, Math.min(1.85, this.store.settings.mag || 1.54));
+    const maxScale = isMax ? 1.12 : Math.max(1.0, Math.min(1.85, this.store.settings.mag || 1.54));
 
     for (const el of items) {
       const r = el.getBoundingClientRect();
@@ -1045,7 +1050,8 @@ export class Pro2Bar {
       if (dist < radius) {
         const ratio = Math.cos((dist / radius) * (Math.PI / 2));
         targetScale = 1 + (maxScale - 1) * ratio * ratio;
-        targetLift = isMax ? -2 * ratio * ratio : -15 * ratio * ratio;
+        // Keep maximized bar icons 100% flush inside the 48px bar (zero lift -> zero clipping on any DPI)
+        targetLift = isMax ? 0 : -15 * ratio * ratio;
         targetMargin = isMax ? 0 : Math.round((targetScale - 1) * 14);
       }
       if (!useSpring) {
@@ -1086,8 +1092,9 @@ export class Pro2Bar {
     if (!this.openPopupKey) return;
     this.lastClosedPopup = { key: this.openPopupKey, at: Date.now() };
     this.openPopupKey = null;
+    this.setPreviewHighlight(null);
     void safeInvoke("hide_window", { label: "contextmenu" });
-    if (!this.centerPill.matches(":hover") && !this.isHoverHeldByOverlay()) {
+    if (!this.centerPill.matches(":hover")) {
       this.resetCenterHover(true);
     }
   }
@@ -1111,8 +1118,9 @@ export class Pro2Bar {
     this.previewHideTimer = window.setTimeout(() => {
       if (this.previewHovered) return;
       this.previewHwnd = null;
+      this.setPreviewHighlight(null);
       void hideTabPreview();
-      if (!this.centerPill.matches(":hover") && !this.isHoverHeldByOverlay()) {
+      if (!this.centerPill.matches(":hover")) {
         this.resetCenterHover(true);
       }
     }, delayMs);
@@ -1121,6 +1129,7 @@ export class Pro2Bar {
   private bindEvents(): void {
     // Center Pill Magnification + dynamic hit-region headroom
     this.centerPill.addEventListener("pointerenter", () => {
+      window.clearTimeout(this.shrinkRgnTimer);
       if (!this.isCenterHovered) {
         this.isCenterHovered = true;
         this.syncHitRegionsNow();
@@ -1129,6 +1138,7 @@ export class Pro2Bar {
     });
     this.centerPill.addEventListener("pointermove", (e) => {
       if (this.dragReorder?.active) return;
+      window.clearTimeout(this.shrinkRgnTimer);
       if (!this.isCenterHovered) {
         this.isCenterHovered = true;
         this.syncHitRegionsNow();
@@ -1166,7 +1176,7 @@ export class Pro2Bar {
         const r = btn.getBoundingClientRect();
         const centerX = Math.round(r.left + r.width / 2);
         this.previewHwnd = targetHwnd;
-        this.pinnedHoverX = centerX;
+        this.setPreviewHighlight(Number(btn.dataset.appIdx));
         this.tipEl.classList.remove("show");
         if (wins.length > 1) {
           const stableWins = [...wins].sort((a, b) => a.hwnd - b.hwnd).slice(0, 4);
@@ -1275,9 +1285,8 @@ export class Pro2Bar {
           const r = target.getBoundingClientRect();
           const centerX = Math.round(r.left + r.width / 2);
           this.openPopupKey = fKey;
-          this.pinnedHoverX = centerX;
-          this.applyMagnification(centerX, true);
-          this.syncHitRegionsNow();
+          this.setPreviewHighlight(null, folder.id);
+          this.resetCenterHover();
           const enriched = {
             ...folder,
             mode: "view",

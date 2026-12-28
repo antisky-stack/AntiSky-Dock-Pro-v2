@@ -10,13 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.5.5";
+export const APP_VERSION = "2.5.6";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🧩 Widget Studio Theme Tự Tạo + Chọn Ảnh/Video, Sửa Đứng Video, Sóng Chờ Mượt & Chống Cắt Hover (v2.5.5)",
-  "- **Lưu thành Theme riêng trong Widget Studio & tab Ảnh/Video:** Tạo, đặt tên, sửa và xóa các Theme riêng độc lập mà không ghi đè 16 bố cục gốc; chọn trực tiếp Ảnh/Video nền ngay trong Studio, cố định nút đóng `✕` & bỏ đè nhãn `LIVE` lên thẻ OSD.",
-  "- **Ẩn sạch sóng cũ trên 10 mẫu Canvas & Sóng chờ mượt 30/60 FPS:** Không còn vẽ đè 2 lớp sóng khi dùng sóng mô-đun hoặc *Tắt Sóng*; khắc phục sóng chờ bị giật 2–11 FPS khi không phát nhạc.",
-  "- **Chống đứng Video sau Alt+Tab & Sửa cắt mép Hover đa màn hình/DPI:** Tự phục hồi bộ giải mã video WebView2 khi quay lại Desktop; tăng không gian phóng to icon & tooltip cho mọi màn hình/DPI mà vẫn giữ xuyên chuột 0ms phía trên Dock.",
+  "### ✨ Chấm dứt vĩnh viễn lỗi cắt nửa trên icon khi mở Preview & vùng chết chuột (v2.5.6)",
+  "- **Nguyên tắc nhún êm về thân Dock (macOS / Seelen UI style):** Bỏ cơ chế `pinnedHoverX` cố giữ icon nhô ra ngoài `SetWindowRgn` khi chuột rời Dock lên Live Preview; thay bằng hiệu ứng nhún lò xo êm về `1.0x` (chờ 125ms trước khi thu `SetWindowRgn`) kèm viền sáng kính mờ tinh tế (`.pro2-preview-active`) đánh dấu app đang xem Preview.",
+  "- **Chuẩn tuyệt đối trên mọi màn hình & DPI:** Khóa `targetLift = 0` khi phóng to (`pro2-maximized`) để icon luôn nằm trọn trong thanh bar 48px, vừa không bao giờ bị cắt hình, vừa xuyên chuột 100% phía trên thanh Dock.",
 ].join("\n");
 
 export interface NavGroup {
