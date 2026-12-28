@@ -10,13 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.5.0";
+export const APP_VERSION = "2.5.1";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🚀 Bản hợp nhất v2.5.0 — 0 MB AI Idle RAM · OSD CPU/GPU thật · Module đồng hồ",
-  "- **Tách bộ máy AI Depth sang `ai-worker` tự hủy sau 8 giây:** Chỉ khởi chạy ngầm khi cần cắt nền ảnh chưa có cache, sau khi lưu PNG xong sẽ hủy hẳn WebView `ai-worker` để trả 100% RAM WASM/ONNX về Windows (0 MB idle AI RAM).",
-  "- **Thẻ OSD thông số phần cứng thật kiểu RivaTuner (`sysinfo.rs`):** Hiển thị % tải + nhiệt độ °C thật của CPU & GPU (qua NVML in-memory không spawn process) cùng dung lượng RAM đang dùng, tùy chỉnh vị trí 4 góc & bật/tắt từng dòng.",
-  "- **🧩 Module tùy chọn đồng hồ & tinh chỉnh hiển thị:** Cho phép bật/tắt đồng hồ, chế độ 24h/12h, hiện giây, định dạng ngày (VN/EN/Số), đổi kiểu sóng nhạc độc lập, thanh nhạc gọn/tự ẩn, cùng bản sửa căn chỉnh vòng số & sóng nhạc.",
+  "### 🐍 Logo Rắn Liquid Glass mới, đầy đủ Favicon & sửa triệt để lỗi UTF-8 HTML (v2.5.1)",
+  "- **Bộ Logo Rắn phong cách Apple Liquid Glass & đầy đủ Icon/Favicon:** Cập nhật icon rắn xanh ngọc-cyan quấn thanh Dock kính mờ (nền bo góc trong suốt) cho toàn bộ icon ứng dụng Windows (`icon.png`, `icon.ico` 16–256px, `32x32`, `128x128`, `128x128@2x`) và bộ favicon web (`favicon.ico`, `favicon.png`, `favicon-16x16`, `favicon-32x32`, `apple-touch-icon`).",
+  "- **Sửa triệt để lỗi font UTF-8 mojibake & BOM trên toàn bộ 10 file HTML:** Khôi phục tiếng Việt & biểu tượng chuẩn UTF-8 không BOM cho `desktopwidget.html`, `launcher.html`, `settings.html`, `snip.html`, `videoplayer.html` cùng đầy đủ thẻ favicon trên cả 10 cửa sổ.",
 ].join("\n");
 
 export interface NavGroup {

@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="utf-8" />
@@ -130,12 +130,12 @@
 <body>
   <img id="snip-bg" alt="" />
   <canvas id="snip-canvas"></canvas>
-  <div id="snip-dim">KÃ©o chuá»™t Ä‘á»ƒ chá»n vÃ¹ng chá»¥p (Lightshot) Â· Esc Ä‘á»ƒ há»§y</div>
+  <div id="snip-dim">Kéo chuột để chọn vùng chụp (Lightshot) · Esc để hủy</div>
   <div id="snip-size"></div>
   <div id="snip-bar">
-    <button type="button" class="sn-btn" data-tool="pen" title="Váº½ tá»± do">âœï¸</button>
-    <button type="button" class="sn-btn" data-tool="arrow" title="MÅ©i tÃªn">â†—</button>
-    <button type="button" class="sn-btn" data-tool="rect" title="Khung chá»¯ nháº­t">â–­</button>
+    <button type="button" class="sn-btn" data-tool="pen" title="Vẽ tự do">✏️</button>
+    <button type="button" class="sn-btn" data-tool="arrow" title="Mũi tên">↗</button>
+    <button type="button" class="sn-btn" data-tool="rect" title="Khung chữ nhật">▭</button>
     <span class="sn-sep"></span>
     <button type="button" class="sn-col on" data-col="#ef4444" style="background:#ef4444"></button>
     <button type="button" class="sn-col" data-col="#facc15" style="background:#facc15"></button>
@@ -143,49 +143,49 @@
     <button type="button" class="sn-col" data-col="#38bdf8" style="background:#38bdf8"></button>
     <button type="button" class="sn-col" data-col="#ffffff" style="background:#ffffff"></button>
     <span class="sn-sep"></span>
-    <button type="button" class="sn-btn ai" id="sn-ai-tr" title="Dá»‹ch chá»¯ trong vÃ¹ng áº£nh sang tiáº¿ng Viá»‡t (Gemini Vision)">ðŸŒ Dá»‹ch AI</button>
-    <button type="button" class="sn-btn ai" id="sn-ai-ask" title="Giáº£i thÃ­ch code, lá»—i, biá»ƒu Ä‘á»“ trong vÃ¹ng áº£nh (Gemini Vision)">ðŸ¤– Há»i AI</button>
+    <button type="button" class="sn-btn ai" id="sn-ai-tr" title="Dịch chữ trong vùng ảnh sang tiếng Việt (Gemini Vision)">🌐 Dịch AI</button>
+    <button type="button" class="sn-btn ai" id="sn-ai-ask" title="Giải thích code, lỗi, biểu đồ trong vùng ảnh (Gemini Vision)">🤖 Hỏi AI</button>
     <span class="sn-sep"></span>
-    <button type="button" class="sn-btn" id="sn-undo" title="HoÃ n tÃ¡c (Ctrl+Z)">â†¶</button>
-    <button type="button" class="sn-btn ok" id="sn-copy" title="Sao chÃ©p vÃ o Clipboard (Ctrl+C)">ðŸ“‹ Copy</button>
-    <button type="button" class="sn-btn" id="sn-save" title="LÆ°u áº£nh PNG (Ctrl+S)">ðŸ’¾ LÆ°u</button>
-    <button type="button" class="sn-btn" id="sn-cancel" title="Há»§y (Esc)">âœ•</button>
+    <button type="button" class="sn-btn" id="sn-undo" title="Hoàn tác (Ctrl+Z)">↶</button>
+    <button type="button" class="sn-btn ok" id="sn-copy" title="Sao chép vào Clipboard (Ctrl+C)">📋 Copy</button>
+    <button type="button" class="sn-btn" id="sn-save" title="Lưu ảnh PNG (Ctrl+S)">💾 Lưu</button>
+    <button type="button" class="sn-btn" id="sn-cancel" title="Hủy (Esc)">✕</button>
   </div>
   <div id="snip-ai-panel">
     <div class="sn-ai-head">
-      <span id="sn-ai-title">ðŸ¤– Gemini Vision</span>
+      <span id="sn-ai-title">🤖 Gemini Vision</span>
       <div style="display:flex;gap:4px">
-        <button type="button" class="sn-btn" id="sn-ai-copy" title="Sao chÃ©p káº¿t quáº£ AI">ðŸ“‹ Copy</button>
-        <button type="button" class="sn-btn" id="sn-ai-close" title="ÄÃ³ng báº£ng AI">âœ•</button>
+        <button type="button" class="sn-btn" id="sn-ai-copy" title="Sao chép kết quả AI">📋 Copy</button>
+        <button type="button" class="sn-btn" id="sn-ai-close" title="Đóng bảng AI">✕</button>
       </div>
     </div>
     <div class="sn-ai-body" id="sn-ai-body"></div>
     <div class="sn-ai-foot">
-      <input id="sn-ai-q" type="text" placeholder="Há»i thÃªm vá» vÃ¹ng áº£nh nÃ y rá»“i nháº¥n Enterâ€¦" />
-      <button type="button" class="sn-btn ai" id="sn-ai-send">Gá»­i</button>
+      <input id="sn-ai-q" type="text" placeholder="Hỏi thêm về vùng ảnh này rồi nhấn Enter…" />
+      <button type="button" class="sn-btn ai" id="sn-ai-send">Gửi</button>
     </div>
   </div>
   <div id="snip-tr-card">
-    <div class="tr-head" id="tr-drag-handle" title="Giá»¯ & kÃ©o Ä‘á»ƒ di chuyá»ƒn khung dá»‹ch">
+    <div class="tr-head" id="tr-drag-handle" title="Giữ & kéo để di chuyển khung dịch">
       <div class="tr-title-wrap">
-        <span class="tr-badge">ðŸŽ® Dá»‹ch Game Â· VI</span>
+        <span class="tr-badge">🎮 Dịch Game · VI</span>
         <span class="tr-model" id="tr-model">Gemini Vision</span>
       </div>
       <div class="tr-acts">
-        <button type="button" class="tr-btn pri" id="tr-reselect" title="Khoanh vÃ¹ng khÃ¡c Ä‘á»ƒ dá»‹ch tiáº¿p">ðŸ”„ Dá»‹ch tiáº¿p</button>
-        <button type="button" class="tr-btn" id="tr-speak" title="Äá»c to báº£n dá»‹ch tiáº¿ng Viá»‡t">ðŸ”Š</button>
-        <button type="button" class="tr-btn" id="tr-copy" title="Sao chÃ©p báº£n dá»‹ch">ðŸ“‹ Copy</button>
-        <button type="button" class="tr-btn" id="tr-close" title="ÄÃ³ng vÃ  quay vá» game (Esc)">âœ•</button>
+        <button type="button" class="tr-btn pri" id="tr-reselect" title="Khoanh vùng khác để dịch tiếp">🔄 Dịch tiếp</button>
+        <button type="button" class="tr-btn" id="tr-speak" title="Đọc to bản dịch tiếng Việt">🔊</button>
+        <button type="button" class="tr-btn" id="tr-copy" title="Sao chép bản dịch">📋 Copy</button>
+        <button type="button" class="tr-btn" id="tr-close" title="Đóng và quay về game (Esc)">✕</button>
       </div>
     </div>
     <div class="tr-body" id="tr-body"></div>
     <div class="tr-foot">
-      <input id="tr-q" type="text" placeholder="Há»i thÃªm vá» nhiá»‡m vá»¥ / ká»¹ nÄƒng nÃ y rá»“i Enterâ€¦" />
-      <button type="button" class="tr-btn pri" id="tr-send">Há»i AI</button>
+      <input id="tr-q" type="text" placeholder="Hỏi thêm về nhiệm vụ / kỹ năng này rồi Enter…" />
+      <button type="button" class="tr-btn pri" id="tr-send">Hỏi AI</button>
     </div>
     <div class="tr-hint">
-      <span>KÃ©o khoanh vÃ¹ng khÃ¡c báº¥t ká»³ Ä‘á»ƒ dá»‹ch tiáº¿p</span>
-      <span>Esc / Chuá»™t pháº£i Ä‘á»ƒ vá» game</span>
+      <span>Kéo khoanh vùng khác bất kỳ để dịch tiếp</span>
+      <span>Esc / Chuột phải để về game</span>
     </div>
   </div>
   <script type="module" src="/src/windows/snip/main.ts"></script>
