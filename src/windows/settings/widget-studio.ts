@@ -2,13 +2,20 @@ import {
   DEFAULT_CLOCK_MODULES,
   esc,
   type ClockModules,
+  type CustomWidgetTheme,
+  type DesktopWidgetTheme,
   type DockSettings,
   type MusicModulePos,
   type MusicModuleStyle,
   type VisualizerModulePos,
   type VisualizerModuleStyle,
 } from "../../core/state";
-import { getCurrentWallpaperDataUrl } from "../../core/tauri-bridge";
+import {
+  getCurrentWallpaperDataUrl,
+  listWallpaperFolderMedia,
+  pickWallpaperFolder,
+  type WallpaperMediaItem,
+} from "../../core/tauri-bridge";
 import {
   isCanvasOverlayMusicStyle,
   MUSIC_STYLE_PRESETS,
@@ -16,13 +23,15 @@ import {
   renderModularVisualizer,
   VISUALIZER_PRESETS,
 } from "../desktopwidget/module-renderers";
+import { showSettingsToast } from "./toast";
 
 export interface WidgetStudioHost {
   getSettings: () => DockSettings;
   patchSettings: (patch: Partial<DockSettings>) => void;
 }
 
-type StudioTab = "visualizer" | "music" | "clock" | "osd";
+type StudioTab = "visualizer" | "music" | "media" | "clock" | "osd";
+type MediaFilter = "all" | "image" | "video";
 
 interface QuickCombo {
   id: string;
@@ -58,7 +67,7 @@ const QUICK_COMBOS: QuickCombo[] = [
   {
     id: "gaming-osd",
     label: "🎮 Gaming OSD",
-    desc: "Hạt LED + Gọn + OSD CPU/GPU/RAM",
+    desc: "Hạt LED + Tối giản + OSD CPU/GPU/RAM",
     modules: {
       visualizerStyle: "dots",
       visualizerPos: "bottom",
@@ -102,10 +111,21 @@ const MUSIC_THUMB_SVG: Record<MusicModuleStyle, string> = {
 let overlayEl: HTMLElement | null = null;
 let activeHost: WidgetStudioHost | null = null;
 let activeTab: StudioTab = "visualizer";
+let mediaFilter: MediaFilter = "all";
+let folderItems: WallpaperMediaItem[] = [];
+let folderLoading = false;
+let editingExistingId: string | null = null;
+let draft!: CustomWidgetTheme;
+
 let previewRaf = 0;
 let lastPreviewTs = 0;
 let previewWpImg: HTMLImageElement | null = null;
 let previewWpLoaded = false;
+let previewCustomImg: HTMLImageElement | null = null;
+let previewCustomImgUrl = "";
+let previewVideoEl: HTMLVideoElement | null = null;
+let previewVideoUrl = "";
+
 let draggingClock = false;
 let dragStartX = 0;
 let dragStartY = 0;
@@ -121,6 +141,13 @@ export function closeWidgetStudio(): void {
     cancelAnimationFrame(previewRaf);
     previewRaf = 0;
   }
+  if (previewVideoEl) {
+    previewVideoEl.pause();
+    previewVideoEl.removeAttribute("src");
+    previewVideoEl.load();
+    previewVideoEl = null;
+    previewVideoUrl = "";
+  }
   draggingClock = false;
   if (overlayEl) {
     overlayEl.remove();
@@ -129,19 +156,116 @@ export function closeWidgetStudio(): void {
   activeHost = null;
 }
 
-function getModules(S: DockSettings): ClockModules {
-  return { ...DEFAULT_CLOCK_MODULES, ...(S.desktopWidgetModules || {}) };
+export function buildPatchForCustomTheme(
+  S: DockSettings,
+  theme: CustomWidgetTheme
+): Partial<DockSettings> {
+  const patch: Partial<DockSettings> = {
+    desktopWidgetActiveCustomId: theme.id,
+    desktopWidgetTheme: theme.baseTheme || "aurora",
+    desktopWidgetModules: { ...DEFAULT_CLOCK_MODULES, ...theme.modules },
+    desktopWidgetScale: theme.scale ?? 100,
+    desktopWidgetTextScale: theme.textScale ?? 100,
+    desktopWidgetBassScale: theme.bassScale ?? 100,
+    desktopWidgetBarWidth: theme.barWidth ?? 100,
+    desktopWidgetPosX: theme.posX ?? 0,
+    desktopWidgetPosY: theme.posY ?? 0,
+    desktopWidgetAccent: theme.accent ?? "",
+    desktopWidgetClockCustomColor: theme.clockCustomColor ?? "",
+    desktopWidgetShowMusic: theme.showMusic !== false,
+    desktopWidgetShowSys: Boolean(theme.showSys),
+  };
+  if (theme.mediaPath) {
+    // Keep user's built-in theme presets untouched; point active playback to chosen media via preset or folder
+    patch.desktopWidgetMediaMode = "folder";
+    const curPresets = { ...(S.desktopWidgetThemePresets || {}) };
+    const existingBase = curPresets[theme.baseTheme] || {};
+    curPresets[theme.baseTheme] = {
+      ...existingBase,
+      selectedMedia: [theme.mediaPath],
+    };
+    patch.desktopWidgetThemePresets = curPresets;
+  }
+  return patch;
 }
 
-function patchModules(partial: Partial<ClockModules>, extraPatch?: Partial<DockSettings>): void {
+function getActiveFolderPath(S: DockSettings): string {
+  return (
+    (S.desktopWidgetMediaFolders && S.desktopWidgetMediaFolders[0]) ||
+    S.desktopWidgetMediaFolder ||
+    ""
+  ).trim();
+}
+
+function syncDraftMediaPreview(): void {
+  if (!draft.mediaPath) {
+    previewCustomImg = null;
+    previewCustomImgUrl = "";
+    if (previewVideoEl) {
+      previewVideoEl.pause();
+      previewVideoEl.removeAttribute("src");
+      previewVideoEl.load();
+      previewVideoEl = null;
+      previewVideoUrl = "";
+    }
+    return;
+  }
+  const norm = draft.mediaPath.replace(/\\/g, "/").toLowerCase();
+  const found = folderItems.find((it) => it.path.replace(/\\/g, "/").toLowerCase() === norm);
+  if (!found) return;
+  if (found.kind === "video") {
+    previewCustomImg = null;
+    previewCustomImgUrl = "";
+    if (previewVideoUrl !== found.url) {
+      previewVideoUrl = found.url;
+      if (!previewVideoEl) {
+        previewVideoEl = document.createElement("video");
+        previewVideoEl.muted = true;
+        previewVideoEl.loop = true;
+        previewVideoEl.playsInline = true;
+      }
+      previewVideoEl.src = found.url;
+      void previewVideoEl.play().catch(() => {});
+    }
+  } else {
+    if (previewVideoEl) {
+      previewVideoEl.pause();
+      previewVideoEl.removeAttribute("src");
+      previewVideoEl.load();
+      previewVideoEl = null;
+      previewVideoUrl = "";
+    }
+    if (previewCustomImgUrl !== found.url) {
+      previewCustomImgUrl = found.url;
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        if (previewCustomImgUrl === found.url) previewCustomImg = img;
+      };
+      img.src = found.url;
+    }
+  }
+}
+
+async function refreshMediaFolderList(): Promise<void> {
   if (!activeHost) return;
-  const S = activeHost.getSettings();
-  const nextModules: ClockModules = { ...getModules(S), ...partial };
-  activeHost.patchSettings({
-    ...(extraPatch || {}),
-    desktopWidgetModules: nextModules,
-  });
-  renderControlsBody();
+  const folder = getActiveFolderPath(activeHost.getSettings());
+  if (!folder) {
+    folderItems = [];
+    if (activeTab === "media") renderControlsBody();
+    return;
+  }
+  folderLoading = true;
+  if (activeTab === "media") renderControlsBody();
+  try {
+    folderItems = await listWallpaperFolderMedia(folder);
+    syncDraftMediaPreview();
+  } catch {
+    folderItems = [];
+  } finally {
+    folderLoading = false;
+    if (activeTab === "media") renderControlsBody();
+  }
 }
 
 function loadPreviewWallpaperOnce(): void {
@@ -191,19 +315,32 @@ function renderPreviewFrame(ts: number): void {
   }
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  const S = activeHost.getSettings();
-  const m = getModules(S);
+  const m = draft.modules;
   const t = ts / 1000;
 
-  // 1. Backdrop (real wallpaper or stylish dark aurora mesh)
-  if (previewWpImg && previewWpImg.complete && previewWpImg.naturalWidth > 0) {
+  // 1. Backdrop (chosen Video -> chosen Image -> Windows Wallpaper -> Aurora mesh)
+  let drewBg = false;
+  if (previewVideoEl && previewVideoEl.readyState >= 2 && previewVideoEl.videoWidth > 0) {
+    const vw = previewVideoEl.videoWidth;
+    const vh = previewVideoEl.videoHeight;
+    const s = Math.max(W / vw, H / vh);
+    g.drawImage(previewVideoEl, (W - vw * s) / 2, (H - vh * s) / 2, vw * s, vh * s);
+    drewBg = true;
+  } else if (previewCustomImg && previewCustomImg.complete && previewCustomImg.naturalWidth > 0) {
+    const iw = previewCustomImg.naturalWidth;
+    const ih = previewCustomImg.naturalHeight;
+    const s = Math.max(W / iw, H / ih);
+    g.drawImage(previewCustomImg, (W - iw * s) / 2, (H - ih * s) / 2, iw * s, ih * s);
+    drewBg = true;
+  } else if (previewWpImg && previewWpImg.complete && previewWpImg.naturalWidth > 0) {
     const iw = previewWpImg.naturalWidth;
     const ih = previewWpImg.naturalHeight;
-    const scale = Math.max(W / iw, H / ih);
-    const dw = iw * scale;
-    const dh = ih * scale;
-    g.drawImage(previewWpImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
-    g.fillStyle = "rgba(6, 10, 20, 0.28)";
+    const s = Math.max(W / iw, H / ih);
+    g.drawImage(previewWpImg, (W - iw * s) / 2, (H - ih * s) / 2, iw * s, ih * s);
+    drewBg = true;
+  }
+  if (drewBg) {
+    g.fillStyle = "rgba(6, 10, 20, 0.24)";
     g.fillRect(0, 0, W, H);
   } else {
     const bg = g.createLinearGradient(0, 0, W, H);
@@ -214,15 +351,14 @@ function renderPreviewFrame(ts: number): void {
     g.fillRect(0, 0, W, H);
   }
 
-  // Accent palette
-  const accRaw = S.desktopWidgetAccent && S.desktopWidgetAccent.startsWith("#") ? S.desktopWidgetAccent : "";
+  const accRaw = draft.accent && draft.accent.startsWith("#") ? draft.accent : "";
   const colA = accRaw || "#5eead4";
   const colB = accRaw || "#a78bfa";
-  const ink = S.desktopWidgetClockCustomColor && S.desktopWidgetClockCustomColor.startsWith("#")
-    ? S.desktopWidgetClockCustomColor
-    : "#eafcff";
+  const ink =
+    draft.clockCustomColor && draft.clockCustomColor.startsWith("#")
+      ? draft.clockCustomColor
+      : "#eafcff";
 
-  // Simulated lively spectrum bands for preview
   const bands: number[] = [];
   for (let i = 0; i < 32; i++) {
     const u = i / 31;
@@ -234,12 +370,12 @@ function renderPreviewFrame(ts: number): void {
     bands.push(Math.max(0.08, Math.min(1, v)));
   }
 
-  const bassScale = Math.max(0.4, Math.min(2, (S.desktopWidgetBassScale ?? 100) / 100));
-  const barWidthScale = Math.max(0.5, Math.min(2, (S.desktopWidgetBarWidth ?? 100) / 100));
-  const clkScale = Math.max(0.5, Math.min(1.5, (S.desktopWidgetScale ?? 100) / 100));
-  const txtScale = Math.max(0.7, Math.min(1.4, (S.desktopWidgetTextScale ?? 100) / 100));
-  const posX = Math.max(-40, Math.min(40, S.desktopWidgetPosX ?? 0));
-  const posY = Math.max(-35, Math.min(35, S.desktopWidgetPosY ?? 0));
+  const bassScale = Math.max(0.4, Math.min(2, (draft.bassScale ?? 100) / 100));
+  const barWidthScale = Math.max(0.5, Math.min(2, (draft.barWidth ?? 100) / 100));
+  const clkScale = Math.max(0.5, Math.min(1.5, (draft.scale ?? 100) / 100));
+  const txtScale = Math.max(0.7, Math.min(1.4, (draft.textScale ?? 100) / 100));
+  const posX = Math.max(-40, Math.min(40, draft.posX ?? 0));
+  const posY = Math.max(-35, Math.min(35, draft.posY ?? 0));
 
   // 2. Visualizer preview
   const vizStyle = m.visualizerStyle === "theme" ? "aurora" : m.visualizerStyle;
@@ -309,7 +445,7 @@ function renderPreviewFrame(ts: number): void {
   }
 
   // 4. Music Bar preview
-  const showMusic = S.desktopWidgetShowMusic !== false && m.musicStyle !== "off";
+  const showMusic = draft.showMusic !== false && m.musicStyle !== "off";
   if (showMusic) {
     if (isCanvasOverlayMusicStyle(m.musicStyle)) {
       renderModularMusicBar(g, m.musicStyle, {
@@ -333,7 +469,6 @@ function renderPreviewFrame(ts: number): void {
         safeBottom: 14,
       });
     } else {
-      // Built-in full / compact / auto-hide preview
       g.save();
       g.textAlign = "center";
       g.textBaseline = "middle";
@@ -357,8 +492,8 @@ function renderPreviewFrame(ts: number): void {
     }
   }
 
-  // 5. OSD preview
-  if (S.desktopWidgetShowSys && (m.osdShowCpu || m.osdShowGpu || m.osdShowRam)) {
+  // 5. OSD preview (all 4 corners are 100% unobstructed!)
+  if (draft.showSys && (m.osdShowCpu || m.osdShowGpu || m.osdShowRam)) {
     const rows: { tag: string; val: string; col: string }[] = [];
     if (m.osdShowCpu) rows.push({ tag: "CPU", val: "14% 52°C", col: "#4cc2ff" });
     if (m.osdShowGpu) rows.push({ tag: "GPU", val: "22% 48°C", col: "#4ade80" });
@@ -378,8 +513,8 @@ function renderPreviewFrame(ts: number): void {
       oy = H - ch - 12;
     }
     g.save();
-    g.fillStyle = "rgba(8, 12, 22, 0.72)";
-    g.strokeStyle = "rgba(255, 255, 255, 0.14)";
+    g.fillStyle = "rgba(8, 12, 22, 0.76)";
+    g.strokeStyle = "rgba(255, 255, 255, 0.16)";
     g.lineWidth = 1;
     g.beginPath();
     g.roundRect(ox, oy, cw, ch, 8);
@@ -399,10 +534,12 @@ function renderPreviewFrame(ts: number): void {
     g.restore();
   }
 
-  // Update coordinate badge
   const badge = overlayEl.querySelector<HTMLElement>("#ws-pos-badge");
   if (badge) {
-    badge.textContent = `Vị trí đồng hồ: X ${posX >= 0 ? "+" : ""}${posX}% · Y ${posY >= 0 ? "+" : ""}${posY}% (Kéo trên hình để di chuyển)`;
+    const mediaTag = draft.mediaPath
+      ? ` · ${draft.mediaKind === "video" ? "🎬" : "🖼️"} ${draft.mediaPath.split(/[\\/]/).pop() || ""}`
+      : " · 🖼️ Nền Windows";
+    badge.textContent = `Vị trí đồng hồ: X ${posX >= 0 ? "+" : ""}${posX}% · Y ${posY >= 0 ? "+" : ""}${posY}% (Kéo trên hình để di chuyển)${mediaTag}`;
   }
 
   previewRaf = requestAnimationFrame(renderPreviewFrame);
@@ -410,10 +547,8 @@ function renderPreviewFrame(ts: number): void {
 
 function renderControlsBody(): void {
   if (!overlayEl || !activeHost) return;
-  const S = activeHost.getSettings();
-  const m = getModules(S);
+  const m = draft.modules;
 
-  // Sync tab buttons
   overlayEl.querySelectorAll<HTMLElement>("[data-ws-tab]").forEach((btn) => {
     btn.classList.toggle("on", btn.dataset.wsTab === activeTab);
   });
@@ -424,7 +559,7 @@ function renderControlsBody(): void {
   if (activeTab === "visualizer") {
     const vPos = m.visualizerPos || "bottom";
     body.innerHTML =
-      `<div class="ws-sec-head"><span>Chọn kiểu Sóng nhạc (12 mẫu · áp dụng mọi bố cục)</span>` +
+      `<div class="ws-sec-head"><span>Chọn kiểu Sóng nhạc (12 mẫu · tự ẩn sóng cũ khi áp dụng)</span>` +
       `<div class="ws-seg">` +
       `<button type="button" class="ws-sb${vPos === "top" ? " on" : ""}" data-ws-vpos="top">⬆️ Trên</button>` +
       `<button type="button" class="ws-sb${vPos === "center" ? " on" : ""}" data-ws-vpos="center">⏺️ Giữa</button>` +
@@ -442,16 +577,16 @@ function renderControlsBody(): void {
       ).join("") +
       `</div>` +
       `<div class="ws-sliders">` +
-      `<label class="ws-sl"><span>📊 Chiều cao sóng / Bass</span><b id="ws-v-bass">${S.desktopWidgetBassScale ?? 100}%</b><input type="range" min="40" max="200" step="5" value="${S.desktopWidgetBassScale ?? 100}" data-ws-r="desktopWidgetBassScale"></label>` +
-      `<label class="ws-sl"><span>📏 Độ dày cột / Nét sóng</span><b id="ws-v-bar">${S.desktopWidgetBarWidth ?? 100}%</b><input type="range" min="50" max="200" step="5" value="${S.desktopWidgetBarWidth ?? 100}" data-ws-r="desktopWidgetBarWidth"></label>` +
+      `<label class="ws-sl"><span>📊 Chiều cao sóng / Bass</span><b id="ws-v-bass">${draft.bassScale ?? 100}%</b><input type="range" min="40" max="200" step="5" value="${draft.bassScale ?? 100}" data-ws-r="bassScale"></label>` +
+      `<label class="ws-sl"><span>📏 Độ dày cột / Nét sóng</span><b id="ws-v-bar">${draft.barWidth ?? 100}%</b><input type="range" min="50" max="200" step="5" value="${draft.barWidth ?? 100}" data-ws-r="barWidth"></label>` +
       `</div>`;
   } else if (activeTab === "music") {
     const mPos = m.musicPos || "bottom";
-    const showMusic = S.desktopWidgetShowMusic !== false;
+    const showMusic = draft.showMusic !== false;
     body.innerHTML =
       `<div class="ws-sec-head"><span>Chọn kiểu Thanh nhạc (7 mẫu)</span>` +
       `<div class="ws-seg">` +
-      `<button type="button" class="ws-sb${showMusic ? " on" : ""}" data-ws-toggle="desktopWidgetShowMusic">${showMusic ? "🎵 Đang bật" : "🔇 Đang tắt"}</button>` +
+      `<button type="button" class="ws-sb${showMusic ? " on" : ""}" data-ws-toggle="showMusic">${showMusic ? "🎵 Đang bật" : "🔇 Đang tắt"}</button>` +
       `</div></div>` +
       `<div class="ws-grid">` +
       MUSIC_STYLE_PRESETS.map(
@@ -464,13 +599,57 @@ function renderControlsBody(): void {
           `</button>`
       ).join("") +
       `</div>` +
-      `<div class="ws-sec-head" style="margin-top:10px"><span>Vị trí Thanh nhạc (áp dụng cho Liquid Glass, Đĩa Than & Tối Giản)</span>` +
+      `<div class="ws-sec-head" style="margin-top:10px"><span>Vị trí Thanh nhạc (Liquid Glass · Đĩa Than · Tối Giản)</span>` +
       `<div class="ws-seg">` +
       `<button type="button" class="ws-sb${mPos === "bottom" ? " on" : ""}" data-ws-mpos="bottom">⬇️ Giữa dưới</button>` +
       `<button type="button" class="ws-sb${mPos === "top" ? " on" : ""}" data-ws-mpos="top">⬆️ Giữa trên</button>` +
       `<button type="button" class="ws-sb${mPos === "bottom-left" ? " on" : ""}" data-ws-mpos="bottom-left">↙️ Góc trái</button>` +
       `<button type="button" class="ws-sb${mPos === "bottom-right" ? " on" : ""}" data-ws-mpos="bottom-right">↘️ Góc phải</button>` +
       `</div></div>`;
+  } else if (activeTab === "media") {
+    const folder = getActiveFolderPath(activeHost.getSettings());
+    const imgCount = folderItems.filter((i) => i.kind === "image").length;
+    const vidCount = folderItems.filter((i) => i.kind === "video").length;
+    const filtered =
+      mediaFilter === "all"
+        ? folderItems
+        : folderItems.filter((i) => i.kind === mediaFilter);
+    const activeNorm = (draft.mediaPath || "").replace(/\\/g, "/").toLowerCase();
+
+    body.innerHTML =
+      `<div class="ws-sec-head">` +
+      `<div class="ws-seg">` +
+      `<button type="button" class="ws-sb${mediaFilter === "all" ? " on" : ""}" data-ws-mflt="all">Tất cả (${folderItems.length})</button>` +
+      `<button type="button" class="ws-sb${mediaFilter === "image" ? " on" : ""}" data-ws-mflt="image">🖼️ Ảnh (${imgCount})</button>` +
+      `<button type="button" class="ws-sb${mediaFilter === "video" ? " on" : ""}" data-ws-mflt="video">🎬 Video (${vidCount})</button>` +
+      `</div>` +
+      `<div class="ws-seg">` +
+      `<button type="button" class="ws-sb${!draft.mediaPath ? " on" : ""}" data-ws-pick-media="">🖼️ Nền Windows</button>` +
+      `<button type="button" class="ws-sb" data-ws-pick-folder="1">📂 ${folder ? "Đổi thư mục" : "Chọn thư mục Ảnh+Video"}</button>` +
+      `</div></div>` +
+      (folderLoading
+        ? `<div class="ws-empty">⏳ Đang quét ảnh & video trong thư mục…</div>`
+        : !folder
+          ? `<div class="ws-empty">Chưa chọn thư mục Ảnh + Video. Bấm <b>📂 Chọn thư mục Ảnh+Video</b> phía trên để chọn ảnh nền hoặc video động cho theme riêng này!</div>`
+          : filtered.length === 0
+            ? `<div class="ws-empty">Không có file nào khớp bộ lọc trong thư mục hiện tại.</div>`
+            : `<div class="ws-media-grid">` +
+              filtered
+                .map((it) => {
+                  const isOn = activeNorm && it.path.replace(/\\/g, "/").toLowerCase() === activeNorm;
+                  return (
+                    `<button type="button" class="ws-mcard${isOn ? " on" : ""}" data-ws-pick-media="${esc(it.path)}" data-ws-pick-kind="${it.kind}" title="${esc(it.name)}">` +
+                    `<div class="ws-mthumb">` +
+                    (it.kind === "video"
+                      ? `<video src="${esc(it.url)}" muted preload="metadata"></video><em class="ws-mbadge">🎬 VIDEO</em>`
+                      : `<img src="${esc(it.url)}" loading="lazy" alt="" /><em class="ws-mbadge">🖼️ ẢNH</em>`) +
+                    `</div>` +
+                    `<span>${esc(it.name)}</span>` +
+                    `</button>`
+                  );
+                })
+                .join("") +
+              `</div>`);
   } else if (activeTab === "clock") {
     body.innerHTML =
       `<div class="ws-opts-row">` +
@@ -487,25 +666,25 @@ function renderControlsBody(): void {
       `<button type="button" class="ws-sb${m.dateFormat === "short" ? " on" : ""}" data-ws-dfmt="short">28.12.2026</button>` +
       `</div></div>` +
       `<div class="ws-sliders" style="margin-top:10px">` +
-      `<label class="ws-sl"><span>🕒 Cỡ đồng hồ</span><b id="ws-v-scale">${S.desktopWidgetScale ?? 100}%</b><input type="range" min="50" max="150" step="5" value="${S.desktopWidgetScale ?? 100}" data-ws-r="desktopWidgetScale"></label>` +
-      `<label class="ws-sl"><span>🔠 Cỡ chữ Ngày & Nhạc</span><b id="ws-v-tscale">${S.desktopWidgetTextScale ?? 100}%</b><input type="range" min="70" max="140" step="5" value="${S.desktopWidgetTextScale ?? 100}" data-ws-r="desktopWidgetTextScale"></label>` +
+      `<label class="ws-sl"><span>🕒 Cỡ đồng hồ</span><b id="ws-v-scale">${draft.scale ?? 100}%</b><input type="range" min="50" max="150" step="5" value="${draft.scale ?? 100}" data-ws-r="scale"></label>` +
+      `<label class="ws-sl"><span>🔠 Cỡ chữ Ngày & Nhạc</span><b id="ws-v-tscale">${draft.textScale ?? 100}%</b><input type="range" min="70" max="140" step="5" value="${draft.textScale ?? 100}" data-ws-r="textScale"></label>` +
       `</div>` +
       `<div class="ws-sec-head" style="margin-top:10px"><span>Màu nhấn nhanh (Sóng nhạc, Thanh tiến độ & Viền)</span>` +
       `<div class="ws-swatches">` +
-      `<button type="button" class="ws-sb${!S.desktopWidgetAccent ? " on" : ""}" data-ws-acc="">Mặc định</button>` +
+      `<button type="button" class="ws-sb${!draft.accent ? " on" : ""}" data-ws-acc="">Mặc định</button>` +
       ["#5eead4", "#4cc2ff", "#a78bfa", "#ff5d8f", "#ff9a3c", "#ffd23f", "#4ade80"]
         .map(
           (hex) =>
-            `<button type="button" class="ws-sw${S.desktopWidgetAccent === hex ? " on" : ""}" data-ws-acc="${hex}" style="background:${hex}" title="${hex}"></button>`
+            `<button type="button" class="ws-sw${draft.accent === hex ? " on" : ""}" data-ws-acc="${hex}" style="background:${hex}" title="${hex}"></button>`
         )
         .join("") +
       `</div></div>`;
   } else {
-    const showSys = Boolean(S.desktopWidgetShowSys);
+    const showSys = Boolean(draft.showSys);
     body.innerHTML =
       `<div class="ws-sec-head"><span>Thẻ OSD phần cứng (RivaTuner style · 0% CPU khi tắt)</span>` +
       `<div class="ws-seg">` +
-      `<button type="button" class="ws-sb${showSys ? " on" : ""}" data-ws-toggle="desktopWidgetShowSys">${showSys ? "📊 Đang bật OSD" : "Tắt OSD"}</button>` +
+      `<button type="button" class="ws-sb${showSys ? " on" : ""}" data-ws-toggle="showSys">${showSys ? "📊 Đang bật OSD" : "Tắt OSD"}</button>` +
       `</div></div>` +
       `<div class="ws-opts-row" style="margin-top:10px">` +
       `<button type="button" class="ws-pill${m.osdShowCpu ? " on" : ""}" data-ws-mtg="osdShowCpu">🔵 Hiện CPU (% & °C)</button>` +
@@ -522,159 +701,285 @@ function renderControlsBody(): void {
   }
 }
 
-export function openWidgetStudio(host: WidgetStudioHost, initialTab: StudioTab = "visualizer"): void {
+function saveDraftAsCustomTheme(asNewCopy: boolean): void {
+  if (!activeHost || !overlayEl) return;
+  const S = activeHost.getSettings();
+  const list = [...(S.desktopWidgetCustomThemes || [])];
+  const nameInp = overlayEl.querySelector<HTMLInputElement>("#ws-theme-name");
+  const rawName = (nameInp?.value || draft.name || "").trim();
+  const finalName = rawName || `Theme của tôi #${list.length + 1}`;
+
+  let saved: CustomWidgetTheme;
+  if (!asNewCopy && editingExistingId) {
+    saved = { ...draft, id: editingExistingId, name: finalName, modules: { ...draft.modules } };
+    const idx = list.findIndex((c) => c.id === editingExistingId);
+    if (idx >= 0) list[idx] = saved;
+    else list.push(saved);
+  } else {
+    const newId = `custom_${Date.now().toString(36)}`;
+    saved = { ...draft, id: newId, name: finalName, modules: { ...draft.modules } };
+    list.push(saved);
+    editingExistingId = newId;
+    draft.id = newId;
+  }
+
+  const patch: Partial<DockSettings> = {
+    ...buildPatchForCustomTheme(S, saved),
+    desktopWidgetCustomThemes: list,
+  };
+  activeHost.patchSettings(patch);
+  showSettingsToast(
+    "💾 Đã lưu thành Theme riêng!",
+    `"${finalName}" đã được lưu & áp dụng (16 theme gốc vẫn giữ nguyên)`
+  );
+  closeWidgetStudio();
+}
+
+export function openWidgetStudio(
+  host: WidgetStudioHost,
+  initialTab: StudioTab = "visualizer",
+  editCustomThemeId?: string
+): void {
   closeWidgetStudio();
   activeHost = host;
   activeTab = initialTab;
+  mediaFilter = "all";
   loadPreviewWallpaperOnce();
+
+  const S = host.getSettings();
+  const customList = S.desktopWidgetCustomThemes || [];
+  const existing = editCustomThemeId
+    ? customList.find((c) => c.id === editCustomThemeId)
+    : undefined;
+
+  if (existing) {
+    editingExistingId = existing.id;
+    draft = {
+      ...existing,
+      modules: { ...DEFAULT_CLOCK_MODULES, ...existing.modules },
+    };
+  } else {
+    editingExistingId = null;
+    draft = {
+      id: `draft_${Date.now().toString(36)}`,
+      name: `Theme của tôi #${customList.length + 1}`,
+      baseTheme: (S.desktopWidgetTheme || "aurora") as DesktopWidgetTheme,
+      modules: { ...DEFAULT_CLOCK_MODULES, ...(S.desktopWidgetModules || {}) },
+      scale: S.desktopWidgetScale ?? 100,
+      textScale: S.desktopWidgetTextScale ?? 100,
+      bassScale: S.desktopWidgetBassScale ?? 100,
+      barWidth: S.desktopWidgetBarWidth ?? 100,
+      posX: S.desktopWidgetPosX ?? 0,
+      posY: S.desktopWidgetPosY ?? 0,
+      accent: S.desktopWidgetAccent ?? "",
+      clockCustomColor: S.desktopWidgetClockCustomColor ?? "",
+      showMusic: S.desktopWidgetShowMusic !== false,
+      showSys: Boolean(S.desktopWidgetShowSys),
+    };
+  }
 
   const el = document.createElement("div");
   el.className = "ws-ov";
   el.innerHTML =
     `<div class="ws-modal" role="dialog" aria-label="Widget Studio">` +
     `<header class="ws-hdr">` +
-    `<div class="ws-title"><b>🧩 Widget Studio</b><span>Tùy chỉnh từng Module Sóng nhạc · Thanh nhạc · Đồng hồ · OSD trực quan</span></div>` +
+    `<div class="ws-hdr-top">` +
+    `<div class="ws-title"><b>🧩 Widget Studio</b><span>Tạo & lưu thành Theme riêng · Không ghi đè 16 bố cục gốc</span></div>` +
+    `<span class="ws-live-badge">● LIVE PREVIEW</span>` +
+    `<button type="button" class="ws-close" data-ws-close="1" title="Đóng (Esc)">✕</button>` +
+    `</div>` +
+    `<div class="ws-toolbar">` +
     `<div class="ws-combos">` +
     QUICK_COMBOS.map(
       (c) => `<button type="button" class="ws-combo" data-ws-combo="${c.id}" title="${esc(c.desc)}">${esc(c.label)}</button>`
     ).join("") +
     `</div>` +
-    `<button type="button" class="ws-close" data-ws-close="1" title="Đóng (Esc)">✕</button>` +
+    `<div class="ws-save-bar">` +
+    `<input type="text" id="ws-theme-name" class="ws-name-inp" value="${esc(draft.name)}" placeholder="Đặt tên Theme riêng..." maxlength="36" />` +
+    (editingExistingId
+      ? `<button type="button" class="ws-save-btn" data-ws-save="update">✓ Cập nhật Theme</button>` +
+        `<button type="button" class="ws-combo" data-ws-save="new" title="Lưu thêm 1 bản sao mới">+ Lưu bản mới</button>`
+      : `<button type="button" class="ws-save-btn" data-ws-save="new">💾 Lưu thành Theme mới</button>`) +
+    `</div>` +
+    `</div>` +
     `</header>` +
     `<div class="ws-stage">` +
     `<canvas id="ws-preview"></canvas>` +
-    `<div class="ws-stage-bar"><span id="ws-pos-badge">Kéo trực tiếp trên khung hình để dịch chuyển Đồng hồ</span><span class="ws-live-dot">● LIVE SYNC</span></div>` +
     `</div>` +
+    `<div class="ws-stage-foot"><span id="ws-pos-badge">Kéo trực tiếp trên khung hình để dịch chuyển Đồng hồ</span></div>` +
     `<nav class="ws-tabs">` +
     `<button type="button" class="ws-tab" data-ws-tab="visualizer">🌊 Sóng nhạc (12)</button>` +
     `<button type="button" class="ws-tab" data-ws-tab="music">🎵 Thanh nhạc (7)</button>` +
+    `<button type="button" class="ws-tab" data-ws-tab="media">🖼️ Ảnh & Video</button>` +
     `<button type="button" class="ws-tab" data-ws-tab="clock">🕒 Đồng hồ & Màu</button>` +
     `<button type="button" class="ws-tab" data-ws-tab="osd">📊 OSD Phần cứng</button>` +
     `</nav>` +
     `<div class="ws-body" id="ws-body"></div>` +
     `</div>`;
 
-  // Backdrop click closes modal
   el.addEventListener("click", (e) => {
     if (e.target === el) {
       closeWidgetStudio();
       return;
     }
-    const btn = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-ws-close],[data-ws-tab],[data-ws-combo],[data-ws-viz],[data-ws-vpos],[data-ws-music],[data-ws-mpos],[data-ws-mtg],[data-ws-dfmt],[data-ws-osdpos],[data-ws-toggle],[data-ws-acc],[data-ws-reset-pos]");
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLElement>(
+      "[data-ws-close],[data-ws-tab],[data-ws-combo],[data-ws-save],[data-ws-viz],[data-ws-vpos],[data-ws-music],[data-ws-mpos],[data-ws-mtg],[data-ws-dfmt],[data-ws-osdpos],[data-ws-toggle],[data-ws-acc],[data-ws-reset-pos],[data-ws-mflt],[data-ws-pick-media],[data-ws-pick-folder]"
+    );
     if (!btn || !activeHost) return;
 
     if (btn.dataset.wsClose) {
       closeWidgetStudio();
       return;
     }
+    if (btn.dataset.wsSave) {
+      saveDraftAsCustomTheme(btn.dataset.wsSave === "new");
+      return;
+    }
     if (btn.dataset.wsTab) {
       activeTab = btn.dataset.wsTab as StudioTab;
+      if (activeTab === "media" && !folderItems.length && !folderLoading) {
+        void refreshMediaFolderList();
+      }
       renderControlsBody();
       return;
     }
     if (btn.dataset.wsCombo) {
       const combo = QUICK_COMBOS.find((c) => c.id === btn.dataset.wsCombo);
       if (combo) {
-        const extra: Partial<DockSettings> = {};
-        if (combo.showMusic !== undefined) extra.desktopWidgetShowMusic = combo.showMusic;
-        if (combo.showSys !== undefined) extra.desktopWidgetShowSys = combo.showSys;
-        patchModules(combo.modules, extra);
+        draft.modules = { ...draft.modules, ...combo.modules };
+        if (combo.showMusic !== undefined) draft.showMusic = combo.showMusic;
+        if (combo.showSys !== undefined) draft.showSys = combo.showSys;
+        renderControlsBody();
       }
       return;
     }
     if (btn.dataset.wsViz) {
-      patchModules({ visualizerStyle: btn.dataset.wsViz as VisualizerModuleStyle });
+      draft.modules.visualizerStyle = btn.dataset.wsViz as VisualizerModuleStyle;
+      renderControlsBody();
       return;
     }
     if (btn.dataset.wsVpos) {
-      patchModules({ visualizerPos: btn.dataset.wsVpos as VisualizerModulePos });
+      draft.modules.visualizerPos = btn.dataset.wsVpos as VisualizerModulePos;
+      renderControlsBody();
       return;
     }
     if (btn.dataset.wsMusic) {
       const st = btn.dataset.wsMusic as MusicModuleStyle;
-      patchModules({ musicStyle: st }, st !== "off" ? { desktopWidgetShowMusic: true } : undefined);
+      draft.modules.musicStyle = st;
+      if (st !== "off") draft.showMusic = true;
+      renderControlsBody();
       return;
     }
     if (btn.dataset.wsMpos) {
-      patchModules({ musicPos: btn.dataset.wsMpos as MusicModulePos });
+      draft.modules.musicPos = btn.dataset.wsMpos as MusicModulePos;
+      renderControlsBody();
+      return;
+    }
+    if (btn.dataset.wsMflt) {
+      mediaFilter = btn.dataset.wsMflt as MediaFilter;
+      renderControlsBody();
+      return;
+    }
+    if (btn.dataset.wsPickFolder) {
+      void pickWallpaperFolder().then((folder) => {
+        if (!folder || !activeHost) return;
+        const curS = activeHost.getSettings();
+        const nextMap: Record<number, string> = { ...(curS.desktopWidgetMediaFolders || {}), 0: folder };
+        activeHost.patchSettings({
+          desktopWidgetMediaFolder: folder,
+          desktopWidgetMediaFolders: nextMap,
+        });
+        void refreshMediaFolderList();
+      });
+      return;
+    }
+    if (btn.dataset.wsPickMedia !== undefined) {
+      const p = btn.dataset.wsPickMedia;
+      if (!p) {
+        draft.mediaPath = undefined;
+        draft.mediaKind = undefined;
+      } else {
+        draft.mediaPath = p;
+        draft.mediaKind = btn.dataset.wsPickKind === "video" ? "video" : "image";
+      }
+      syncDraftMediaPreview();
+      renderControlsBody();
       return;
     }
     if (btn.dataset.wsMtg) {
       const key = btn.dataset.wsMtg as keyof ClockModules;
-      const cur = getModules(activeHost.getSettings());
-      patchModules({ [key]: !cur[key] } as Partial<ClockModules>);
+      (draft.modules as unknown as Record<string, unknown>)[key] = !draft.modules[key];
+      renderControlsBody();
       return;
     }
     if (btn.dataset.wsDfmt) {
-      patchModules({ dateFormat: btn.dataset.wsDfmt as ClockModules["dateFormat"] });
+      draft.modules.dateFormat = btn.dataset.wsDfmt as ClockModules["dateFormat"];
+      renderControlsBody();
       return;
     }
     if (btn.dataset.wsOsdpos) {
-      patchModules({ osdPosition: btn.dataset.wsOsdpos as ClockModules["osdPosition"] });
+      draft.modules.osdPosition = btn.dataset.wsOsdpos as ClockModules["osdPosition"];
+      renderControlsBody();
       return;
     }
     if (btn.dataset.wsToggle) {
-      const key = btn.dataset.wsToggle as "desktopWidgetShowMusic" | "desktopWidgetShowSys";
-      const cur = Boolean(activeHost.getSettings()[key]);
-      activeHost.patchSettings({ [key]: !cur });
+      if (btn.dataset.wsToggle === "showMusic") draft.showMusic = draft.showMusic === false;
+      if (btn.dataset.wsToggle === "showSys") draft.showSys = !draft.showSys;
       renderControlsBody();
       return;
     }
     if (btn.dataset.wsAcc !== undefined) {
-      activeHost.patchSettings({ desktopWidgetAccent: btn.dataset.wsAcc });
+      draft.accent = btn.dataset.wsAcc;
       renderControlsBody();
       return;
     }
     if (btn.dataset.wsResetPos) {
-      activeHost.patchSettings({ desktopWidgetPosX: 0, desktopWidgetPosY: 0 });
+      draft.posX = 0;
+      draft.posY = 0;
       return;
     }
   });
 
-  // Sliders live update
   el.addEventListener("input", (e) => {
     const inp = e.target as HTMLInputElement | null;
-    if (!inp || !inp.dataset.wsR || !activeHost) return;
-    const key = inp.dataset.wsR as
-      | "desktopWidgetBassScale"
-      | "desktopWidgetBarWidth"
-      | "desktopWidgetScale"
-      | "desktopWidgetTextScale";
+    if (!inp) return;
+    if (inp.id === "ws-theme-name") {
+      draft.name = inp.value;
+      return;
+    }
+    if (!inp.dataset.wsR) return;
+    const key = inp.dataset.wsR as "bassScale" | "barWidth" | "scale" | "textScale";
     const val = Number(inp.value);
     if (Number.isNaN(val)) return;
-    activeHost.patchSettings({ [key]: val });
+    draft[key] = val;
     const lblMap: Record<typeof key, string> = {
-      desktopWidgetBassScale: "#ws-v-bass",
-      desktopWidgetBarWidth: "#ws-v-bar",
-      desktopWidgetScale: "#ws-v-scale",
-      desktopWidgetTextScale: "#ws-v-tscale",
+      bassScale: "#ws-v-bass",
+      barWidth: "#ws-v-bar",
+      scale: "#ws-v-scale",
+      textScale: "#ws-v-tscale",
     };
     const lbl = el.querySelector<HTMLElement>(lblMap[key]);
     if (lbl) lbl.textContent = `${val}%`;
   });
 
-  // Direct drag-to-position clock on preview canvas
   const cv = el.querySelector<HTMLCanvasElement>("#ws-preview");
   if (cv) {
     cv.addEventListener("pointerdown", (e) => {
-      if (!activeHost) return;
       draggingClock = true;
       dragStartX = e.clientX;
       dragStartY = e.clientY;
-      const S = activeHost.getSettings();
-      dragOrigPosX = S.desktopWidgetPosX ?? 0;
-      dragOrigPosY = S.desktopWidgetPosY ?? 0;
+      dragOrigPosX = draft.posX ?? 0;
+      dragOrigPosY = draft.posY ?? 0;
       cv.setPointerCapture(e.pointerId);
     });
     cv.addEventListener("pointermove", (e) => {
-      if (!draggingClock || !activeHost) return;
+      if (!draggingClock) return;
       const rect = cv.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
       const dxPct = Math.round(((e.clientX - dragStartX) / rect.width) * 100);
       const dyPct = Math.round(((e.clientY - dragStartY) / rect.height) * 100);
-      const nx = Math.max(-40, Math.min(40, dragOrigPosX + dxPct));
-      const ny = Math.max(-35, Math.min(35, dragOrigPosY + dyPct));
-      activeHost.patchSettings({ desktopWidgetPosX: nx, desktopWidgetPosY: ny });
+      draft.posX = Math.max(-40, Math.min(40, dragOrigPosX + dxPct));
+      draft.posY = Math.max(-35, Math.min(35, dragOrigPosY + dyPct));
     });
     const endDrag = () => {
       draggingClock = false;
@@ -686,6 +991,7 @@ export function openWidgetStudio(host: WidgetStudioHost, initialTab: StudioTab =
   document.body.appendChild(el);
   overlayEl = el;
   renderControlsBody();
+  void refreshMediaFolderList();
   lastPreviewTs = 0;
   previewRaf = requestAnimationFrame(renderPreviewFrame);
 }

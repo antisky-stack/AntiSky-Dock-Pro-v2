@@ -69,7 +69,12 @@ import { renderAppsTab } from "./tabs/apps";
 import { renderAiTab } from "./tabs/ai";
 import { renderUpdateTab } from "./tabs/update";
 import { closeDepthStudio, isDepthStudioOpen, openDepthStudio, THEME_LABELS } from "./depth-studio";
-import { closeWidgetStudio, isWidgetStudioOpen, openWidgetStudio } from "./widget-studio";
+import {
+  buildPatchForCustomTheme,
+  closeWidgetStudio,
+  isWidgetStudioOpen,
+  openWidgetStudio,
+} from "./widget-studio";
 import { listUsableGeminiModels, pickPreferredGeminiModel, testGeminiModelConnection } from "./gemini-api";
 
 const cd = document.querySelector<HTMLElement>("#cd")!;
@@ -408,7 +413,7 @@ cd.addEventListener("click", (e) => {
   }
 
   const t = target?.closest<HTMLElement>(
-    "[data-l],[data-th],[data-pos],[data-wm],[data-mon],[data-ah],[data-t],[data-nt],[data-sc],[data-sv],[data-rtb],[data-pin],[data-add-custom-path],[data-apps-rescan],[data-sc-vis],[data-sc-del],[data-add-macro],[data-as],[data-admin],[data-doom],[data-prof],[data-lowend],[data-desk-ico],[data-pick],[data-gem-eye],[data-gem-fetch],[data-gem-mdl],[data-gem-test],[data-gem-save],[data-dw-th],[data-dw-pos],[data-dw-col],[data-dw-acc],[data-dw-depth-tg],[data-dw-aimode],[data-dw-fine-rst],[data-dw-refresh-wp],[data-dw-mm],[data-dw-pick-dir],[data-dw-clr-dir],[data-dw-vloop],[data-dw-vmute],[data-dw-next-slide],[data-dw-spause],[data-dw-fps],[data-dw-open-wstudio],[data-dw-open-studio],[data-dw-open-playlist],[data-dw-preset-save],[data-dw-preset-clr],[data-dw-mod-tg],[data-dw-mod-val],[data-dock-col],[data-backdrop-mode],[data-ln],[data-snip],[data-exp],[data-imp],[data-ed-go],[data-ed-rst],[data-logs],[data-sreset],[data-upd-chk],[data-upd-go],[data-upd-open],[data-upd-ack],[data-css-save],[data-th-exp],[data-th-imp],[data-fld-add],[data-fld-sel],[data-fld-del],[data-mini-w],[data-mini-mv],[data-isl-test],[data-ra-tg],[data-ra-mv],[data-ra-rst],[data-diag-chk],[data-diag-copy],[data-ram-gc],[data-force-resync]"
+    "[data-l],[data-th],[data-pos],[data-wm],[data-mon],[data-ah],[data-t],[data-nt],[data-sc],[data-sv],[data-rtb],[data-pin],[data-add-custom-path],[data-apps-rescan],[data-sc-vis],[data-sc-del],[data-add-macro],[data-as],[data-admin],[data-doom],[data-prof],[data-lowend],[data-desk-ico],[data-pick],[data-gem-eye],[data-gem-fetch],[data-gem-mdl],[data-gem-test],[data-gem-save],[data-dw-th],[data-dw-pos],[data-dw-col],[data-dw-acc],[data-dw-depth-tg],[data-dw-aimode],[data-dw-fine-rst],[data-dw-refresh-wp],[data-dw-mm],[data-dw-pick-dir],[data-dw-clr-dir],[data-dw-vloop],[data-dw-vmute],[data-dw-next-slide],[data-dw-spause],[data-dw-fps],[data-dw-open-wstudio],[data-dw-custom-apply],[data-dw-custom-edit],[data-dw-custom-del],[data-dw-open-studio],[data-dw-open-playlist],[data-dw-preset-save],[data-dw-preset-clr],[data-dw-mod-tg],[data-dw-mod-val],[data-dock-col],[data-backdrop-mode],[data-ln],[data-snip],[data-exp],[data-imp],[data-ed-go],[data-ed-rst],[data-logs],[data-sreset],[data-upd-chk],[data-upd-go],[data-upd-open],[data-upd-ack],[data-css-save],[data-th-exp],[data-th-imp],[data-fld-add],[data-fld-sel],[data-fld-del],[data-mini-w],[data-mini-mv],[data-isl-test],[data-ra-tg],[data-ra-mv],[data-ra-rst],[data-diag-chk],[data-diag-copy],[data-ram-gc],[data-force-resync]"
   );
   if (!t) return;
 
@@ -1109,6 +1114,44 @@ cd.addEventListener("click", (e) => {
     });
     return;
   }
+  if (t.dataset.dwCustomApply) {
+    const target = (S.desktopWidgetCustomThemes || []).find((c) => c.id === t.dataset.dwCustomApply);
+    if (target) {
+      const patch = buildPatchForCustomTheme(S, target);
+      Object.assign(S, patch);
+      drawS();
+      void safeEmit("settings:update", patch);
+      showSettingsToast("⭐ Đã áp dụng Theme riêng", target.name);
+    }
+    return;
+  }
+  if (t.dataset.dwCustomEdit) {
+    openWidgetStudio(
+      {
+        getSettings: () => S,
+        patchSettings: (patch) => {
+          Object.assign(S, patch);
+          drawS();
+          void safeEmit("settings:update", patch);
+        },
+      },
+      "visualizer",
+      t.dataset.dwCustomEdit
+    );
+    return;
+  }
+  if (t.dataset.dwCustomDel) {
+    const id = t.dataset.dwCustomDel;
+    const nextList = (S.desktopWidgetCustomThemes || []).filter((c) => c.id !== id);
+    const patch: Partial<DockSettings> = {
+      desktopWidgetCustomThemes: nextList,
+      ...(S.desktopWidgetActiveCustomId === id ? { desktopWidgetActiveCustomId: "" } : {}),
+    };
+    Object.assign(S, patch);
+    drawS();
+    void safeEmit("settings:update", patch);
+    return;
+  }
   if (t.dataset.dwOpenStudio) {
     openDepthStudio(
       {
@@ -1179,9 +1222,23 @@ cd.addEventListener("click", (e) => {
   }
   if (t.dataset.dwTh) {
     const next = t.dataset.dwTh as NonNullable<DockSettings["desktopWidgetTheme"]>;
-    S.desktopWidgetTheme = next;
+    const patch: Partial<DockSettings> = {
+      desktopWidgetTheme: next,
+      desktopWidgetActiveCustomId: "",
+    };
+    // When returning from a saved Custom Widget Studio theme back to one of the 16 built-in themes,
+    // restore built-in visualizer & music style cleanly so the 16 original themes remain intact!
+    if (S.desktopWidgetActiveCustomId) {
+      patch.desktopWidgetModules = {
+        ...DEFAULT_CLOCK_MODULES,
+        ...(S.desktopWidgetModules || {}),
+        visualizerStyle: "theme",
+        musicStyle: "full",
+      };
+    }
+    Object.assign(S, patch);
     drawS();
-    void safeEmit("settings:update", { desktopWidgetTheme: next });
+    void safeEmit("settings:update", patch);
     return;
   }
 

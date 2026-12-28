@@ -338,19 +338,45 @@ export function renderWidgetTab(
         spRow("☀️", "#2dd4bf", "Độ rõ (Opacity)", "40% – 100%", `<div class="sp-rg"><b class="val-pill" id="l13">${S.desktopWidgetOpacity ?? 100}%</b><input type="range" min="40" max="100" step="5" value="${S.desktopWidgetOpacity ?? 100}" data-r="desktopWidgetOpacity"></div>`) +
         spRow("↺", "#98a2b3", "Đặt lại vị trí & kích thước", "Đưa mọi thanh chỉnh chi tiết về mặc định", `<button type="button" class="sb" data-dw-fine-rst="1">↺ Mặc định</button>`) +
         `</section>` +
-        `<section class="sp-card"><h3>🧩 Module đồng hồ & Thẻ OSD phần cứng (RivaTuner style)</h3>` +
+        `<section class="sp-card"><h3>🧩 Widget Studio & Theme tự tạo (không ghi đè 16 bố cục gốc)</h3>` +
         (() => {
           const m = { ...DEFAULT_CLOCK_MODULES, ...(S.desktopWidgetModules || {}) };
           const vizLabel = VISUALIZER_PRESETS.find((v) => v.id === m.visualizerStyle)?.name || "Theo mẫu";
           const musLabel = MUSIC_STYLE_PRESETS.find((v) => v.id === m.musicStyle)?.name || "Chuẩn theo mẫu";
+          const customThemes = S.desktopWidgetCustomThemes || [];
+          const activeCustomId = S.desktopWidgetActiveCustomId || "";
+          const customRowsHtml = customThemes.length
+            ? customThemes
+                .map((ct) => {
+                  const vLbl = VISUALIZER_PRESETS.find((v) => v.id === ct.modules?.visualizerStyle)?.name || "Theo mẫu";
+                  const mLbl = MUSIC_STYLE_PRESETS.find((v) => v.id === ct.modules?.musicStyle)?.name || "Chuẩn";
+                  const mediaLbl = ct.mediaPath
+                    ? ` · ${ct.mediaKind === "video" ? "🎬" : "🖼️"} ${ct.mediaPath.split(/[\\/]/).pop() || ""}`
+                    : "";
+                  const isAct = activeCustomId === ct.id;
+                  return spRow(
+                    isAct ? "⭐" : "🎨",
+                    isAct ? "#5eead4" : "#a78bfa",
+                    ct.name,
+                    `Sóng: ${vLbl} · Nhạc: ${mLbl}${mediaLbl}`,
+                    `<div class="rw-acts">` +
+                      `<button type="button" class="sb${isAct ? " on" : ""}" data-dw-custom-apply="${esc(ct.id)}">${isAct ? "✓ Đang dùng" : "▶ Dùng"}</button>` +
+                      `<button type="button" class="sb" data-dw-custom-edit="${esc(ct.id)}">✎ Sửa</button>` +
+                      `<button type="button" class="sb" data-dw-custom-del="${esc(ct.id)}" title="Xóa theme tự tạo">✕</button>` +
+                      `</div>`
+                  );
+                })
+                .join("")
+            : "";
           return (
             spRow(
               "🧩",
               "#5eead4",
-              "Widget Studio — Tùy chỉnh Module trực quan (12 Sóng · 7 Thanh nhạc)",
-              `Đang dùng: Sóng [${vizLabel}] · Thanh nhạc [${musLabel}] · Kéo thả vị trí & xem trước trực tiếp`,
-              `<button type="button" class="sb on" data-dw-open-wstudio="1">🧩 Mở Widget Studio</button>`
+              "Widget Studio — Tạo Theme riêng (12 Sóng · 7 Thanh nhạc · Ảnh/Video)",
+              `Đang chạy: Sóng [${vizLabel}] · Thanh nhạc [${musLabel}] · Lưu thành theme riêng độc lập`,
+              `<button type="button" class="sb on" data-dw-open-wstudio="1">➕ Mở Widget Studio</button>`
             ) +
+            customRowsHtml +
             spRow(
               "🕒",
               "#4cc2ff",

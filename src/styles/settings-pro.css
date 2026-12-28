@@ -1927,9 +1927,136 @@ body {
 }
 .ws-hdr {
   display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ws-hdr-top {
+  display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: nowrap;
+}
+.ws-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   flex-wrap: wrap;
+}
+.ws-live-badge {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(74, 222, 128, 0.14);
+  border: 1px solid rgba(74, 222, 128, 0.35);
+  color: #4ade80;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.ws-save-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ws-name-inp {
+  width: 170px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(7, 11, 20, 0.78);
+  color: #f1f5f9;
+  font-size: 11.5px;
+  outline: none;
+}
+.ws-name-inp:focus {
+  border-color: #5eead4;
+}
+.ws-save-btn {
+  padding: 5px 12px;
+  border-radius: 9px;
+  border: 0;
+  background: linear-gradient(135deg, #5eead4, #38bdf8);
+  color: #06201c;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ws-save-btn:hover {
+  filter: brightness(1.08);
+}
+.ws-stage-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #94a3b8;
+  margin-top: -4px;
+}
+.ws-empty {
+  padding: 20px;
+  text-align: center;
+  border-radius: 12px;
+  background: rgba(15, 22, 38, 0.55);
+  border: 1px dashed rgba(148, 163, 184, 0.25);
+  color: #94a3b8;
+  font-size: 12px;
+}
+.ws-media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  gap: 8px;
+}
+.ws-mcard {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 5px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(148, 163, 184, 0.18);
+  background: rgba(18, 25, 42, 0.72);
+  color: #e2e8f0;
+  cursor: pointer;
+  text-align: left;
+}
+.ws-mcard.on {
+  border-color: #5eead4;
+  background: rgba(94, 234, 212, 0.14);
+}
+.ws-mthumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 7px;
+  overflow: hidden;
+  background: #070b14;
+}
+.ws-mthumb img,
+.ws-mthumb video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ws-mbadge {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(6, 10, 18, 0.78);
+  color: #cbd5e1;
+}
+.ws-mcard span {
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ws-title {
   display: flex;

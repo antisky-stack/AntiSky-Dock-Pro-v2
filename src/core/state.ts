@@ -156,6 +156,25 @@ export const DEFAULT_CLOCK_MODULES: ClockModules = {
   osdShowRam: true,
 };
 
+export interface CustomWidgetTheme {
+  id: string;
+  name: string;
+  baseTheme: DesktopWidgetTheme;
+  modules: ClockModules;
+  mediaPath?: string;
+  mediaKind?: "image" | "video";
+  scale?: number;
+  textScale?: number;
+  bassScale?: number;
+  barWidth?: number;
+  posX?: number;
+  posY?: number;
+  accent?: string;
+  clockCustomColor?: string;
+  showMusic?: boolean;
+  showSys?: boolean;
+}
+
 export interface DesktopWidgetImageDepthOverride {
   mode: DesktopWidgetImageDepthMode;
   tol?: number;
@@ -254,6 +273,8 @@ export interface DockSettings {
   desktopWidgetExcludedMedia?: string[];
   desktopWidgetImageDepth?: Record<string, DesktopWidgetImageDepthOverride>;
   desktopWidgetModules?: Partial<ClockModules>;
+  desktopWidgetCustomThemes?: CustomWidgetTheme[];
+  desktopWidgetActiveCustomId?: string;
   desktopWidgetEnabledThemes?: DesktopWidgetTheme[];
   activeProfile?: "work" | "game";
   preGameDesktopWidget?: boolean;

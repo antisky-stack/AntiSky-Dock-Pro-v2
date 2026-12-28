@@ -203,6 +203,22 @@ console.log("Running antiSky Dock Pro 2 contract verification...\n");
   }
 }
 
+// 9. Settings click-selector guard: every data-dw-* button in settings/tabs/widget.ts must be wired in settings/main.ts
+{
+  const widgetTab = read("src/windows/settings/tabs/widget.ts");
+  const settingsMain = read("src/windows/settings/main.ts");
+  const emittedAttrs = [...new Set([...widgetTab.matchAll(/data-(dw-[a-z0-9-]+)=/g)].map((m) => m[1]))];
+  const inputHandled = new Set(["dw-ink-pick", "dw-acc-pick"]);
+  const missing = emittedAttrs.filter(
+    (attr) => !inputHandled.has(attr) && !settingsMain.includes(`[data-${attr}]`)
+  );
+  if (missing.length === 0) {
+    pass(`All ${emittedAttrs.length} Widget tab data-dw-* controls are wired in settings/main.ts`);
+  } else {
+    fail(`Unwired Widget tab data-dw-* selector(s) in settings/main.ts closest(): ${missing.join(", ")}`);
+  }
+}
+
 console.log("");
 if (failures > 0) {
   console.error(`Contract verification failed with ${failures} error(s).`);

@@ -41,8 +41,8 @@ export class GeometrySync {
     const iconPx = Math.max(32, Math.min(60, S.size || 42));
     const padPx = Math.max(4, Math.min(20, S.dockPad ?? 10));
     const offsetPx = Math.max(0, Math.min(36, S.dockOffset ?? 10));
-    const magHeadroom = Math.ceil(iconPx * Math.max(0, (S.mag || 1.35) - 1) + 46);
-    const height = Math.max(104, iconPx + padPx * 2 + offsetPx + magHeadroom);
+    const magHeadroom = Math.ceil(iconPx * Math.max(0, (S.mag || 1.35) - 1) + 66);
+    const height = Math.max(120, iconPx + padPx * 2 + offsetPx + magHeadroom);
 
     const sig = `${edge}|${height}|${S.monitorIndex}`;
     if (!force && sig === this.lastSig) return;

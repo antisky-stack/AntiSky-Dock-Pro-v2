@@ -561,9 +561,10 @@ export class Pro2Bar {
     const isTopEdge = this.store.settings.pos === "top";
     const iconPx = Math.max(32, Math.min(60, this.store.settings.size || 42));
     const mag = Math.max(1.0, Math.min(1.85, this.store.settings.mag || 1.54));
-    // Exact headroom needed for magnified icon + tooltip while actively hovered (never blind y=0 full-height!)
-    const hoverHeadroom = Math.ceil(iconPx * (mag - 1) * 0.65 + 34);
-    // Only give minimal 14px headroom when a Folder popup holds magnification; NEVER block 48px above Dock for previews!
+    // Full headroom for magnified icon + -15px lift + tooltip across ALL screen sizes & DPI scales (100%-200%),
+    // paired with 0ms pointermove release so it shrinks immediately the moment cursor leaves centerPill!
+    const hoverHeadroom = Math.ceil(iconPx * (mag - 1) + 64);
+    // Only give minimal 16px headroom when a Folder popup holds magnification; NEVER block 48px above Dock for previews!
     const folderHeld = Boolean(this.openPopupKey && this.openPopupKey.startsWith("folder:"));
     const heldHeadroom = folderHeld ? 16 : 0;
 
@@ -585,7 +586,7 @@ export class Pro2Bar {
       if (extraHead > 0) {
         const cr = this.centerPill.getBoundingClientRect();
         if (cr.width >= 10) {
-          const sidePad = this.isCenterHovered ? 32 : 16;
+          const sidePad = this.isCenterHovered ? 48 : 16;
           if (isTopEdge) {
             const topY = Math.max(0, Math.floor(cr.top - 4));
             const botY = Math.min(Math.ceil(window.innerHeight), Math.ceil(cr.bottom + extraHead));
@@ -630,7 +631,7 @@ export class Pro2Bar {
     const centerBottom = isTopEdge
       ? Math.min(Math.ceil(window.innerHeight), Math.ceil(cr.bottom + Math.max(shadowPad, extraHead)))
       : Math.ceil(cr.bottom + shadowPad + 4);
-    const centerSidePad = this.isCenterHovered ? 32 : folderHeld ? 16 : shadowPad;
+    const centerSidePad = this.isCenterHovered ? 48 : folderHeld ? 16 : shadowPad;
 
     const rects = [
       {

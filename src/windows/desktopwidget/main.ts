@@ -312,9 +312,55 @@ function isOccludedPaused(): boolean {
   return false;
 }
 
+let videoResumeCheckTimer = 0;
+
+function resumeBgVideoSafely(): void {
+  if (!bgVideoEl || currentSlideKind !== "video" || !bgVideoEl.src || isOccludedPaused()) return;
+  window.clearTimeout(videoResumeCheckTimer);
+  const snapTime = bgVideoEl.currentTime;
+  if (bgVideoEl.ended) {
+    bgVideoEl.currentTime = 0;
+  }
+  void bgVideoEl.play().catch(() => {});
+  // Self-heal WebView2 suspended hardware decoder after Alt+Tab / Smart Pause
+  videoResumeCheckTimer = window.setTimeout(() => {
+    videoResumeCheckTimer = 0;
+    if (!bgVideoEl || currentSlideKind !== "video" || !bgVideoEl.src || isOccludedPaused()) return;
+    const stuck =
+      bgVideoEl.paused ||
+      bgVideoEl.readyState < 2 ||
+      (Math.abs(bgVideoEl.currentTime - snapTime) < 0.01 && !bgVideoEl.ended);
+    if (stuck) {
+      const savedT = bgVideoEl.currentTime;
+      const curSrc = bgVideoEl.src;
+      if (bgVideoEl.readyState < 2) {
+        bgVideoEl.src = curSrc;
+        bgVideoEl.load();
+      } else {
+        try {
+          bgVideoEl.currentTime = savedT + 0.02;
+        } catch {
+          // ignore seek errors
+        }
+      }
+      void bgVideoEl.play().catch(() => {});
+    }
+  }, 650);
+}
+
+if (bgVideoEl) {
+  bgVideoEl.addEventListener("stalled", () => {
+    if (!isOccludedPaused() && currentSlideKind === "video") {
+      resumeBgVideoSafely();
+    }
+  });
+}
+
 function updatePauseState(): void {
   const paused = isOccludedPaused();
   if (paused) {
+    window.clearTimeout(videoResumeCheckTimer);
+    videoResumeCheckTimer = 0;
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = 0;
@@ -337,8 +383,8 @@ function updatePauseState(): void {
       lastFrameAt = 0;
       rafId = requestAnimationFrame(loop);
     }
-    if (currentSlideKind === "video" && bgVideoEl && bgVideoEl.paused && bgVideoEl.src) {
-      void bgVideoEl.play().catch(() => {});
+    if (currentSlideKind === "video" && bgVideoEl && bgVideoEl.src) {
+      resumeBgVideoSafely();
     }
     if (currentSlideKind === "image" && playlist.length > 1 && !slideTimer) {
       scheduleNextSlide(slideRemainingMs > 0 ? slideRemainingMs : slideIntervalSec * 1000);
@@ -903,6 +949,7 @@ function buildCanvasRenderCtx(now: number, dt: number) {
     showSeconds: clockModules.showSeconds,
     showDate: clockModules.showDate,
     dateFormat: clockModules.dateFormat,
+    hideBuiltinViz: (clockModules.visualizerStyle || "theme") !== "theme",
   };
 }
 
@@ -1066,26 +1113,29 @@ function loop(ts: number): void {
     return;
   }
   const isCanvas = isCanvasTheme(theme);
+  const hasVisibleViz = (clockModules.visualizerStyle || "theme") !== "off";
   const isAnimatedCanvas =
     theme === "dial" ||
     theme === "film" ||
     theme === "ripple" ||
     theme === "collage" ||
-    (playing && clockModules.musicStyle === "vinyl");
+    (playing && clockModules.musicStyle === "vinyl") ||
+    (clockModules.visualizerStyle !== "theme" && hasVisibleViz);
   const idleNoMusic = !playing && energy <= 0.12 && !isAnimatedCanvas;
-  // When no music is playing, Canvas themes only need 2 FPS (clock/date) instead of 30 FPS full-screen redraws!
+  // Keep idle breathing visualizer wave smooth (30 FPS / ~20 FPS lowEnd) instead of choppy 2-11 FPS;
+  // drop to 2 FPS only when visualizer is OFF (static clock)!
   const targetMinMs = lowEndMode
-    ? idleNoMusic
+    ? !hasVisibleViz && idleNoMusic
       ? 500
       : 48
     : isCanvas
-      ? idleNoMusic
+      ? !hasVisibleViz && idleNoMusic
         ? 500
         : fpsCap === 30
           ? 33
           : 16
-      : idleNoMusic
-        ? 85
+      : !hasVisibleViz && idleNoMusic
+        ? 500
         : fpsCap === 30
           ? 33
           : 16;

@@ -93,6 +93,7 @@ export interface CanvasRenderContext {
   showSeconds?: boolean;
   showDate?: boolean;
   dateFormat?: "vi" | "en" | "short";
+  hideBuiltinViz?: boolean;
 }
 
 let lastClassicBg: DrawableBg | null = null;
@@ -1380,6 +1381,7 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
   } = ctx;
   const dateCol = muteColor || inkColor;
   const trackCol = musicInkColor || inkColor;
+  const hideBuiltinViz = Boolean(ctx.hideBuiltinViz);
   const Hfull = H;
   const effH = Math.max(320, H - safeTop - safeBottom);
   const U = Math.min(W, effH);
@@ -1449,11 +1451,13 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       drawText(g, `${hh}:${mm}`, cx, cy, size, "Anton", "center", inkColor);
       g.shadowBlur = 0;
 
-      const waveBase = safeTop + effH * 0.9;
-      const barW = Math.max(2, (W / N - 4) * wsc);
-      for (let i = 0; i < N; i++) {
-        const v = S[i] * effH * 0.26 * bsc;
-        roundBox(g, (i * W) / N + 2, waveBase - v, barW, v + Hfull - waveBase, 4, barCol);
+      if (!hideBuiltinViz) {
+        const waveBase = safeTop + effH * 0.9;
+        const barW = Math.max(2, (W / N - 4) * wsc);
+        for (let i = 0; i < N; i++) {
+          const v = S[i] * effH * 0.26 * bsc;
+          roundBox(g, (i * W) / N + 2, waveBase - v, barW, v + Hfull - waveBase, 4, barCol);
+        }
       }
 
       if (front) {
@@ -1525,9 +1529,11 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       drawText(g, dateStr, L, safeTop + effH * 0.18, U * 0.03 * tsc, "Be Vietnam Pro", "left", dateCol);
       g.shadowBlur = 0;
 
-      for (let i = 0; i < N; i++) {
-        const v = 3 + S[i] * effH * 0.085 * bsc;
-        roundBox(g, L + (i * (R - L)) / N, safeTop + effH * 0.885 - v / 2, ((R - L) / N) * 0.55 * wsc, v, 4, frameCol);
+      if (!hideBuiltinViz) {
+        for (let i = 0; i < N; i++) {
+          const v = 3 + S[i] * effH * 0.085 * bsc;
+          roundBox(g, L + (i * (R - L)) / N, safeTop + effH * 0.885 - v / 2, ((R - L) / N) * 0.55 * wsc, v, 4, frameCol);
+        }
       }
       if (trackLabel) drawWrappedTrack(g, trackLabel, W / 2, safeTop + effH * 0.945, U * 0.021 * tsc, "Be Vietnam Pro", "center", trackCol, Math.min(620, W * 0.6));
       break;
@@ -1558,12 +1564,14 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       drawText(g, dateStr, cx, y - w * 1.05, U * 0.03 * tsc, "Oswald", "center", dateCol, 600);
       g.shadowBlur = 0;
 
-      const eqY = safeTop + effH * 0.84;
-      for (let i = 0; i < N; i++) {
-        const b = S[(i * 29) % N] * effH * 0.15 * bsc;
-        const x = (i * W) / N;
-        roundBox(g, x, eqY - b, (W / N) * 0.7 * wsc, b, 3, acc);
-        roundBox(g, x, eqY + 3, (W / N) * 0.7 * wsc, b * 0.36, 3, hexToRgba(acc, 0.24));
+      if (!hideBuiltinViz) {
+        const eqY = safeTop + effH * 0.84;
+        for (let i = 0; i < N; i++) {
+          const b = S[(i * 29) % N] * effH * 0.15 * bsc;
+          const x = (i * W) / N;
+          roundBox(g, x, eqY - b, (W / N) * 0.7 * wsc, b, 3, acc);
+          roundBox(g, x, eqY + 3, (W / N) * 0.7 * wsc, b * 0.36, 3, hexToRgba(acc, 0.24));
+        }
       }
       if (overlayFront) g.drawImage(overlayFront, overlayFit[0], overlayFit[1], overlayFit[2], overlayFit[3]);
       if (trackLabel) {
@@ -1591,9 +1599,11 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       g.restore();
       g.shadowBlur = 0;
 
-      for (let i = 0; i < 40; i++) {
-        const b = S[i] * W * 0.22 * bsc;
-        roundBox(g, W - b, safeTop + effH * 0.08 + i * effH * 0.019, b, effH * 0.01 * wsc, 2, i % 5 ? inkColor : acc);
+      if (!hideBuiltinViz) {
+        for (let i = 0; i < 40; i++) {
+          const b = S[i] * W * 0.22 * bsc;
+          roundBox(g, W - b, safeTop + effH * 0.08 + i * effH * 0.019, b, effH * 0.01 * wsc, 2, i % 5 ? inkColor : acc);
+        }
       }
       if (overlayFront) g.drawImage(overlayFront, overlayFit[0], overlayFit[1], overlayFit[2], overlayFit[3]);
       if (trackLabel) {
@@ -1646,17 +1656,19 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       drawRing(60, Number(mm), R * 0.72, R * 0.075, 5, 0.4);
       drawRing(60, sm, R * 0.98, R * 0.055, 5, 0.3);
 
-      g.strokeStyle = hexToRgba(acc, 0.55);
-      g.lineWidth = 2 * wsc;
-      g.beginPath();
-      for (let i = 0; i < 72; i++) {
-        const a = (i / 71 - 0.5) * 2.6;
-        const r1 = R * 1.08;
-        const r2 = R * (1.09 + (S[i] || 0) * 0.22 * bsc);
-        g.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-        g.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+      if (!hideBuiltinViz) {
+        g.strokeStyle = hexToRgba(acc, 0.55);
+        g.lineWidth = 2 * wsc;
+        g.beginPath();
+        for (let i = 0; i < 72; i++) {
+          const a = (i / 71 - 0.5) * 2.6;
+          const r1 = R * 1.08;
+          const r2 = R * (1.09 + (S[i] || 0) * 0.22 * bsc);
+          g.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+          g.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+        }
+        g.stroke();
       }
-      g.stroke();
 
       if (overlayFront) g.drawImage(overlayFront, overlayFit[0], overlayFit[1], overlayFit[2], overlayFit[3]);
       g.shadowColor = "rgba(0,0,0,0.65)";
@@ -1704,11 +1716,13 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
         }
       });
 
-      const hudEqY = safeTop + effH * 0.89;
-      for (let i = 0; i < 32; i++) {
-        const segs = Math.min(26, Math.floor(S[i * 2] * 16 * bsc));
-        for (let k = 0; k < segs; k++) {
-          roundBox(g, W * 0.55 + i * W * 0.013, hudEqY - k * 9, W * 0.009 * wsc, 6, 1, c);
+      if (!hideBuiltinViz) {
+        const hudEqY = safeTop + effH * 0.89;
+        for (let i = 0; i < 32; i++) {
+          const segs = Math.min(26, Math.floor(S[i * 2] * 16 * bsc));
+          for (let k = 0; k < segs; k++) {
+            roundBox(g, W * 0.55 + i * W * 0.013, hudEqY - k * 9, W * 0.009 * wsc, 6, 1, c);
+          }
         }
       }
       if (overlayFront) g.drawImage(overlayFront, overlayFit[0], overlayFit[1], overlayFit[2], overlayFit[3]);
@@ -1742,9 +1756,11 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       const side = Math.min(bw, bh);
       g.drawImage(bg, (bw - side) / 2, (bh - side) / 2, side, side, -w * 0.44, -ph / 2 + w * 0.06, w * 0.88, w * 0.82);
 
-      for (let i = 0; i < 36; i++) {
-        const b = 4 + S[i * 2] * w * 0.15 * bsc;
-        roundBox(g, -w * 0.4 + i * w * 0.022, -ph / 2 + w * 0.82 - b, w * 0.012 * wsc, b, 3, barCol);
+      if (!hideBuiltinViz) {
+        for (let i = 0; i < 36; i++) {
+          const b = 4 + S[i * 2] * w * 0.15 * bsc;
+          roundBox(g, -w * 0.4 + i * w * 0.022, -ph / 2 + w * 0.82 - b, w * 0.012 * wsc, b, 3, barCol);
+        }
       }
       drawText(g, `${hh}:${mm}`, 0, ph / 2 - w * 0.2, w * 0.15, "Dancing Script", "center", "#2b2a33", 700);
       drawText(g, dateStr, 0, ph / 2 - w * 0.075, w * 0.052 * tsc, "Dancing Script", "center", "#6a6470", 700);
@@ -1809,13 +1825,15 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       }
 
       // Amber equalizer bars under the filmstrip
-      const eqY = Math.min(safeTop + effH * 0.88, y + h + u * 12.5);
-      const bars = 48;
-      const slotW = W / bars;
-      for (let i = 0; i < bars; i++) {
-        const v = S[Math.floor((i * N) / bars)] * bsc;
-        const bhBar = v * u * 13 + 2;
-        roundBox(g, i * slotW + 1, eqY - bhBar / 2, Math.max(2, (slotW - 3) * wsc), bhBar, 2, filmCol);
+      if (!hideBuiltinViz) {
+        const eqY = Math.min(safeTop + effH * 0.88, y + h + u * 12.5);
+        const bars = 48;
+        const slotW = W / bars;
+        for (let i = 0; i < bars; i++) {
+          const v = S[Math.floor((i * N) / bars)] * bsc;
+          const bhBar = v * u * 13 + 2;
+          roundBox(g, i * slotW + 1, eqY - bhBar / 2, Math.max(2, (slotW - 3) * wsc), bhBar, 2, filmCol);
+        }
       }
 
       drawText(g, `${hh}:${mm}`, u * 4 + ox, safeTop + effH * 0.13 + oy, u * 13.5 * sc, "Big Shoulders Display", "left", cream, 900);
@@ -1955,13 +1973,15 @@ export function renderCanvasTheme(theme: CanvasThemeId, ctx: CanvasRenderContext
       }
       g.globalAlpha = 1;
 
-      const eqCol = accentHex || "#f6f1e6";
-      const eqY = safeTop + effH * 0.85;
-      const bars = 48;
-      for (let i = 0; i < bars; i++) {
-        const v = S[Math.floor((i * N) / bars)] * bsc;
-        const bhBar = v * u * 8 + 2;
-        roundBox(g, W / 2 + (i - bars / 2) * u * 1.18, eqY - bhBar / 2, Math.max(2, u * 0.58 * wsc), bhBar, 2, eqCol);
+      if (!hideBuiltinViz) {
+        const eqCol = accentHex || "#f6f1e6";
+        const eqY = safeTop + effH * 0.85;
+        const bars = 48;
+        for (let i = 0; i < bars; i++) {
+          const v = S[Math.floor((i * N) / bars)] * bsc;
+          const bhBar = v * u * 8 + 2;
+          roundBox(g, W / 2 + (i - bars / 2) * u * 1.18, eqY - bhBar / 2, Math.max(2, u * 0.58 * wsc), bhBar, 2, eqCol);
+        }
       }
 
       g.shadowColor = "rgba(0,0,0,0.7)";

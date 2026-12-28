@@ -10,12 +10,13 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.5.4";
+export const APP_VERSION = "2.5.5";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🛡️ Sửa triệt để vùng chết không bấm được ngay phía trên thanh Dock (v2.5.4)",
-  "- **Xuyên chuột 100% phía trên thanh Dock ở mọi chế độ:** Khóa chặt `SetWindowRgn` đúng chiều cao thanh Dock thực tế (~48px) cho cả cạnh dưới & cạnh trên khi ứng dụng phóng to (Zalo, Chrome, VS Code...), không còn chặn ô nhập tin nhắn hay thanh công cụ phía trên.",
-  "- **Thu hồi vùng bắt chuột trong 0ms & bỏ bức tường 48px khi rời Dock:** Bỏ việc mở rộng mù quáng lên tận `y = 0` và bỏ vùng giữ 48px của Live Preview; tự đồng bộ lại `SetWindowRgn` ngay sau mọi lần `resize` / `sync_dock_geometry` / AppBar `ABM_SETPOS`.",
+  "### 🧩 Widget Studio Theme Tự Tạo + Chọn Ảnh/Video, Sửa Đứng Video, Sóng Chờ Mượt & Chống Cắt Hover (v2.5.5)",
+  "- **Lưu thành Theme riêng trong Widget Studio & tab Ảnh/Video:** Tạo, đặt tên, sửa và xóa các Theme riêng độc lập mà không ghi đè 16 bố cục gốc; chọn trực tiếp Ảnh/Video nền ngay trong Studio, cố định nút đóng `✕` & bỏ đè nhãn `LIVE` lên thẻ OSD.",
+  "- **Ẩn sạch sóng cũ trên 10 mẫu Canvas & Sóng chờ mượt 30/60 FPS:** Không còn vẽ đè 2 lớp sóng khi dùng sóng mô-đun hoặc *Tắt Sóng*; khắc phục sóng chờ bị giật 2–11 FPS khi không phát nhạc.",
+  "- **Chống đứng Video sau Alt+Tab & Sửa cắt mép Hover đa màn hình/DPI:** Tự phục hồi bộ giải mã video WebView2 khi quay lại Desktop; tăng không gian phóng to icon & tooltip cho mọi màn hình/DPI mà vẫn giữ xuyên chuột 0ms phía trên Dock.",
 ].join("\n");
 
 export interface NavGroup {
