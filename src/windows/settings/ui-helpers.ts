@@ -10,13 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.5.2";
+export const APP_VERSION = "2.5.3";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🧩 Widget Studio Trực Quan (12 Sóng nhạc · 7 Thanh nhạc), Tách Module Frontend & Tối ưu AI Worker (v2.5.2)",
-  "- **🧩 Widget Studio trực quan (LIVE Preview + Kéo thả vị trí):** Tùy chỉnh độc lập từng mô-đun Sóng nhạc, Thanh nhạc, Đồng hồ & OSD phần cứng với khung xem trước 16:9 trực tiếp trên hình nền Windows, kéo thả vị trí đồng hồ tức thì và 4 Combo bấm 1 phát (0% CPU khi đóng).",
-  "- **🌊 12 kiểu Sóng nhạc & 🎵 7 kiểu Thanh nhạc mới:** Bổ sung Cột Bass Neon, Sóng Gương đối xứng, Quả Cầu Năng Lượng, Hạt Nhảy LED, Liquid Glass Pill, Đĩa Than Vinyl Xoay, Tối Giản Nổi — áp dụng đồng bộ trên toàn bộ 16 bố cục đồng hồ.",
-  "- **⚡ Tối ưu kiến trúc & AI Worker:** Tách `color-engine.ts`, `gemini-api.ts` & `module-renderers.ts` gọn gàng; tăng thời gian giữ ấm `ai-worker` lên 35 giây để slider chuyển ảnh liên tục siêu mượt không phải nạp lại WebView/ONNX.",
+  "### 🧩 Sửa lỗi nút Mở Widget Studio (v2.5.3)",
+  "- **Sửa lỗi bấm nút `🧩 Mở Widget Studio` không mở:** Bổ sung `[data-dw-open-wstudio]` vào bộ lắng nghe click trong Cài đặt giúp mở cửa sổ Widget Studio trực quan tức thì.",
+  "- **Giữ trọn bộ tính năng v2.5.2:** 12 kiểu Sóng nhạc mô-đun, 7 kiểu Thanh nhạc (Liquid Glass Pill, Đĩa Than Vinyl Xoay, Tối Giản Nổi), kéo thả vị trí đồng hồ LIVE trên hình nền & giữ ấm `ai-worker` 35 giây.",
 ].join("\n");
 
 export interface NavGroup {
