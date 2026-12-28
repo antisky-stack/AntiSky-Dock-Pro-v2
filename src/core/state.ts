@@ -97,14 +97,43 @@ export interface DesktopWidgetThemePreset {
 export type DesktopWidgetImageDepthMode = "auto" | "manual" | "sky" | "off";
 export type DesktopWidgetDepthAiMode = "fast" | "refined" | "pro";
 
+export type VisualizerModuleStyle =
+  | "theme"
+  | "aurora"
+  | "bars"
+  | "mirror"
+  | "ring"
+  | "orb"
+  | "corner"
+  | "stack"
+  | "ribbon"
+  | "edge"
+  | "dots"
+  | "off";
+
+export type VisualizerModulePos = "bottom" | "center" | "top";
+
+export type MusicModuleStyle =
+  | "full"
+  | "compact"
+  | "glass"
+  | "vinyl"
+  | "minimal"
+  | "auto-hide"
+  | "off";
+
+export type MusicModulePos = "bottom" | "top" | "bottom-left" | "bottom-right";
+
 export interface ClockModules {
   showClock: boolean;
   clock24h: boolean;
   showSeconds: boolean;
   showDate: boolean;
   dateFormat: "vi" | "en" | "short";
-  visualizerStyle: "theme" | "aurora" | "ring" | "corner" | "stack" | "ribbon" | "edge" | "off";
-  musicStyle: "full" | "compact" | "auto-hide";
+  visualizerStyle: VisualizerModuleStyle;
+  visualizerPos?: VisualizerModulePos;
+  musicStyle: MusicModuleStyle;
+  musicPos?: MusicModulePos;
   osdPosition: "top-right" | "top-left" | "bottom-right" | "bottom-left";
   osdShowCpu: boolean;
   osdShowGpu: boolean;
@@ -118,7 +147,9 @@ export const DEFAULT_CLOCK_MODULES: ClockModules = {
   showDate: true,
   dateFormat: "vi",
   visualizerStyle: "theme",
+  visualizerPos: "bottom",
   musicStyle: "full",
+  musicPos: "bottom",
   osdPosition: "top-right",
   osdShowCpu: true,
   osdShowGpu: true,

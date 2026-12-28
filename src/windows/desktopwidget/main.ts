@@ -35,6 +35,22 @@ import {
   setOnWallpaperChanged,
   setVideoBackgroundActive,
 } from "./canvas-themes";
+import {
+  buildAdaptiveHalo,
+  extractVibrantColorsFromDataUrl,
+  getElementSampleBox,
+  hexToRgb,
+  parseAnyColorToRgb,
+  pickHarmoniousAdaptivePalette,
+  sampleMediaRegionColor,
+  type Rgb,
+  type ZoneBox,
+} from "./color-engine";
+import {
+  isCanvasOverlayMusicStyle,
+  renderModularMusicBar,
+  renderModularVisualizer,
+} from "./module-renderers";
 
 interface SysStatsPayload {
   cpu: number;
@@ -87,7 +103,7 @@ const D = Math.min(window.devicePixelRatio || 1, 1.5);
 
 let theme: WallTheme = "aurora";
 let mode: WaveMode = "wave";
-type Rgb = [number, number, number];
+// Rgb type imported from ./color-engine
 let themeColA: Rgb = [94, 234, 212];
 let themeColB: Rgb = [167, 139, 250];
 let targetColA: Rgb = [94, 234, 212];
@@ -163,6 +179,7 @@ function renderCanvasOnceNow(): void {
   t = now / 1000;
   try {
     renderCanvasTheme(theme, buildCanvasRenderCtx(now, 0.016));
+    drawModularOverlays();
   } catch {
     // keep rAF loop alive
   }
@@ -675,8 +692,16 @@ let depthTol = 8;
 let depthX = 0.5;
 let depthY = 0.45;
 let currentTrackTitle = "Chưa có nhạc đang phát";
+let currentTrackRawTitle = "Chưa có nhạc đang phát";
+let currentTrackArtist = "Mở YouTube hoặc Spotify để sóng nhạc chuyển động";
+let currentTrackProgress = 0;
+let currentTrackCurTime = "0:00";
+let currentTrackTotTime = "0:00";
 let currentCoverDataUrl: string | null = null;
 let currentHdCoverUrl: string | null = null;
+let cachedCoverUrl = "";
+let cachedCoverImg: HTMLImageElement | null = null;
+let latestSpectrumBars: number[] = [];
 let browserTabs: TabItem[] = [];
 let resolvedInkColor = "#eafcff";
 let resolvedMuteColor = "rgba(215, 240, 248, 0.82)";
@@ -689,12 +714,6 @@ window.addEventListener("contextmenu", (e) => e.preventDefault());
 let lastContrast: "light-ink" | "dark-ink" = "light-ink";
 let lastCssColorAt = 0;
 let t = 0;
-
-function parseAnyColorToRgb(col: string): Rgb {
-  const m = col.trim().match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
-  if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
-  return hexToRgb(col);
-}
 
 function resolveEffectiveAccent(): string {
   if (!widgetAccent) return "";
@@ -723,110 +742,11 @@ function syncClassicWaveColors(): void {
   }
 }
 
-function hexToRgb(hex: string): Rgb {
-  const clean = hex.trim().replace(/^#/, "");
-  if (clean.length === 3) {
-    return [
-      parseInt(clean[0] + clean[0], 16) || 94,
-      parseInt(clean[1] + clean[1], 16) || 234,
-      parseInt(clean[2] + clean[2], 16) || 212,
-    ];
-  }
-  if (clean.length === 6) {
-    return [
-      parseInt(clean.slice(0, 2), 16) || 94,
-      parseInt(clean.slice(2, 4), 16) || 234,
-      parseInt(clean.slice(4, 6), 16) || 212,
-    ];
-  }
-  return [94, 234, 212];
-}
-
-function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
-  const rf = r / 255, gf = g / 255, bf = b / 255;
-  const max = Math.max(rf, gf, bf), min = Math.min(rf, gf, bf);
-  const d = max - min;
-  const l = (max + min) / 2;
-  if (d < 1e-5) return [0, 0, l];
-  const s = d / (1 - Math.abs(2 * l - 1));
-  let h =
-    max === rf
-      ? ((gf - bf) / d + (gf < bf ? 6 : 0)) / 6
-      : max === gf
-        ? ((bf - rf) / d + 2) / 6
-        : ((rf - gf) / d + 4) / 6;
-  if (h < 0) h += 1;
-  return [h, s, l];
-}
-
-function hslToRgb(h: number, s: number, l: number): Rgb {
-  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
-  const p = 2 * l - q;
-  const f = (tt: number): number => {
-    let x = tt;
-    if (x < 0) x += 1;
-    if (x > 1) x -= 1;
-    if (x < 1 / 6) return p + (q - p) * 6 * x;
-    if (x < 1 / 2) return q;
-    if (x < 2 / 3) return p + (q - p) * (2 / 3 - x) * 6;
-    return p;
-  };
-  return [Math.round(f(h + 1 / 3) * 255), Math.round(f(h) * 255), Math.round(f(h - 1 / 3) * 255)];
-}
-
-/** Extracts 2 vibrant dominant colors from YouTube/Album cover art so the waveform dynamically matches each track. */
 function extractTwoVibrantColors(dataUrl: string): void {
-  const img = new Image();
-  img.onload = () => {
-    try {
-      const c = document.createElement("canvas");
-      c.width = 24;
-      c.height = 24;
-      const cx = c.getContext("2d");
-      if (!cx) return;
-      cx.drawImage(img, 0, 0, 24, 24);
-      const data = cx.getImageData(0, 0, 24, 24).data;
-
-      // 12 hue buckets (30deg each) weighted by saturation & mid-luminance
-      const buckets = Array.from({ length: 12 }, () => ({ w: 0, hSum: 0, sSum: 0, lSum: 0 }));
-      for (let i = 0; i < data.length; i += 4) {
-        const [h, s, l] = rgbToHsl(data[i], data[i + 1], data[i + 2]);
-        if (l < 0.1 || l > 0.92) continue;
-        const bIdx = Math.floor(h * 12) % 12;
-        const weight = 0.25 + s * s * 2.5;
-        buckets[bIdx].w += weight;
-        buckets[bIdx].hSum += h * weight;
-        buckets[bIdx].sSum += s * weight;
-        buckets[bIdx].lSum += l * weight;
-      }
-
-      const ranked = buckets
-        .map((b, idx) => ({ idx, ...b }))
-        .filter((b) => b.w > 0)
-        .sort((a, b) => b.w - a.w);
-
-      if (!ranked.length) return;
-      const top1 = ranked[0];
-      const h1 = top1.hSum / top1.w;
-      const s1 = Math.max(0.68, Math.min(0.95, top1.sSum / top1.w + 0.22));
-      const l1 = Math.max(0.58, Math.min(0.72, top1.lSum / top1.w + 0.12));
-
-      // Pick a second distinct bucket at least 2 slots away, or shift hue by +0.16 for rich gradient
-      const top2 = ranked.find((b) => {
-        const dist = Math.min(Math.abs(b.idx - top1.idx), 12 - Math.abs(b.idx - top1.idx));
-        return dist >= 2 && b.w >= top1.w * 0.18;
-      });
-      const h2 = top2 ? top2.hSum / top2.w : (h1 + 0.16) % 1;
-      const s2 = top2 ? Math.max(0.65, Math.min(0.92, top2.sSum / top2.w + 0.2)) : Math.max(0.68, s1);
-      const l2 = top2 ? Math.max(0.58, Math.min(0.74, top2.lSum / top2.w + 0.12)) : Math.min(0.75, l1 + 0.06);
-
-      targetColA = hslToRgb(h1, s1, l1);
-      targetColB = hslToRgb(h2, s2, l2);
-    } catch {
-      // ignore cross-origin or decode issues
-    }
-  };
-  img.src = dataUrl;
+  extractVibrantColorsFromDataUrl(dataUrl, (colA, colB) => {
+    targetColA = colA;
+    targetColB = colB;
+  });
 }
 
 function fit(): void {
@@ -877,11 +797,77 @@ window.setInterval(tickClock, 1000);
 
 function syncMusicVisibility(): void {
   const hideForIdle = clockModules.musicStyle === "auto-hide" && !playing;
-  trackEl.classList.toggle("hidden", !showMusic || hideForIdle);
+  const hideForCustomOrOff =
+    clockModules.musicStyle === "off" || isCanvasOverlayMusicStyle(clockModules.musicStyle);
+  trackEl.classList.toggle("hidden", !showMusic || hideForIdle || hideForCustomOrOff);
+}
+
+function getModularCoverImg(): HTMLImageElement | null {
+  const src = currentCoverDataUrl || "";
+  if (src === cachedCoverUrl) return cachedCoverImg;
+  cachedCoverUrl = src;
+  if (!src) {
+    cachedCoverImg = null;
+    return null;
+  }
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.src = src;
+  cachedCoverImg = img;
+  return img;
+}
+
+function drawModularOverlays(): void {
+  const vizStyle = clockModules.visualizerStyle || "theme";
+  if (vizStyle !== "theme" && vizStyle !== "off") {
+    renderModularVisualizer(g, vizStyle, {
+      W,
+      H,
+      t,
+      energy,
+      playing,
+      bands: latestSpectrumBars,
+      colA,
+      colB,
+      pos: clockModules.visualizerPos || "bottom",
+      bassScale: widgetBassScale,
+      barWidthScale: widgetBarWidthScale,
+      safeTop: safeTopPx,
+      safeBottom: safeBottomPx,
+      lowEndMode,
+    });
+  }
+  if (showMusic && isCanvasOverlayMusicStyle(clockModules.musicStyle)) {
+    renderModularMusicBar(g, clockModules.musicStyle, {
+      W,
+      H,
+      t,
+      playing,
+      title: currentTrackRawTitle,
+      artist: currentTrackArtist,
+      progress: currentTrackProgress,
+      curTime: currentTrackCurTime,
+      totTime: currentTrackTotTime,
+      coverImg: getModularCoverImg(),
+      colA,
+      colB,
+      inkColor: resolvedMusicInkColor || resolvedInkColor,
+      muteColor: resolvedMusicMuteColor || resolvedMuteColor,
+      pos: clockModules.musicPos || "bottom",
+      textScale: widgetTextScale,
+      safeTop: safeTopPx,
+      safeBottom: safeBottomPx,
+      lowEndMode,
+    });
+  }
 }
 
 function buildCanvasRenderCtx(now: number, dt: number) {
-  const effectiveShowMusic = showMusic && !(clockModules.musicStyle === "auto-hide" && !playing);
+  const effectiveShowMusic =
+    showMusic &&
+    clockModules.musicStyle !== "off" &&
+    !(clockModules.musicStyle === "auto-hide" && !playing) &&
+    !isCanvasOverlayMusicStyle(clockModules.musicStyle);
   return {
     g,
     W,
@@ -1080,7 +1066,12 @@ function loop(ts: number): void {
     return;
   }
   const isCanvas = isCanvasTheme(theme);
-  const isAnimatedCanvas = theme === "dial" || theme === "film" || theme === "ripple" || theme === "collage";
+  const isAnimatedCanvas =
+    theme === "dial" ||
+    theme === "film" ||
+    theme === "ripple" ||
+    theme === "collage" ||
+    (playing && clockModules.musicStyle === "vinyl");
   const idleNoMusic = !playing && energy <= 0.12 && !isAnimatedCanvas;
   // When no music is playing, Canvas themes only need 2 FPS (clock/date) instead of 30 FPS full-screen redraws!
   const targetMinMs = lowEndMode
@@ -1106,26 +1097,6 @@ function loop(ts: number): void {
   lastFrameAt = ts;
   t = ts / 1000;
 
-  if (isCanvasTheme(theme)) {
-    g.clearRect(0, 0, W, H);
-    try {
-      renderCanvasTheme(theme, buildCanvasRenderCtx(ts, dt));
-    } catch {
-      // never let a single frame render error kill the rAF loop
-    }
-    rafId = requestAnimationFrame(loop);
-    return;
-  }
-
-  if (
-    (widgetDepthEffect || (mediaMode === "folder" && currentSlideKind === "image")) &&
-    bgDepthCv &&
-    fgDepthCv &&
-    Math.floor(t * 2) !== Math.floor((t - dt) * 2)
-  ) {
-    renderClassicDepthLayers(bgDepthCv, fgDepthCv, W, H, depthTol, widgetDepthEffect);
-  }
-
   const hasFreshAudio = Date.now() - lastSpectrumAt < 1000;
   const rawTarget = hasFreshAudio ? rawAudioLevel : 0;
   smoothAudioLevel += (rawTarget - smoothAudioLevel) * 0.08;
@@ -1145,13 +1116,38 @@ function loop(ts: number): void {
     root.style.setProperty("--wave-b", colB);
   }
 
+  if (isCanvasTheme(theme)) {
+    g.clearRect(0, 0, W, H);
+    try {
+      renderCanvasTheme(theme, buildCanvasRenderCtx(ts, dt));
+      drawModularOverlays();
+    } catch {
+      // never let a single frame render error kill the rAF loop
+    }
+    rafId = requestAnimationFrame(loop);
+    return;
+  }
+
+  if (
+    (widgetDepthEffect || (mediaMode === "folder" && currentSlideKind === "image")) &&
+    bgDepthCv &&
+    fgDepthCv &&
+    Math.floor(t * 2) !== Math.floor((t - dt) * 2)
+  ) {
+    renderClassicDepthLayers(bgDepthCv, fgDepthCv, W, H, depthTol, widgetDepthEffect);
+  }
+
   g.clearRect(0, 0, W, H);
-  g.lineWidth = 1.45 * widgetBarWidthScale;
-  g.lineCap = "round";
-  g.lineJoin = "round";
-  g.shadowBlur = lowEndMode || (theme === "corner" && root.dataset.bg === "solid") ? 0 : 10;
-  g.shadowColor = colA;
-  DRAW_MODES[mode]();
+  const vizStyle = clockModules.visualizerStyle || "theme";
+  if (vizStyle === "theme") {
+    g.lineWidth = 1.45 * widgetBarWidthScale;
+    g.lineCap = "round";
+    g.lineJoin = "round";
+    g.shadowBlur = lowEndMode || (theme === "corner" && root.dataset.bg === "solid") ? 0 : 10;
+    g.shadowColor = colA;
+    DRAW_MODES[mode]();
+  }
+  drawModularOverlays();
   rafId = requestAnimationFrame(loop);
 }
 
@@ -1320,18 +1316,24 @@ void safeListen<{ tabs?: TabItem[] }>("browser:tabs", (p) => {
 
 void safeListen<MediaState>("media:sync", (m) => {
   playing = Boolean(m?.hasSession && m?.playing);
+  syncMusicVisibility();
   plEl.textContent = playing ? "❚❚" : "▶";
   if (m?.hasSession && m.title) {
     currentTrackTitle = m.artist ? `${m.title} — ${m.artist}` : m.title;
+    currentTrackRawTitle = m.title;
+    currentTrackArtist = m.artist || "Đang phát";
     currentCoverDataUrl = m.coverDataUrl || null;
     currentHdCoverUrl = resolveYouTubeHdCover(m.title);
     tiEl.textContent = m.title;
     arEl.textContent = m.artist || "Đang phát";
     const dur = Math.max(0, m.duration || 0);
     const pos = Math.max(0, m.position || 0);
+    currentTrackProgress = dur > 0 ? Math.min(1, pos / dur) : playing ? 0.45 : 0;
+    currentTrackCurTime = fmtTime(pos);
+    currentTrackTotTime = dur > 0 ? fmtTime(dur) : "LIVE";
     pgEl.style.width = dur > 0 ? `${Math.min(100, (pos / dur) * 100).toFixed(1)}%` : playing ? "45%" : "0%";
-    cuEl.textContent = fmtTime(pos);
-    totEl.textContent = dur > 0 ? fmtTime(dur) : "LIVE";
+    cuEl.textContent = currentTrackCurTime;
+    totEl.textContent = currentTrackTotTime;
     if (!widgetAccent) {
       if (m.coverDataUrl && m.coverDataUrl !== lastCoverKey) {
         lastCoverKey = m.coverDataUrl;
@@ -1344,6 +1346,11 @@ void safeListen<MediaState>("media:sync", (m) => {
     }
   } else {
     currentTrackTitle = "Chưa có nhạc đang phát";
+    currentTrackRawTitle = "Chưa có nhạc đang phát";
+    currentTrackArtist = "Mở YouTube hoặc Spotify để sóng nhạc chuyển động";
+    currentTrackProgress = 0;
+    currentTrackCurTime = "0:00";
+    currentTrackTotTime = "0:00";
     currentCoverDataUrl = null;
     currentHdCoverUrl = null;
     tiEl.textContent = "Chưa có nhạc đang phát";
@@ -1361,6 +1368,7 @@ void safeListen<MediaState>("media:sync", (m) => {
 
 void listenAudioSpectrum((bars) => {
   lastSpectrumAt = Date.now();
+  latestSpectrumBars = bars;
   pushLiveSpectrum(bars);
   // `listenAudioSpectrum` guarantees normalized [0.0..1.0] floats
   const avg = bars.reduce((s, v) => s + v, 0) / bars.length;
@@ -1466,116 +1474,7 @@ document.addEventListener("visibilitychange", () => {
   updatePauseState();
 });
 
-function relativeLum(r: number, g: number, b: number): number {
-  const f = (c: number) => {
-    const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-  };
-  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-}
-
-function wcagContrast(a: [number, number, number], b: [number, number, number]): number {
-  const la = relativeLum(a[0], a[1], a[2]);
-  const lb = relativeLum(b[0], b[1], b[2]);
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-}
-
-function rgbToHex(rgb: [number, number, number]): string {
-  return (
-    "#" +
-    rgb
-      .map((c) => Math.max(0, Math.min(255, Math.round(c))).toString(16).padStart(2, "0"))
-      .join("")
-  );
-}
-
-/**
- * Material You / iOS 18 Adaptive Lock Screen Color Engine:
- * Samples the wallpaper's actual RGB behind each zone and derives a continuous HSL harmonious
- * luminous pastel (on dark zones) or deep rich ink (on bright zones) PLUS a vibrant analogous
- * accent color — preserving genuine color harmony with the background while ensuring WCAG AA+ (>= 5.2:1).
- */
-function pickHarmoniousAdaptivePalette(
-  bg: [number, number, number],
-  isDarkBg: boolean
-): { ink: string; mute: string; accent: string } {
-  const [h, s] = rgbToHsl(bg[0], bg[1], bg[2]);
-  let inkRgb: [number, number, number];
-  let muteRgb: [number, number, number];
-  let accRgb: [number, number, number];
-
-  if (s < 0.1) {
-    if (isDarkBg) {
-      inkRgb = [244, 248, 255];
-      muteRgb = [204, 214, 230];
-      accRgb = [125, 211, 252];
-    } else {
-      inkRgb = [20, 26, 38];
-      muteRgb = [64, 76, 98];
-      accRgb = [37, 99, 235];
-    }
-  } else if (isDarkBg) {
-    const inkSat = Math.min(0.64, Math.max(0.34, s * 0.86));
-    const muteSat = Math.min(0.56, Math.max(0.28, s * 0.74));
-    const accSat = Math.min(0.88, Math.max(0.58, s * 1.12));
-    inkRgb = hslToRgb(h, inkSat, 0.86);
-    muteRgb = hslToRgb((h + 0.03) % 1, muteSat, 0.78);
-    accRgb = hslToRgb((h + 0.06) % 1, accSat, 0.67);
-    let step = 0;
-    while (wcagContrast(inkRgb, bg) < 5.2 && step < 4) {
-      inkRgb = [
-        Math.min(255, Math.round(inkRgb[0] + (255 - inkRgb[0]) * 0.28)),
-        Math.min(255, Math.round(inkRgb[1] + (255 - inkRgb[1]) * 0.28)),
-        Math.min(255, Math.round(inkRgb[2] + (255 - inkRgb[2]) * 0.28)),
-      ];
-      step++;
-    }
-  } else {
-    const inkSat = Math.min(0.68, Math.max(0.36, s * 0.88));
-    const muteSat = Math.min(0.58, Math.max(0.28, s * 0.74));
-    const accSat = Math.min(0.86, Math.max(0.56, s * 1.08));
-    inkRgb = hslToRgb(h, inkSat, 0.19);
-    muteRgb = hslToRgb((h + 0.03) % 1, muteSat, 0.29);
-    accRgb = hslToRgb((h + 0.06) % 1, accSat, 0.42);
-    let step = 0;
-    while (wcagContrast(inkRgb, bg) < 5.2 && step < 4) {
-      inkRgb = [
-        Math.max(10, Math.round(inkRgb[0] * 0.72)),
-        Math.max(10, Math.round(inkRgb[1] * 0.72)),
-        Math.max(10, Math.round(inkRgb[2] * 0.72)),
-      ];
-      step++;
-    }
-  }
-
-  return {
-    ink: `rgb(${inkRgb[0]}, ${inkRgb[1]}, ${inkRgb[2]})`,
-    mute: `rgba(${muteRgb[0]}, ${muteRgb[1]}, ${muteRgb[2]}, 0.9)`,
-    accent: rgbToHex(accRgb),
-  };
-}
-
-let contrastSampleCv: HTMLCanvasElement | null = null;
-let contrastSampleCtx: CanvasRenderingContext2D | null = null;
-
-function getElementSampleBox(
-  el: HTMLElement | null,
-  fallback: { rx: number; ry: number; rw: number; rh: number }
-): { rx: number; ry: number; rw: number; rh: number } {
-  if (el && window.innerWidth > 0 && window.innerHeight > 0) {
-    const r = el.getBoundingClientRect();
-    if (r.width > 10 && r.height > 8) {
-      const rx = Math.max(0, Math.min(0.92, r.left / window.innerWidth));
-      const rw = Math.max(0.08, Math.min(1 - rx, r.width / window.innerWidth));
-      const ry = Math.max(0, Math.min(0.92, r.top / window.innerHeight));
-      const rh = Math.max(0.05, Math.min(1 - ry, r.height / window.innerHeight));
-      return { rx, ry, rw, rh };
-    }
-  }
-  return fallback;
-}
-
-function getClockSampleBox(): { rx: number; ry: number; rw: number; rh: number } {
+function getClockSampleBox(): ZoneBox {
   return getElementSampleBox(document.querySelector<HTMLElement>(".clock"), {
     rx: 0.22,
     ry: 0.16,
@@ -1603,8 +1502,6 @@ function clearMultiZoneVars(): void {
   resolvedMusicMuteColor = "";
   resolvedClockHaloColor = "";
 }
-
-type ZoneBox = { rx: number; ry: number; rw: number; rh: number };
 
 /** Returns accurate per-theme sample regions for Clock, Date, and Music Track (works for both Classic & all 10 Canvas themes). */
 function getThemeZoneBoxes(): { clkBox: ZoneBox; dateBox: ZoneBox; musicBox: ZoneBox; sysBox: ZoneBox } {
@@ -1670,93 +1567,6 @@ function getThemeZoneBoxes(): { clkBox: ZoneBox; dateBox: ZoneBox; musicBox: Zon
   return { clkBox, dateBox, musicBox, sysBox };
 }
 
-/**
- * Ultra-fast (<0.3ms) in-memory region color + luminance variance sampler matching `object-fit: cover` crop.
- * Zero IPC, zero GDI BitBlt, 100% per-monitor accurate, works even when covered by other windows!
- */
-function sampleMediaRegionColor(
-  source: HTMLImageElement | HTMLCanvasElement | HTMLVideoElement,
-  rx: number,
-  ry: number,
-  rw: number,
-  rh: number
-): { r: number; g: number; b: number; lum: number; stdDev: number } | null {
-  const sw =
-    source instanceof HTMLVideoElement
-      ? source.videoWidth
-      : source instanceof HTMLImageElement
-        ? source.naturalWidth || source.width
-        : source.width;
-  const sh =
-    source instanceof HTMLVideoElement
-      ? source.videoHeight
-      : source instanceof HTMLImageElement
-        ? source.naturalHeight || source.height
-        : source.height;
-  if (sw < 8 || sh < 8) return null;
-
-  const vw = Math.max(1, window.innerWidth || W || 1920);
-  const vh = Math.max(1, window.innerHeight || H || 1080);
-  // Compute cover-fit source viewport rect inside the media
-  const scale = Math.max(vw / sw, vh / sh);
-  const visW = vw / scale;
-  const visH = vh / scale;
-  const offX = (sw - visW) * 0.5;
-  const offY = (sh - visH) * 0.5;
-
-  const sx = Math.max(0, offX + rx * visW);
-  const sy = Math.max(0, offY + ry * visH);
-  const cropW = Math.max(4, Math.min(sw - sx, rw * visW));
-  const cropH = Math.max(4, Math.min(sh - sy, rh * visH));
-
-  if (!contrastSampleCv) {
-    contrastSampleCv = document.createElement("canvas");
-    contrastSampleCv.width = 24;
-    contrastSampleCv.height = 16;
-    contrastSampleCtx = contrastSampleCv.getContext("2d", { willReadFrequently: true });
-  }
-  const ctx = contrastSampleCtx;
-  if (!ctx) return null;
-
-  try {
-    ctx.drawImage(source, sx, sy, cropW, cropH, 0, 0, 24, 16);
-    const data = ctx.getImageData(0, 0, 24, 16).data;
-    let rSum = 0;
-    let gSum = 0;
-    let bSum = 0;
-    let lumSum = 0;
-    let lumSqSum = 0;
-    const count = 24 * 16;
-    for (let i = 0; i < data.length; i += 4) {
-      const r0 = data[i];
-      const g0 = data[i + 1];
-      const b0 = data[i + 2];
-      rSum += r0;
-      gSum += g0;
-      bSum += b0;
-      const l0 = 0.2126 * r0 + 0.7152 * g0 + 0.0722 * b0;
-      lumSum += l0;
-      lumSqSum += l0 * l0;
-    }
-    const r = Math.round(rSum / count);
-    const g = Math.round(gSum / count);
-    const b = Math.round(bSum / count);
-    const meanLum = lumSum / count;
-    const variance = Math.max(0, lumSqSum / count - meanLum * meanLum);
-    return { r, g, b, lum: Math.round(meanLum), stdDev: Math.sqrt(variance) };
-  } catch {
-    return null;
-  }
-}
-
-function buildAdaptiveHalo(isDarkBg: boolean, stdDev: number): string {
-  // High variance (patchy bright+dark background behind the same text) -> soft protective opposite-tone halo
-  if (stdDev <= 40) return "none";
-  return isDarkBg
-    ? "0 2px 14px rgba(0, 0, 0, 0.88), 0 0 3px rgba(0, 0, 0, 0.92)"
-    : "0 1px 12px rgba(255, 255, 255, 0.9), 0 0 3px rgba(255, 255, 255, 0.96)";
-}
-
 function applyContrastSample(
   sample: { r: number; g: number; b: number; lum: number; stdDev?: number },
   isDiscreteChange = false
@@ -1797,11 +1607,11 @@ function sampleAndApplyContrastFromSource(
   if (clockColorMode === "smart") {
     const { clkBox, dateBox, musicBox, sysBox } = getThemeZoneBoxes();
 
-    const sClk = sampleMediaRegionColor(source, clkBox.rx, clkBox.ry, clkBox.rw, clkBox.rh);
+    const sClk = sampleMediaRegionColor(source, clkBox.rx, clkBox.ry, clkBox.rw, clkBox.rh, W, H);
     if (!sClk) return false;
-    const sDate = sampleMediaRegionColor(source, dateBox.rx, dateBox.ry, dateBox.rw, dateBox.rh) || sClk;
-    const sMusic = sampleMediaRegionColor(source, musicBox.rx, musicBox.ry, musicBox.rw, musicBox.rh) || sClk;
-    const sSys = sampleMediaRegionColor(source, sysBox.rx, sysBox.ry, sysBox.rw, sysBox.rh) || sClk;
+    const sDate = sampleMediaRegionColor(source, dateBox.rx, dateBox.ry, dateBox.rw, dateBox.rh, W, H) || sClk;
+    const sMusic = sampleMediaRegionColor(source, musicBox.rx, musicBox.ry, musicBox.rw, musicBox.rh, W, H) || sClk;
+    const sSys = sampleMediaRegionColor(source, sysBox.rx, sysBox.ry, sysBox.rw, sysBox.rh, W, H) || sClk;
 
     const clkDarkBg = sClk.lum <= 138;
     const dateDarkBg = sDate.lum <= 138;
@@ -1840,7 +1650,7 @@ function sampleAndApplyContrastFromSource(
   }
 
   const { clkBox } = getThemeZoneBoxes();
-  const sample = sampleMediaRegionColor(source, clkBox.rx, clkBox.ry, clkBox.rw, clkBox.rh);
+  const sample = sampleMediaRegionColor(source, clkBox.rx, clkBox.ry, clkBox.rw, clkBox.rh, W, H);
   if (!sample) return false;
   applyContrastSample(sample, isDiscreteChange);
   return true;

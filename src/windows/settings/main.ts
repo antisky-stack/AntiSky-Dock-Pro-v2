@@ -69,6 +69,8 @@ import { renderAppsTab } from "./tabs/apps";
 import { renderAiTab } from "./tabs/ai";
 import { renderUpdateTab } from "./tabs/update";
 import { closeDepthStudio, isDepthStudioOpen, openDepthStudio, THEME_LABELS } from "./depth-studio";
+import { closeWidgetStudio, isWidgetStudioOpen, openWidgetStudio } from "./widget-studio";
+import { listUsableGeminiModels, pickPreferredGeminiModel, testGeminiModelConnection } from "./gemini-api";
 
 const cd = document.querySelector<HTMLElement>("#cd")!;
 let S: DockSettings = { ...DEFAULT_SETTINGS };
@@ -101,38 +103,11 @@ async function fetchGeminiModels(apiKey: string, silent = false): Promise<string
   }
   drawS();
   try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`
-    );
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data?.error?.message || `HTTP ${res.status}`);
-    }
-    const rawList: Array<{ name?: string; supportedGenerationMethods?: string[] }> = Array.isArray(data?.models)
-      ? data.models
-      : [];
-    const usable = rawList
-      .filter(
-        (m) =>
-          typeof m.name === "string" &&
-          Array.isArray(m.supportedGenerationMethods) &&
-          m.supportedGenerationMethods.includes("generateContent") &&
-          m.name.toLowerCase().includes("gemini")
-      )
-      .map((m) => m.name!.replace(/^models\//, ""))
-      .filter((id) => !id.includes("embedding") && !id.includes("aqa") && !id.includes("imagen"))
-      .sort((a, b) => b.localeCompare(a));
-
+    const usable = await listUsableGeminiModels(key);
     geminiModels = usable;
     geminiLoadingModels = false;
     if (usable.length) {
-      if (!S.geminiModel || !usable.includes(S.geminiModel)) {
-        const preferred =
-          usable.find((id) => id.includes("flash-lite")) ||
-          usable.find((id) => id.includes("flash")) ||
-          usable[0];
-        S.geminiModel = preferred;
-      }
+      S.geminiModel = pickPreferredGeminiModel(usable, S.geminiModel);
       S.geminiModelsList = usable;
       S.geminiApiKey = key;
       void safeEmit("settings:update", {
@@ -927,26 +902,8 @@ cd.addEventListener("click", (e) => {
       geminiTestOk = null;
       geminiTestMsg = `⏳ Đang kết nối thử model ${model}…`;
       drawS();
-      const t0 = performance.now();
       try {
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              system_instruction: { parts: [{ text: sysPrompt }] },
-              contents: [{ role: "user", parts: [{ text: "Chào bạn, hãy xác nhận kết nối thành công trong 1 câu ngắn." }] }],
-              generationConfig: { maxOutputTokens: 80, temperature: 0.3 },
-            }),
-          }
-        );
-        const data = await res.json().catch(() => ({}));
-        const ms = Math.round(performance.now() - t0);
-        if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
-        const reply =
-          data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("")?.trim() ||
-          "Kết nối thành công!";
+        const { reply, ms } = await testGeminiModelConnection(key, model, sysPrompt);
         geminiTesting = false;
         geminiTestOk = true;
         geminiTestMsg = `✅ Thành công (${ms}ms · ${model}): "${reply}"`;
@@ -1139,6 +1096,17 @@ cd.addEventListener("click", (e) => {
   }
   if (t.dataset.dwRefreshWp) {
     void safeEmit("desktopwidget:refresh-wallpaper", {});
+    return;
+  }
+  if (t.dataset.dwOpenWstudio) {
+    openWidgetStudio({
+      getSettings: () => S,
+      patchSettings: (patch) => {
+        Object.assign(S, patch);
+        drawS();
+        void safeEmit("settings:update", patch);
+      },
+    });
     return;
   }
   if (t.dataset.dwOpenStudio) {
@@ -1545,6 +1513,10 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "Escape") {
+    if (isWidgetStudioOpen()) {
+      closeWidgetStudio();
+      return;
+    }
     if (isDepthStudioOpen()) {
       closeDepthStudio();
       return;

@@ -1,4 +1,5 @@
 import { DEFAULT_CLOCK_MODULES, esc, type DockSettings, type MonitorInfo } from "../../../core/state";
+import { MUSIC_STYLE_PRESETS, VISUALIZER_PRESETS } from "../../desktopwidget/module-renderers";
 import { THEME_LABELS } from "../depth-studio";
 import { spRow, spTg } from "../ui-helpers";
 
@@ -340,7 +341,16 @@ export function renderWidgetTab(
         `<section class="sp-card"><h3>🧩 Module đồng hồ & Thẻ OSD phần cứng (RivaTuner style)</h3>` +
         (() => {
           const m = { ...DEFAULT_CLOCK_MODULES, ...(S.desktopWidgetModules || {}) };
+          const vizLabel = VISUALIZER_PRESETS.find((v) => v.id === m.visualizerStyle)?.name || "Theo mẫu";
+          const musLabel = MUSIC_STYLE_PRESETS.find((v) => v.id === m.musicStyle)?.name || "Chuẩn theo mẫu";
           return (
+            spRow(
+              "🧩",
+              "#5eead4",
+              "Widget Studio — Tùy chỉnh Module trực quan (12 Sóng · 7 Thanh nhạc)",
+              `Đang dùng: Sóng [${vizLabel}] · Thanh nhạc [${musLabel}] · Kéo thả vị trí & xem trước trực tiếp`,
+              `<button type="button" class="sb on" data-dw-open-wstudio="1">🧩 Mở Widget Studio</button>`
+            ) +
             spRow(
               "🕒",
               "#4cc2ff",

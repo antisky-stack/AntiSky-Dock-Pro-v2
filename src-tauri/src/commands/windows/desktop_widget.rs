@@ -741,8 +741,9 @@ fn ensure_ai_reaper(app: &AppHandle) {
         }
         let idle_ms = ai_now_ms().saturating_sub(AI_LAST_ACTIVITY_MS.load(Ordering::SeqCst));
         let queue_empty = ai_queue().lock().map(|q| q.is_empty()).unwrap_or(true);
-        // Destroy disposable AI worker 8 seconds after finishing all jobs -> 0 MB idle AI RAM!
-        if queue_empty && idle_ms >= 8_000 {
+        // Destroy disposable AI worker 35 seconds after finishing all jobs -> 0 MB idle AI RAM
+        // without thrashing WebView2/WASM spawn-destroy cycles on 15-30s slideshows!
+        if queue_empty && idle_ms >= 35_000 {
             AI_WORKER_READY.store(false, Ordering::SeqCst);
             let app_ui = app_c.clone();
             let _ = app_c.run_on_main_thread(move || {

@@ -1,7 +1,7 @@
 /**
  * Disposable On-Demand AI Depth Worker (0 MB idle RAM!).
  * Spawned hidden ONLY when an uncached image needs AI segmentation, saves PNG mask to disk cache,
- * emits completion, and is automatically destroyed by Rust 8 seconds after idle.
+ * emits completion, and is automatically destroyed by Rust 35 seconds after idle.
  */
 import {
   aiWorkerJobDone,

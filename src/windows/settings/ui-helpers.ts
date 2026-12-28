@@ -10,12 +10,13 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.5.1";
+export const APP_VERSION = "2.5.2";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🐍 Logo Rắn Liquid Glass mới, đầy đủ Favicon & sửa triệt để lỗi UTF-8 HTML (v2.5.1)",
-  "- **Bộ Logo Rắn phong cách Apple Liquid Glass & đầy đủ Icon/Favicon:** Cập nhật icon rắn xanh ngọc-cyan quấn thanh Dock kính mờ (nền bo góc trong suốt) cho toàn bộ icon ứng dụng Windows (`icon.png`, `icon.ico` 16–256px, `32x32`, `128x128`, `128x128@2x`) và bộ favicon web (`favicon.ico`, `favicon.png`, `favicon-16x16`, `favicon-32x32`, `apple-touch-icon`).",
-  "- **Sửa triệt để lỗi font UTF-8 mojibake & BOM trên toàn bộ 10 file HTML:** Khôi phục tiếng Việt & biểu tượng chuẩn UTF-8 không BOM cho `desktopwidget.html`, `launcher.html`, `settings.html`, `snip.html`, `videoplayer.html` cùng đầy đủ thẻ favicon trên cả 10 cửa sổ.",
+  "### 🧩 Widget Studio Trực Quan (12 Sóng nhạc · 7 Thanh nhạc), Tách Module Frontend & Tối ưu AI Worker (v2.5.2)",
+  "- **🧩 Widget Studio trực quan (LIVE Preview + Kéo thả vị trí):** Tùy chỉnh độc lập từng mô-đun Sóng nhạc, Thanh nhạc, Đồng hồ & OSD phần cứng với khung xem trước 16:9 trực tiếp trên hình nền Windows, kéo thả vị trí đồng hồ tức thì và 4 Combo bấm 1 phát (0% CPU khi đóng).",
+  "- **🌊 12 kiểu Sóng nhạc & 🎵 7 kiểu Thanh nhạc mới:** Bổ sung Cột Bass Neon, Sóng Gương đối xứng, Quả Cầu Năng Lượng, Hạt Nhảy LED, Liquid Glass Pill, Đĩa Than Vinyl Xoay, Tối Giản Nổi — áp dụng đồng bộ trên toàn bộ 16 bố cục đồng hồ.",
+  "- **⚡ Tối ưu kiến trúc & AI Worker:** Tách `color-engine.ts`, `gemini-api.ts` & `module-renderers.ts` gọn gàng; tăng thời gian giữ ấm `ai-worker` lên 35 giây để slider chuyển ảnh liên tục siêu mượt không phải nạp lại WebView/ONNX.",
 ].join("\n");
 
 export interface NavGroup {
