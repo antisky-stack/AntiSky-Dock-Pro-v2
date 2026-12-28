@@ -344,6 +344,68 @@ function tryCalc(raw: string): { rawVal: string; formatted: string } | null {
   return null;
 }
 
+function scoreAppMatch(ql: string, name: string, path: string): number {
+  if (!ql) return 1;
+  const nl = name.toLowerCase();
+  const pl = path.toLowerCase();
+  const baseName = pl.split(/[\\/]/).pop()?.replace(/\.(exe|lnk|url)$/i, "") || "";
+
+  if (nl === ql || baseName === ql) return 120;
+  if (nl.startsWith(ql) || baseName.startsWith(ql)) return 100;
+
+  const words = nl.split(/[\s\-_.()]+/).filter(Boolean);
+  if (words.some((w) => w.startsWith(ql))) return 88;
+
+  if (nl.includes(ql)) return 76;
+  if (baseName.includes(ql)) return 70;
+
+  // Acronym match (e.g. "vsc" -> "Visual Studio Code", "ag" -> "Antigravity")
+  if (ql.length >= 2 && words.length >= 2) {
+    const acronym = words.map((w) => w[0]).join("");
+    if (acronym.startsWith(ql) || acronym.includes(ql)) return 64;
+  }
+
+  // Ordered subsequence match (e.g. "antigavity" -> "antigravity", "pshop" -> "photoshop")
+  const checkSubseq = (target: string): boolean => {
+    let qi = 0;
+    for (let ti = 0; ti < target.length && qi < ql.length; ti++) {
+      if (target[ti] === ql[qi]) qi++;
+    }
+    return qi === ql.length;
+  };
+  if (ql.length >= 3 && (checkSubseq(nl) || checkSubseq(baseName))) return 56;
+
+  // 1-2 character typo tolerance for queries >= 4 chars (e.g. "antigavity" -> "antigravity", "chorme" -> "chrome")
+  if (ql.length >= 4) {
+    const candidates = [nl, baseName, ...words.filter((w) => w.length >= 4)];
+    for (const cand of candidates) {
+      if (Math.abs(cand.length - ql.length) > 2) continue;
+      let prev = Array.from({ length: cand.length + 1 }, (_, i) => i);
+      let curr = new Array<number>(cand.length + 1);
+      let rowMin = 0;
+      for (let i = 1; i <= ql.length; i++) {
+        curr[0] = i;
+        rowMin = i;
+        for (let j = 1; j <= cand.length; j++) {
+          const cost = ql[i - 1] === cand[j - 1] ? 0 : 1;
+          const v = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+          curr[j] = v;
+          if (v < rowMin) rowMin = v;
+        }
+        [prev, curr] = [curr, prev];
+        if (rowMin > 2) break;
+      }
+      const maxEdits = ql.length >= 7 ? 2 : 1;
+      if (prev[cand.length] <= maxEdits) {
+        return 50 - prev[cand.length] * 4;
+      }
+    }
+  }
+
+  if (pl.includes(ql)) return 36;
+  return 0;
+}
+
 function buildResults(): void {
   aiPanel = null;
   const q = inp.value.trim();
@@ -598,11 +660,13 @@ function buildResults(): void {
       });
     });
 
-  // 5. Installed Start Menu apps
+  // 5. Installed apps (Start Menu + Desktop + %LOCALAPPDATA%\Programs + Registry App Paths & Uninstall + Built-ins)
   installed
-    .filter((a) => !ql || a.name.toLowerCase().includes(ql))
-    .slice(0, ql ? 10 : 6)
-    .forEach((a) => {
+    .map((a) => ({ app: a, score: scoreAppMatch(ql, a.name, a.path) }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score || a.app.name.localeCompare(b.app.name))
+    .slice(0, ql ? 14 : 8)
+    .forEach(({ app: a }) => {
       out.push({
         title: a.name,
         sub: a.path,
@@ -621,7 +685,12 @@ function buildResults(): void {
     const matchedSteam = showAllSteam
       ? steamGames.slice(0, 10)
       : ql
-        ? steamGames.filter((g) => g.name.toLowerCase().includes(ql)).slice(0, 6)
+        ? steamGames
+            .map((g) => ({ g, score: scoreAppMatch(ql, g.name, "") }))
+            .filter((x) => x.score > 0)
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 6)
+            .map((x) => x.g)
         : [];
     matchedSteam.forEach((g) => {
       out.push({

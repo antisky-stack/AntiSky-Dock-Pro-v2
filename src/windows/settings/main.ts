@@ -57,7 +57,7 @@ import {
   type DiagnosticsReport,
   type UpdateCheckResult,
 } from "../../core/tauri-bridge";
-import { APP_VERSION, NAV_GROUPS, TAB_COLORS, type SettingsTab } from "./ui-helpers";
+import { APP_VERSION, NAV_GROUPS, type SettingsTab } from "./ui-helpers";
 import { showSettingsToast } from "./toast";
 import { applyRangeSliderValue } from "./range-handler";
 import { renderAppearanceTab } from "./tabs/appearance";
@@ -286,13 +286,193 @@ function renderTabBody(): string {
   }
 }
 
+const SUB_PAL = ["#35d0ff", "#ffb454", "#4ee6a8", "#b69cff", "#ff7fa8", "#ffd84d", "#7ea8ff", "#ff8f70"];
+const TAB_BASE_IDX: Record<SettingsTab, number> = {
+  pro2: 0,
+  horiz: 2,
+  widget: 3,
+  apps: 1,
+  shortcuts: 4,
+  ai: 6,
+  system: 7,
+  update: 5,
+};
+
+interface SubTabDef {
+  label: string;
+  ico: string;
+  match: (el: HTMLElement, idx: number, text: string) => boolean;
+}
+
+const SUB_TABS: Record<SettingsTab, SubTabDef[]> = {
+  pro2: [
+    { label: "Chủ đề & nền", ico: "🎨", match: (_, __, t) => /kiểu thanh dock|chủ đề|nền thanh dock/i.test(t) },
+    { label: "Kính & hiệu ứng", ico: "💧", match: (_, __, t) => /kính & hiệu ứng/i.test(t) },
+    { label: "Dynamic Island", ico: "✨", match: (_, __, t) => /dynamic island/i.test(t) },
+    { label: "CSS & theme", ico: "📝", match: (_, __, t) => /tùy biến nâng cao|custom css/i.test(t) },
+  ],
+  horiz: [
+    { label: "Vị trí & icon", ico: "🧭", match: (_, __, t) => /vị trí|biểu tượng & hiệu ứng/i.test(t) },
+    { label: "Nút góc phải", ico: "⚙️", match: (_, __, t) => /icon chức năng góc phải/i.test(t) },
+  ],
+  widget: [
+    { label: "Đồng hồ", ico: "🕙", match: (el, idx, t) => idx === 0 || el.classList.contains("sp-lps") || /chọn bố cục|bố cục đồng hồ|bố cục đa ảnh|cấu hình riêng cho mẫu/i.test(t) },
+    { label: "Hình nền", ico: "🖼️", match: (_, __, t) => /nền động thư mục|nguồn hình nền/i.test(t) },
+    { label: "Tách chủ thể", ico: "✂️", match: (_, __, t) => /hiệu ứng chiều sâu|tách chủ thể/i.test(t) },
+    { label: "Chữ & màu", ico: "🎨", match: (_, __, t) => /tùy chỉnh chi tiết|màu sắc & hiển thị|tinh chỉnh kích thước/i.test(t) },
+    { label: "Studio & hiển thị", ico: "🧩", match: (_, __, t) => /widget studio|tùy chọn khác/i.test(t) },
+  ],
+  apps: [
+    { label: "Ghim & đã quét", ico: "🔍", match: (el, _, t) => el.id === "ap-grid" || /ghim ứng dụng|thêm ứng dụng|ứng dụng & game đã quét|bấm vào ứng dụng/i.test(t) },
+    { label: "Nhóm ứng dụng", ico: "📁", match: (_, __, t) => /thư mục ứng dụng|app stacks/i.test(t) },
+  ],
+  shortcuts: [
+    { label: "Có sẵn", ico: "⌨️", match: (_, __, t) => /phím tắt hệ thống có sẵn/i.test(t) },
+    { label: "Macro của bạn", ico: "⚡", match: (el, _, t) => el.classList.contains("sp-mcs") || /thêm phím macro|danh sách phím tắt/i.test(t) },
+  ],
+  ai: [
+    { label: "Kết nối", ico: "🔑", match: (_, __, t) => /kết nối google gemini|ràng buộc & kiểm tra/i.test(t) },
+    { label: "Cách dùng", ico: "⚡", match: (_, __, t) => /cách dùng nhanh/i.test(t) },
+  ],
+  system: [
+    { label: "Taskbar & tiện ích", ico: "🖥️", match: (el, _, t) => el.classList.contains("sp-g2") || /taskbar|1-click/i.test(t) },
+    { label: "Màn hình & khởi động", ico: "⚙️", match: (_, __, t) => /màn hình & khởi động/i.test(t) },
+  ],
+  update: [
+    { label: "Cập nhật", ico: "🔄", match: (el, _, t) => el.classList.contains("sp-upd-banner") || /cập nhật phần mềm/i.test(t) },
+    { label: "Sao lưu & chẩn đoán", ico: "🩺", match: (el, _, t) => el.classList.contains("sp-acds") || /sao lưu|giám sát vận hành/i.test(t) },
+  ],
+};
+
+let activeSubTab = 0;
+let settingsSearch = "";
+
+const STAGE_BG: Record<string, string> = {
+  night: "linear-gradient(150deg,#2b3a5c,#0c1220)",
+  "dark-glass": "linear-gradient(150deg,#2c515a,#0b1318)",
+  catppuccin: "linear-gradient(150deg,#6c5698,#1e1e2e)",
+  frost: "linear-gradient(150deg,#c9e2ff,#2a78d8)",
+  light: "linear-gradient(150deg,#dfe9ff,#6f87be)",
+  graphite: "linear-gradient(150deg,#2b2f38,#9c6b3a)",
+  aurora: "linear-gradient(150deg,#5b3fb5,#101a45)",
+};
+
+function renderLiveDockStage(): string {
+  if (activeTab !== "pro2" && activeTab !== "horiz") return "";
+  const isSplit = S.widthMode !== "full";
+  const bg = STAGE_BG[S.th] || "linear-gradient(150deg,#123f55,#6d4c41)";
+  const col = S.dockBgColor && /^#[0-9a-f]{6}$/i.test(S.dockBgColor) ? S.dockBgColor : "#0b3040";
+  const alpha = S.backdropMode === "solid" ? 94 : Math.max(18, Math.min(96, S.dockOpacity ?? 56));
+  const blurPx = S.backdropMode === "solid" ? 0 : Math.max(0, Math.min(40, S.blur ?? 24));
+  const icSz = Math.round(Math.max(28, Math.min(54, (S.size || 46) * 0.85)));
+  const icRad = Math.round((icSz * (S.iconRadius ?? 22)) / 100);
+  return (
+    `<div class="sp-stage" id="sp-stage" style="background:${bg}">` +
+    (activeTab === "pro2"
+      ? `<div class="sp-stage-pill" id="sp-stage-pill"${S.dynamicIsland ? "" : " hidden"}>✨ Đang phát · antiSky Dock Pro 2</div>`
+      : "") +
+    `<div class="sp-stage-dock${isSplit ? " split" : ""}" id="sp-stage-dock" style="background:color-mix(in srgb,${col} ${alpha}%,transparent);backdrop-filter:blur(${blurPx}px);--st-s:${icSz}px;--st-r:${icRad}px">` +
+    `<span class="sp-st-ic">🔍</span><span class="sp-st-ic">🖥️</span><span class="sp-st-ic">🎵</span><span class="sp-st-ic">🎮</span><span class="sp-st-ic">📁</span>` +
+    `</div></div>`
+  );
+}
+
+function updateLiveStage(): void {
+  const dock = document.querySelector<HTMLElement>("#sp-stage-dock");
+  const stage = document.querySelector<HTMLElement>("#sp-stage");
+  const pill = document.querySelector<HTMLElement>("#sp-stage-pill");
+  if (!dock || !stage) return;
+  const col = S.dockBgColor && /^#[0-9a-f]{6}$/i.test(S.dockBgColor) ? S.dockBgColor : "#0b3040";
+  const alpha = S.backdropMode === "solid" ? 94 : Math.max(18, Math.min(96, S.dockOpacity ?? 56));
+  const blurPx = S.backdropMode === "solid" ? 0 : Math.max(0, Math.min(40, S.blur ?? 24));
+  const icSz = Math.round(Math.max(28, Math.min(54, (S.size || 46) * 0.85)));
+  const icRad = Math.round((icSz * (S.iconRadius ?? 22)) / 100);
+  stage.style.background = STAGE_BG[S.th] || "linear-gradient(150deg,#123f55,#6d4c41)";
+  dock.style.background = `color-mix(in srgb,${col} ${alpha}%,transparent)`;
+  dock.style.backdropFilter = `blur(${blurPx}px)`;
+  dock.style.setProperty("--st-s", `${icSz}px`);
+  dock.style.setProperty("--st-r", `${icRad}px`);
+  dock.classList.toggle("split", S.widthMode !== "full");
+  if (pill) pill.hidden = !S.dynamicIsland;
+}
+
+function syncRangeFills(): void {
+  document.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach((inp) => {
+    const min = Number(inp.min || 0);
+    const max = Number(inp.max || 100);
+    const val = Number(inp.value || 0);
+    const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
+    inp.style.setProperty("--p", `${Math.max(0, Math.min(100, pct))}%`);
+  });
+}
+
+function applySubTabsAndFilter(bodyEl: HTMLElement): void {
+  const q = settingsSearch.trim().toLowerCase();
+  const subs = SUB_TABS[activeTab] || [];
+  const children = Array.from(bodyEl.children).filter(
+    (el): el is HTMLElement => el instanceof HTMLElement && !el.classList.contains("sp-ph") && el.id !== "sp-stage"
+  );
+
+  // If searching, reveal matching cards/rows across the current tab
+  if (q) {
+    const stageEl = bodyEl.querySelector<HTMLElement>("#sp-stage");
+    if (stageEl) stageEl.hidden = true;
+    for (const el of children) {
+      const rows = Array.from(el.querySelectorAll<HTMLElement>(".sp-row"));
+      if (rows.length) {
+        let anyRow = false;
+        const headText = (el.querySelector("h3")?.textContent || "").toLowerCase();
+        for (const r of rows) {
+          const hit = headText.includes(q) || (r.textContent || "").toLowerCase().includes(q);
+          r.hidden = !hit;
+          if (hit) anyRow = true;
+        }
+        el.hidden = !anyRow;
+      } else {
+        el.hidden = !(el.textContent || "").toLowerCase().includes(q);
+      }
+    }
+    return;
+  }
+
+  // Normal sub-tab mode: unhide all rows and show only the blocks belonging to activeSubTab
+  const safeSub = Math.min(activeSubTab, Math.max(0, subs.length - 1));
+  const stageEl = bodyEl.querySelector<HTMLElement>("#sp-stage");
+  if (stageEl) stageEl.hidden = safeSub !== 0;
+
+  let lastMatchedSub = 0;
+  children.forEach((el, idx) => {
+    el.querySelectorAll<HTMLElement>(".sp-row").forEach((r) => {
+      r.hidden = false;
+    });
+    const headText = (el.tagName === "H3" ? el.textContent : el.querySelector("h3")?.textContent || el.textContent?.slice(0, 80)) || "";
+    let owner = subs.findIndex((s) => s.match(el, idx, headText));
+    if (owner < 0) owner = lastMatchedSub;
+    else lastMatchedSub = owner;
+    el.hidden = owner !== safeSub;
+  });
+}
+
 function drawS(resetScroll = false): void {
   const prevScroll = resetScroll ? 0 : (cd.querySelector<HTMLElement>(".set-body")?.scrollTop ?? 0);
   const showUpdateBadge = Boolean(updateResult?.hasUpdate || justUpdatedFrom);
+  const subs = SUB_TABS[activeTab] || [];
+  const safeSub = Math.min(activeSubTab, Math.max(0, subs.length - 1));
+  activeSubTab = safeSub;
+  const accentCol = SUB_PAL[(TAB_BASE_IDX[activeTab] + safeSub) % SUB_PAL.length];
+  cd.style.setProperty("--ac", accentCol);
+
+  const rawTabHtml = renderTabBody();
+  const titleMatch = rawTabHtml.match(/<h1>([\s\S]*?)<\/h1>/i);
+  const subMatch = rawTabHtml.match(/<p>([\s\S]*?)<\/p>/i);
+  const pageTitle = titleMatch ? titleMatch[1] : "Cài đặt";
+  const pageSub = subMatch ? subMatch[1] : "";
+
   cd.innerHTML =
     `<div class="set-head" id="drag-head">` +
     `<span class="sp-logo" style="padding:0;overflow:hidden;background:transparent"><img src="/favicon.png" alt="antiSky" style="width:100%;height:100%;object-fit:contain;display:block" /></span>` +
     `<strong>Cài đặt antiSky Dock</strong><span class="sp-bdg">PRO</span>` +
+    `<div class="sp-q-wrap"><input id="set-q" class="sp-q" type="search" placeholder="Tìm nhanh trong trang này: blur, video, phím…" value="${esc(settingsSearch)}" /></div>` +
     `<span class="sp-ver">v${esc(updateResult?.currentVersion || APP_VERSION)}</span>` +
     `<button type="button" class="set-x" data-x="1" title="Đóng (Esc)"><svg viewBox="0 0 24 24" style="pointer-events:none"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` +
     `</div>` +
@@ -304,20 +484,38 @@ function drawS(resetScroll = false): void {
         grp.tabs
           .map(
             ([id, ico, label]) =>
-              `<button class="set-tab${activeTab === id ? " on" : ""}" data-tab="${id}"><span class="sp-ic" style="--c:${TAB_COLORS[id]}">${ico}</span><span>${label}</span>${id === "update" && showUpdateBadge ? `<span class="sp-tab-dot" title="Có thông tin cập nhật mới"></span>` : ""}</button>`
+              `<button class="set-tab${activeTab === id ? " on" : ""}" data-tab="${id}" style="--c:${SUB_PAL[TAB_BASE_IDX[id]]}"><span class="sp-ic" style="--c:${SUB_PAL[TAB_BASE_IDX[id]]}">${ico}</span><span>${label}</span>${id === "update" && showUpdateBadge ? `<span class="sp-tab-dot" title="Có thông tin cập nhật mới"></span>` : ""}</button>`
           )
           .join("")
     ).join("") +
     `<button type="button" class="sp-doom-btn" data-doom="1" title="Đóng và tắt hoàn toàn antiSky Dock">☠ Dr. Doom</button>` +
-    `<div class="sp-ft">ⓘ Lưu tự động · Sáng lập: <b>AntiSky &amp; Tanaka</b></div>` +
+    `<div class="sp-ft">ⓘ Lưu tự động · Sáng lập:<br><b>AntiSky &amp; Tanaka</b></div>` +
     `</aside>` +
-    `<div class="set-body">${renderTabBody()}</div>` +
+    `<div class="set-col">` +
+    `<div class="sp-page-head">` +
+    `<h1>${pageTitle}</h1>` +
+    (pageSub ? `<p class="sp-sub">${pageSub}</p>` : "") +
+    (subs.length > 1
+      ? `<div class="sp-subtabs">${subs
+          .map(
+            (st, i) =>
+              `<button type="button" class="sp-subtab${i === safeSub ? " on" : ""}" data-subtab="${i}" style="--c:${SUB_PAL[(TAB_BASE_IDX[activeTab] + i) % SUB_PAL.length]}"><span>${st.ico}</span><span>${esc(st.label)}</span></button>`
+          )
+          .join("")}</div>`
+      : "") +
+    `</div>` +
+    `<div class="set-body">${renderLiveDockStage()}${rawTabHtml}</div>` +
+    `</div>` +
     `</div>`;
 
   const nextBody = cd.querySelector<HTMLElement>(".set-body");
-  if (nextBody && prevScroll > 0) {
-    nextBody.scrollTop = prevScroll;
+  if (nextBody) {
+    applySubTabsAndFilter(nextBody);
+    if (prevScroll > 0) {
+      nextBody.scrollTop = prevScroll;
+    }
   }
+  syncRangeFills();
 
   if (activeTab === "apps") {
     renderAppPickerList();
@@ -330,8 +528,7 @@ function drawS(resetScroll = false): void {
 
 cd.addEventListener("mousedown", (e) => {
   const target = e.target as HTMLElement | null;
-  if (target?.closest("[data-x]")) {
-    e.stopPropagation();
+  if (target?.closest("[data-x], #set-q, input, button")) {
     return;
   }
   if (target?.closest("#drag-head") && isTauri()) {
@@ -381,9 +578,19 @@ cd.addEventListener("click", (e) => {
     return;
   }
 
+  const subBtn = target?.closest<HTMLElement>("[data-subtab]");
+  if (subBtn?.dataset.subtab !== undefined) {
+    activeSubTab = Number(subBtn.dataset.subtab) || 0;
+    settingsSearch = "";
+    drawS(true);
+    return;
+  }
+
   const tabBtn = target?.closest<HTMLElement>("[data-tab]");
   if (tabBtn?.dataset.tab) {
     activeTab = tabBtn.dataset.tab as SettingsTab;
+    activeSubTab = 0;
+    settingsSearch = "";
     drawS(true);
     if (activeTab === "apps" && !installedApps.length) {
       void refreshInstalledApps();
@@ -1521,9 +1728,19 @@ cd.addEventListener("click", (e) => {
 
 cd.addEventListener("input", (e) => {
   const inp = e.target as HTMLInputElement;
+  if (inp.id === "set-q") {
+    settingsSearch = inp.value;
+    const bodyEl = cd.querySelector<HTMLElement>(".set-body");
+    if (bodyEl) applySubTabsAndFilter(bodyEl);
+    return;
+  }
+  if (inp.type === "range") {
+    syncRangeFills();
+  }
   if (inp.id === "dock-bg-col") {
     S.dockBgColor = inp.value;
     applyThemeTokens(S);
+    updateLiveStage();
     void safeEmit("settings:update", { dockBgColor: inp.value });
     return;
   }
@@ -1560,6 +1777,7 @@ cd.addEventListener("input", (e) => {
   const r = applyRangeSliderValue(S, inp.dataset.r, inp.value);
   if (!r) return;
   applyThemeTokens(S);
+  updateLiveStage();
   void safeEmit("settings:update", { [r]: S[r] });
 });
 

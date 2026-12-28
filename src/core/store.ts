@@ -168,15 +168,21 @@ export class AppStore {
         this.mediaFrame.live2dFile = saved.mediaFrame.live2dFile || null;
       }
       if (Array.isArray(saved.shortcuts) && saved.shortcuts.length) {
-        const cleaned = saved.shortcuts.filter(
-          (s) =>
-            s &&
-            s.action !== "scene" &&
-            s.action !== "tnext" &&
-            s.action !== "tprev" &&
-            s.action !== "col" &&
-            (s.combo || "").trim().toLowerCase() !== "alt+s"
-        );
+        const cleaned = saved.shortcuts
+          .filter(
+            (s) =>
+              s &&
+              s.action !== "scene" &&
+              s.action !== "tnext" &&
+              s.action !== "tprev" &&
+              s.action !== "col" &&
+              (s.combo || "").trim().toLowerCase() !== "alt+s"
+          )
+          .map((s) =>
+            s.action === "play" && (s.combo || "").trim().toLowerCase() === "alt+p"
+              ? { ...s, combo: "Alt+Shift+P" }
+              : s
+          );
         this.shortcuts.splice(0, this.shortcuts.length, ...(cleaned.length ? cleaned : INITIAL_SHORTCUTS));
       }
       if (Array.isArray(saved.scenes) && saved.scenes.length) {

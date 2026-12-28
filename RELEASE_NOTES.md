@@ -1,7 +1,10 @@
-## ✨ Chấm dứt vĩnh viễn lỗi cắt nửa trên icon khi mở Preview & vùng chết chuột (v2.5.6)
+## 🎨 Giao diện Cài đặt Ocean-Slate mới, Spotlight tìm toàn diện & Tách phím Alt+P (v2.5.7)
 
-- **Giải pháp kiến trúc triệt để (Cách A — macOS / Seelen UI style):**
-  - Bỏ cơ chế `pinnedHoverX` giữ icon nhô ra ngoài `SetWindowRgn` sau khi chuột rời thanh Dock lên khung Live Preview hoặc Folder.
-  - Khi rời cụm icon, icon nhún lò xo êm về `1.0x` nằm gọn bên trong thanh Dock (`SetWindowRgn` chờ 125ms cho nhún xong rồi mới co sát thân thanh Dock, hoặc thu ngay 0ms khi chuột di sang app phía trên) → **0% cắt ngang icon, 0% vùng chết chắn chuột**.
-  - Thêm hiệu ứng hào quang kính mờ tinh tế (`.pro2-preview-active`) ngay bên trong thanh Dock để đánh dấu rõ ứng dụng đang mở Live Preview / Folder.
-  - Khóa `targetLift = 0` và `maxScale = 1.12` ở chế độ phóng to (`pro2-maximized`) để icon luôn nằm trọn trong thanh bar 48px trên mọi kích thước màn hình & mức DPI (100%–200%).
+- **Thiết kế lại toàn bộ cửa sổ Cài đặt & đồng bộ 2 trang Studio (`Depth Effect Studio` + `Widget Studio`):**
+  - Giao diện nền Ocean-Slate (`#061016` / `#0c1d27` / `#122a36`) với thanh nhấn động `--ac` theo từng tab & sub-tab.
+  - Bổ sung thanh tìm kiếm nhanh trên header, phân nhóm Sub-Tabs cố định, khung xem trước thanh Dock trực tiếp (Live Stage), thanh trượt gradient và gom nhóm Model Gemini theo họ (`Flash` · `Gemini 4` · `Omni` · `Banana` · `Khác`).
+- **Nâng cấp Quick Launcher (`Alt+Space`) tìm được Antigravity và nhiều app hơn:**
+  - Mở rộng quét sang `%LOCALAPPDATA%\Programs`, Registry `App Paths` + `Uninstall` (`HKCU`/`HKLM`/`WOW6432Node`) và các công cụ hệ thống Windows cơ bản.
+  - Thêm thuật toán xếp hạng Fuzzy Search hỗ trợ viết tắt (`vsc` → *Visual Studio Code*) và chịu lỗi gõ nhầm 1–2 ký tự (`antigavity` → *Antigravity IDE*, áp dụng cho cả game Steam).
+- **Sửa xung đột phím tắt `Alt+P`:**
+  - Giữ `Alt+P` cho **Chấm mã màu màn hình** và tách **Phát / Dừng nhạc** sang **`Alt+Shift+P`** (tự động migrate cho file `state.json` cũ).

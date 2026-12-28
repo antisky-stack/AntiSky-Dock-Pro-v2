@@ -10,12 +10,13 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.5.6";
+export const APP_VERSION = "2.5.7";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### ✨ Chấm dứt vĩnh viễn lỗi cắt nửa trên icon khi mở Preview & vùng chết chuột (v2.5.6)",
-  "- **Nguyên tắc nhún êm về thân Dock (macOS / Seelen UI style):** Bỏ cơ chế `pinnedHoverX` cố giữ icon nhô ra ngoài `SetWindowRgn` khi chuột rời Dock lên Live Preview; thay bằng hiệu ứng nhún lò xo êm về `1.0x` (chờ 125ms trước khi thu `SetWindowRgn`) kèm viền sáng kính mờ tinh tế (`.pro2-preview-active`) đánh dấu app đang xem Preview.",
-  "- **Chuẩn tuyệt đối trên mọi màn hình & DPI:** Khóa `targetLift = 0` khi phóng to (`pro2-maximized`) để icon luôn nằm trọn trong thanh bar 48px, vừa không bao giờ bị cắt hình, vừa xuyên chuột 100% phía trên thanh Dock.",
+  "### 🎨 Giao diện Cài đặt Ocean-Slate mới, Spotlight tìm toàn diện & Tách phím Alt+P (v2.5.7)",
+  "- **Thiết kế lại toàn bộ Cài đặt & 2 trang Studio (Depth Studio + Widget Studio):** Tông Ocean-Slate sâu hiện đại, màu nhấn động theo từng mục, thanh tìm kiếm nhanh trên header, phân nhóm Sub-Tabs gọn gàng, khung xem trước thanh Dock trực tiếp (Live Stage), thanh trượt gradient và gom nhóm Model Gemini theo họ (Flash / Gemini 4 / Omni / Banana).",
+  "- **Nâng cấp Spotlight (`Alt+Space`) tìm được Antigravity và hàng trăm ứng dụng khác:** Quét thêm `%LOCALAPPDATA%\\Programs`, Registry `App Paths` + `Uninstall` (`HKCU`/`HKLM`/`WOW6432Node`) và các app Windows cơ bản; hỗ trợ tìm kiếm thông minh theo viết tắt (`vsc`) và chịu lỗi gõ nhầm (`antigavity` → `Antigravity IDE`).",
+  "- **Sửa xung đột phím `Alt+P`:** Giữ `Alt+P` cho **Chấm mã màu màn hình** và tự động chuyển **Phát / Dừng nhạc** sang **`Alt+Shift+P`** (tự cập nhật luôn từ file cấu hình cũ).",
 ].join("\n");
 
 export interface NavGroup {

@@ -606,6 +606,7 @@ export function isVerticalEdge(pos: DockPos): boolean {
 }
 
 export const INITIAL_SHORTCUTS: ShortcutItem[] = [
+  { label: "Phát / Dừng nhạc", combo: "Alt+Shift+P", action: "play" },
   { label: "Bài sau", combo: "Alt+ArrowRight", action: "next" },
   { label: "Bài trước", combo: "Alt+ArrowLeft", action: "prev" },
   { label: "Tắt / bật tiếng", combo: "Alt+M", action: "mute" },

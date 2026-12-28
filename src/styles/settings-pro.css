@@ -2345,3 +2345,649 @@ body {
   border-color: #fff;
   transform: scale(1.12);
 }
+
+
+/* ============================================================================
+   antiSky Dock Pro 2 — v2.5.7 Ocean-Slate Redesign (Main Settings + Studios)
+   Inspired by modern dark teal-slate glass hierarchy with dynamic --ac accent
+   ============================================================================ */
+
+:root {
+  --ac: #35d0ff;
+  --os-bg: #061016;
+  --os-head: #0c1d27;
+  --os-side: #08161e;
+  --os-main: #0a1820;
+  --os-subhead: #0e222d;
+  --os-card: #122a36;
+  --os-card-h: #19384a;
+  --os-line: #2b4b5a;
+  --os-recess: #04131b;
+  --os-ink: #eaf7fb;
+  --os-mute: #93aebb;
+}
+
+html,
+body {
+  font-family: "Be Vietnam Pro", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif !important;
+  color: var(--os-ink) !important;
+}
+
+.cd,
+#cd.cd {
+  background: var(--os-bg) !important;
+  border: 1px solid var(--os-line) !important;
+  border-radius: 18px !important;
+}
+
+/* Header */
+.set-head {
+  height: 62px !important;
+  background: var(--os-head) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+  padding: 0 18px !important;
+  gap: 12px !important;
+}
+
+.set-head strong {
+  font-size: 16.5px !important;
+  font-weight: 700 !important;
+  color: var(--os-ink) !important;
+}
+
+.sp-bdg {
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  color: var(--ac) !important;
+  background: color-mix(in srgb, var(--ac) 20%, transparent) !important;
+  padding: 2px 9px !important;
+  border-radius: 8px !important;
+}
+
+.sp-q-wrap {
+  margin-left: auto;
+  flex: 0 1 310px;
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+
+.sp-q {
+  width: 100%;
+  background: var(--os-recess) !important;
+  border: 1px solid var(--os-line) !important;
+  border-radius: 12px !important;
+  padding: 7px 13px !important;
+  color: var(--os-ink) !important;
+  font-size: 13px !important;
+  outline: none;
+  transition: border-color 0.18s, box-shadow 0.18s;
+}
+
+.sp-q:focus {
+  border-color: var(--ac) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ac) 25%, transparent);
+}
+
+.sp-q::placeholder {
+  color: var(--os-mute);
+}
+
+.sp-ver {
+  margin-left: 4px !important;
+  color: var(--os-mute) !important;
+  font-size: 12.5px !important;
+}
+
+.set-x {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 10px !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+
+/* Main Grid & Sidebar */
+.set-main {
+  background: var(--os-main) !important;
+}
+
+.set-nav {
+  width: 234px !important;
+  background: var(--os-side) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.09) !important;
+  padding: 12px !important;
+  gap: 3px !important;
+  overflow-y: auto;
+}
+
+.sp-nav-grp {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.06em !important;
+  color: var(--os-mute) !important;
+  padding: 10px 8px 3px !important;
+}
+
+.set-tab {
+  padding: 6px 8px !important;
+  border-radius: 14px !important;
+  color: #b9d3df !important;
+  font-weight: 500 !important;
+  transition: background 0.16s, color 0.16s, box-shadow 0.16s !important;
+}
+
+.set-tab:hover {
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: #fff !important;
+}
+
+.set-tab.on {
+  background: color-mix(in srgb, var(--c, var(--ac)) 22%, transparent) !important;
+  color: #fff !important;
+  font-weight: 700 !important;
+  box-shadow: inset 4px 0 var(--c, var(--ac)) !important;
+}
+
+.set-tab .sp-ic {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 11px !important;
+  color: var(--c, var(--ac)) !important;
+  background: color-mix(in srgb, var(--c, var(--ac)) 18%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--c, var(--ac)) 40%, transparent) !important;
+}
+
+.set-tab.on .sp-ic {
+  background: var(--c, var(--ac)) !important;
+  color: #06121a !important;
+  border-color: transparent !important;
+}
+
+.sp-doom-btn {
+  margin-top: auto !important;
+  min-height: 40px !important;
+  border-radius: 12px !important;
+  color: #ff9aa8 !important;
+  background: rgba(255, 51, 85, 0.14) !important;
+  border: 1px solid rgba(255, 77, 106, 0.42) !important;
+  font-weight: 700 !important;
+}
+
+.sp-doom-btn:hover {
+  background: rgba(255, 51, 85, 0.28) !important;
+  border-color: #ff6b81 !important;
+}
+
+.sp-ft {
+  font-size: 11.5px !important;
+  color: var(--os-mute) !important;
+  padding: 9px 10px !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 14px !important;
+  margin-top: 6px !important;
+  background: rgba(255, 255, 255, 0.03) !important;
+  line-height: 1.45 !important;
+}
+
+/* Right Content Column: Sticky Sub-Tab Header + Scrollable Body */
+.set-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--os-main);
+}
+
+.sp-page-head {
+  flex: none;
+  padding: 12px 24px 12px;
+  background: var(--os-subhead);
+  border-bottom: 2px solid var(--ac);
+}
+
+.sp-page-head h1 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 800;
+  color: var(--os-ink);
+  line-height: 1.3;
+}
+
+.sp-page-head .sp-sub {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--os-mute);
+}
+
+.sp-subtabs {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 5px;
+  background: #061219;
+  border: 1px solid var(--os-line);
+  border-radius: 16px;
+  overflow-x: auto;
+}
+
+.sp-subtab {
+  flex: 1 0 auto;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--os-line);
+  background: var(--os-card);
+  color: #b9d3df;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.16s;
+  white-space: nowrap;
+}
+
+.sp-subtab:hover {
+  border-color: var(--c, var(--ac));
+  color: #fff;
+}
+
+.sp-subtab.on {
+  background: var(--c, var(--ac)) !important;
+  border-color: var(--c, var(--ac)) !important;
+  color: #06121a !important;
+  box-shadow: 0 6px 22px -6px var(--c, var(--ac));
+}
+
+.set-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 16px 24px 40px !important;
+  background: var(--os-main) !important;
+}
+
+.set-body > .sp-ph {
+  display: none !important;
+}
+
+/* Live Dock Preview Stage */
+.sp-stage {
+  height: 152px;
+  margin-bottom: 16px;
+  border-radius: 20px;
+  border: 1px solid var(--os-line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  padding: 16px;
+  overflow: hidden;
+  position: relative;
+  background: linear-gradient(150deg, #123f55, #1e2d4a 52%, #6d4c41);
+  box-shadow: 0 12px 28px -14px #000;
+}
+
+.sp-stage-pill {
+  background: rgba(4, 12, 18, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 99px;
+  padding: 5px 16px;
+  font-size: 12px;
+  color: #eaf7fb;
+  backdrop-filter: blur(14px);
+}
+
+.sp-stage-dock {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  transition: background 0.2s, backdrop-filter 0.2s, gap 0.2s;
+}
+
+.sp-stage-dock.split .sp-st-ic:nth-child(2),
+.sp-stage-dock.split .sp-st-ic:nth-child(4) {
+  margin-right: 22px;
+}
+
+.sp-st-ic {
+  width: var(--st-s, 42px);
+  height: var(--st-s, 42px);
+  border-radius: var(--st-r, 12px);
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  color: #fff;
+  background: linear-gradient(145deg, #5cdcff, #0877ad);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.3);
+  transition: width 0.15s, height 0.15s, border-radius 0.15s;
+}
+
+/* Cards & Rows */
+.sp-card {
+  background: var(--os-card) !important;
+  border: 1px solid var(--os-line) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 10px 24px -14px #000 !important;
+  padding: 0 !important;
+  margin-bottom: 16px !important;
+  overflow: hidden !important;
+}
+
+.sp-card > h3 {
+  margin: 0 !important;
+  padding: 12px 18px !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  color: var(--os-ink) !important;
+  background: var(--os-card-h) !important;
+  border-bottom: 1px solid var(--os-line) !important;
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+}
+
+.sp-card > h3::before {
+  content: "";
+  width: 4px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--ac);
+  flex: none;
+}
+
+.sp-sec {
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  color: var(--os-mute) !important;
+  margin: 14px 4px 8px !important;
+}
+
+.sp-row {
+  padding: 13px 18px !important;
+  border-top: 0 !important;
+  transition: background-color 0.15s;
+}
+
+.sp-row + .sp-row {
+  background: linear-gradient(90deg, transparent, #4a7386 12%, #4a7386 88%, transparent) top / 100% 1px no-repeat !important;
+}
+
+.sp-row:hover {
+  background-color: rgba(255, 255, 255, 0.04) !important;
+}
+
+.sp-row .sp-ic {
+  width: 38px !important;
+  height: 38px !important;
+  border-radius: 12px !important;
+  color: var(--c, var(--ac)) !important;
+  background: color-mix(in srgb, var(--c, var(--ac)) 18%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--c, var(--ac)) 40%, transparent) !important;
+}
+
+.sp-rt b {
+  color: var(--os-ink) !important;
+  font-weight: 700 !important;
+}
+
+.sp-rt small {
+  color: var(--os-mute) !important;
+}
+
+/* Buttons, Segmented Controls, Switches & Filled Sliders */
+.sp-seg {
+  background: var(--os-recess) !important;
+  border: 1px solid var(--os-line) !important;
+  border-radius: 14px !important;
+  padding: 4px !important;
+}
+
+.sb {
+  border-radius: 10px !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  color: var(--os-ink) !important;
+  min-height: 34px;
+  transition: 0.16s !important;
+}
+
+.sb:hover {
+  border-color: var(--ac) !important;
+}
+
+.sb.on {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ac) 65%, #fff), var(--ac)) !important;
+  color: #032029 !important;
+  font-weight: 700 !important;
+  border-color: transparent !important;
+}
+
+.tgl {
+  width: 48px !important;
+  height: 28px !important;
+  border-radius: 99px !important;
+  background: #21414f !important;
+  border: 1px solid var(--os-line) !important;
+}
+
+.tgl.on {
+  background: var(--ac) !important;
+  border-color: transparent !important;
+}
+
+.val-pill {
+  color: var(--ac) !important;
+  background: #06121a !important;
+  border: 1px solid color-mix(in srgb, var(--ac) 45%, transparent) !important;
+  border-radius: 9px !important;
+  font-weight: 700 !important;
+}
+
+.sp-rg input[type="range"],
+.ds-dialog input[type="range"],
+.ws-dialog input[type="range"] {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  height: 8px !important;
+  border-radius: 9px !important;
+  background: linear-gradient(90deg, var(--ac) var(--p, 50%), #06121a var(--p, 50%)) !important;
+  box-shadow: inset 0 0 0 1px #35586a !important;
+  cursor: pointer;
+}
+
+.sp-rg input[type="range"]::-webkit-slider-thumb,
+.ds-dialog input[type="range"]::-webkit-slider-thumb,
+.ws-dialog input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none !important;
+  width: 19px !important;
+  height: 19px !important;
+  border-radius: 50% !important;
+  background: #fff !important;
+  border: 5px solid var(--ac) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55) !important;
+}
+
+.sp-in,
+.sp-ta {
+  background: var(--os-recess) !important;
+  border: 1px solid var(--os-line) !important;
+  border-radius: 12px !important;
+  color: var(--os-ink) !important;
+}
+
+.sp-in:focus,
+.sp-ta:focus {
+  border-color: var(--ac) !important;
+}
+
+/* Grouped Gemini Model Families */
+.sp-models-wrap {
+  margin: 10px 18px 16px;
+  background: var(--os-recess);
+  border: 1px solid var(--os-line);
+  border-radius: 14px;
+  padding: 2px 14px;
+}
+
+.sp-mgrp {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 0;
+}
+
+.sp-mgrp + .sp-mgrp {
+  border-top: 1px solid var(--os-line);
+}
+
+.sp-mgrp > b {
+  flex: 0 0 88px;
+  font-size: 12px;
+  color: var(--os-mute);
+  line-height: 30px;
+}
+
+.sp-mgrp > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sp-mgrp button.sb {
+  min-height: 29px;
+  padding: 3px 12px !important;
+  font-size: 12.5px !important;
+  border-radius: 99px !important;
+  background: #1a3848 !important;
+}
+
+.sp-mgrp button.sb.on {
+  background: var(--ac) !important;
+  color: #032029 !important;
+}
+
+/* ============================================================================
+   ALIGN INNER STUDIOS (Depth Effect Studio & Widget Studio) TO OCEAN-SLATE
+   ============================================================================ */
+
+/* 1. Depth Effect Studio (.ds-*) */
+.ds-backdrop {
+  background: rgba(3, 10, 15, 0.82) !important;
+  backdrop-filter: blur(12px) !important;
+}
+
+.ds-dialog {
+  background: var(--os-bg) !important;
+  border: 1px solid var(--os-line) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72) !important;
+}
+
+.ds-head {
+  background: var(--os-head) !important;
+  border-bottom: 2px solid var(--ac) !important;
+  padding: 12px 18px !important;
+}
+
+.ds-nav,
+.ds-sidebar,
+.ds-left {
+  background: var(--os-side) !important;
+  border-right: 1px solid var(--os-line) !important;
+}
+
+.ds-right,
+.ds-panel,
+.ds-card,
+.ds-box,
+.ds-sec-card {
+  background: var(--os-card) !important;
+  border-color: var(--os-line) !important;
+  border-radius: 16px !important;
+}
+
+.ds-hbtn,
+.ds-btn {
+  background: #122a36 !important;
+  border: 1px solid var(--os-line) !important;
+  border-radius: 10px !important;
+  color: var(--os-ink) !important;
+}
+
+.ds-hbtn:hover,
+.ds-btn:hover {
+  border-color: var(--ac) !important;
+}
+
+.ds-hbtn.on,
+.ds-hbtn.ds-primary,
+.ds-btn.on,
+.ds-btn.ds-primary {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ac) 65%, #fff), var(--ac)) !important;
+  color: #032029 !important;
+  font-weight: 700 !important;
+  border-color: transparent !important;
+}
+
+.ds-filter-seg {
+  background: var(--os-recess) !important;
+  border: 1px solid var(--os-line) !important;
+  border-radius: 12px !important;
+  padding: 3px !important;
+}
+
+/* 2. Widget Studio (.ws-*) */
+.ws-backdrop {
+  background: rgba(3, 10, 15, 0.82) !important;
+  backdrop-filter: blur(12px) !important;
+}
+
+.ws-dialog {
+  background: var(--os-bg) !important;
+  border: 1px solid var(--os-line) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72) !important;
+}
+
+.ws-head {
+  background: var(--os-head) !important;
+  border-bottom: 2px solid var(--ac) !important;
+}
+
+.ws-tabs,
+.ws-nav {
+  background: var(--os-subhead) !important;
+  border-color: var(--os-line) !important;
+}
+
+.ws-card,
+.ws-sec,
+.ws-panel,
+.ws-tile,
+.ws-item {
+  background: var(--os-card) !important;
+  border-color: var(--os-line) !important;
+  border-radius: 14px !important;
+}
+
+.ws-tile.on,
+.ws-item.on,
+.ws-btn.on,
+.ws-btn.pri,
+.ws-tab.on {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ac) 65%, #fff), var(--ac)) !important;
+  color: #032029 !important;
+  font-weight: 700 !important;
+  border-color: transparent !important;
+}

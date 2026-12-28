@@ -1258,9 +1258,356 @@ pub fn scan_start_menu_apps() -> Vec<InstalledAppEntry> {
         collect_desktop_items(&desk, &mut seen);
     }
 
+    // Also scan %LOCALAPPDATA%\Programs (Antigravity, VS Code, Cursor, Opera GX, Zalo, Obsidian...)
+    if let Some(local_app) = std::env::var_os("LOCALAPPDATA") {
+        let progs = Path::new(&local_app).join("Programs");
+        collect_exe_in_programs_dir(&progs, 0, &mut seen);
+    }
+
+    // Scan Windows Registry App Paths + Uninstall entries (0 child processes, <10ms!)
+    collect_registry_installed_apps(&mut seen);
+
+    // Essential Windows built-in apps (only added if not already present)
+    collect_windows_builtin_apps(&mut seen);
+
     let mut list: Vec<InstalledAppEntry> = seen.into_values().collect();
     list.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     list
+}
+
+fn is_junk_exe_name(lower_stem: &str) -> bool {
+    const JUNK_CONTAINS: [&str; 22] = [
+        "unins",
+        "uninstall",
+        "update",
+        "updater",
+        "setup",
+        "install",
+        "helper",
+        "crash",
+        "report",
+        "elevat",
+        "squirrel",
+        "chrome_proxy",
+        "notification_helper",
+        "vcredist",
+        "redist",
+        "dxsetup",
+        "vc_redist",
+        "cleanup",
+        "repair",
+        "maint",
+        "service",
+        "daemon",
+    ];
+    JUNK_CONTAINS.iter().any(|k| lower_stem.contains(k))
+}
+
+fn collect_exe_in_programs_dir(
+    dir: &Path,
+    depth: usize,
+    seen: &mut HashMap<String, InstalledAppEntry>,
+) {
+    if depth > 2 {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if let Some(dname) = path.file_name().and_then(|s| s.to_str()) {
+                let dl = dname.to_ascii_lowercase();
+                if matches!(
+                    dl.as_str(),
+                    "resources" | "locales" | "bin" | "lib" | "node_modules" | "cache" | "temp" | "logs" | "common"
+                ) || dl.starts_with("app-")
+                {
+                    continue;
+                }
+            }
+            collect_exe_in_programs_dir(&path, depth + 1, seen);
+            continue;
+        }
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase())
+            .unwrap_or_default();
+        if ext != "exe" {
+            continue;
+        }
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let lower = stem.to_ascii_lowercase();
+        if lower.len() < 2 || is_junk_exe_name(&lower) || seen.contains_key(&lower) {
+            continue;
+        }
+        let path_str = path.to_string_lossy().to_string();
+        let icon_data_url = extract_icon_data_url(&path_str);
+        seen.insert(
+            lower,
+            InstalledAppEntry {
+                name: stem.to_string(),
+                path: path_str,
+                icon_data_url,
+            },
+        );
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn read_reg_sz(hkey: windows::Win32::System::Registry::HKEY, value_name: &str) -> Option<String> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::System::Registry::{RegQueryValueExW, REG_EXPAND_SZ, REG_SZ, REG_VALUE_TYPE};
+
+    let wide_name: Vec<u16> = OsStr::new(value_name).encode_wide().chain(Some(0)).collect();
+    let name_ptr = if value_name.is_empty() {
+        PCWSTR::null()
+    } else {
+        PCWSTR(wide_name.as_ptr())
+    };
+    let mut ty = REG_VALUE_TYPE(0);
+    let mut bytes_len: u32 = 0;
+    unsafe {
+        if RegQueryValueExW(hkey, name_ptr, None, Some(&mut ty), None, Some(&mut bytes_len)).is_err()
+            || bytes_len == 0
+            || bytes_len > 2048
+        {
+            return None;
+        }
+        if ty != REG_SZ && ty != REG_EXPAND_SZ {
+            return None;
+        }
+        let mut buf = vec![0u16; (bytes_len as usize + 1) / 2];
+        if RegQueryValueExW(
+            hkey,
+            name_ptr,
+            None,
+            Some(&mut ty),
+            Some(buf.as_mut_ptr() as *mut u8),
+            Some(&mut bytes_len),
+        )
+        .is_err()
+        {
+            return None;
+        }
+        let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        let s = String::from_utf16_lossy(&buf[..end]).trim().to_string();
+        if s.is_empty() {
+            None
+        } else {
+            Some(s)
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn clean_reg_exe_path(raw: &str) -> Option<String> {
+    let mut s = raw.trim().to_string();
+    // Strip icon index suffix like ",0" or ",-101"
+    if let Some((head, _)) = s.rsplit_once(',') {
+        if head.to_ascii_lowercase().contains(".exe") {
+            s = head.trim().to_string();
+        }
+    }
+    s = s.trim_matches('"').trim().to_string();
+    // Expand %LOCALAPPDATA% / %ProgramFiles% if present
+    for var in ["LOCALAPPDATA", "APPDATA", "ProgramFiles", "ProgramFiles(x86)", "SystemRoot", "USERPROFILE"] {
+        let token = format!("%{var}%");
+        if s.to_ascii_lowercase().contains(&token.to_ascii_lowercase()) {
+            if let Ok(val) = std::env::var(var) {
+                let re_idx = s.to_ascii_lowercase().find(&token.to_ascii_lowercase());
+                if let Some(i) = re_idx {
+                    s.replace_range(i..i + token.len(), &val);
+                }
+            }
+        }
+    }
+    if !s.to_ascii_lowercase().ends_with(".exe") {
+        return None;
+    }
+    let p = Path::new(&s);
+    if !p.is_file() {
+        return None;
+    }
+    let stem = p.file_stem().and_then(|x| x.to_str())?.to_ascii_lowercase();
+    if is_junk_exe_name(&stem) {
+        return None;
+    }
+    Some(s)
+}
+
+#[cfg(target_os = "windows")]
+fn collect_registry_installed_apps(seen: &mut HashMap<String, InstalledAppEntry>) {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::System::Registry::{
+        RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE,
+        KEY_READ,
+    };
+
+    let open_sub = |root: HKEY, sub: &str| -> Option<HKEY> {
+        let wide: Vec<u16> = OsStr::new(sub).encode_wide().chain(Some(0)).collect();
+        let mut h = HKEY::default();
+        unsafe {
+            if RegOpenKeyExW(root, PCWSTR(wide.as_ptr()), 0, KEY_READ, &mut h).is_ok() {
+                Some(h)
+            } else {
+                None
+            }
+        }
+    };
+
+    // 1. App Paths (HKCU + HKLM)
+    for root in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
+        let Some(base) = open_sub(root, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths") else {
+            continue;
+        };
+        let mut idx: u32 = 0;
+        loop {
+            let mut name_buf = [0u16; 256];
+            let mut name_len = name_buf.len() as u32;
+            let ok = unsafe {
+                RegEnumKeyExW(base, idx, windows::core::PWSTR(name_buf.as_mut_ptr()), &mut name_len, None, windows::core::PWSTR::null(), None, None).is_ok()
+            };
+            if !ok {
+                break;
+            }
+            idx += 1;
+            let sub_name = String::from_utf16_lossy(&name_buf[..name_len as usize]);
+            if let Some(sub_k) = open_sub(base, &sub_name) {
+                if let Some(raw) = read_reg_sz(sub_k, "") {
+                    if let Some(exe) = clean_reg_exe_path(&raw) {
+                        let stem = Path::new(&exe)
+                            .file_stem()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or(&sub_name)
+                            .to_string();
+                        let key = stem.to_ascii_lowercase();
+                        if !seen.contains_key(&key) {
+                            let icon_data_url = extract_icon_data_url(&exe);
+                            seen.insert(
+                                key,
+                                InstalledAppEntry {
+                                    name: stem,
+                                    path: exe,
+                                    icon_data_url,
+                                },
+                            );
+                        }
+                    }
+                }
+                unsafe {
+                    let _ = RegCloseKey(sub_k);
+                }
+            }
+        }
+        unsafe {
+            let _ = RegCloseKey(base);
+        }
+    }
+
+    // 2. Uninstall registry keys (HKCU + HKLM + WOW6432Node) -> DisplayName + DisplayIcon
+    let uninstall_roots = [
+        (HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+        (HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+        (HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+    ];
+    for (root, path) in uninstall_roots {
+        let Some(base) = open_sub(root, path) else {
+            continue;
+        };
+        let mut idx: u32 = 0;
+        loop {
+            let mut name_buf = [0u16; 256];
+            let mut name_len = name_buf.len() as u32;
+            let ok = unsafe {
+                RegEnumKeyExW(base, idx, windows::core::PWSTR(name_buf.as_mut_ptr()), &mut name_len, None, windows::core::PWSTR::null(), None, None).is_ok()
+            };
+            if !ok {
+                break;
+            }
+            idx += 1;
+            let sub_name = String::from_utf16_lossy(&name_buf[..name_len as usize]);
+            if let Some(sub_k) = open_sub(base, &sub_name) {
+                if let (Some(disp), Some(icon_raw)) = (read_reg_sz(sub_k, "DisplayName"), read_reg_sz(sub_k, "DisplayIcon")) {
+                    let dl = disp.to_ascii_lowercase();
+                    if !dl.contains("runtime")
+                        && !dl.contains("redistributable")
+                        && !dl.contains("sdk")
+                        && !dl.contains("driver")
+                        && !dl.contains("update for")
+                    {
+                        if let Some(exe) = clean_reg_exe_path(&icon_raw) {
+                            if !seen.contains_key(&dl) {
+                                let icon_data_url = extract_icon_data_url(&exe);
+                                seen.insert(
+                                    dl,
+                                    InstalledAppEntry {
+                                        name: disp,
+                                        path: exe,
+                                        icon_data_url,
+                                    },
+                                );
+                            }
+                        }
+                    }
+                }
+                unsafe {
+                    let _ = RegCloseKey(sub_k);
+                }
+            }
+        }
+        unsafe {
+            let _ = RegCloseKey(base);
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn collect_registry_installed_apps(_seen: &mut HashMap<String, InstalledAppEntry>) {}
+
+fn collect_windows_builtin_apps(seen: &mut HashMap<String, InstalledAppEntry>) {
+    let builtins: [(&str, &str); 10] = [
+        ("Calculator", r"C:\Windows\System32\calc.exe"),
+        ("Notepad", r"C:\Windows\System32\notepad.exe"),
+        ("Paint", r"C:\Windows\System32\mspaint.exe"),
+        ("Command Prompt (CMD)", r"C:\Windows\System32\cmd.exe"),
+        ("Windows PowerShell", r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"),
+        ("File Explorer", r"C:\Windows\explorer.exe"),
+        ("Control Panel", r"C:\Windows\System32\control.exe"),
+        ("Task Manager", r"C:\Windows\System32\Taskmgr.exe"),
+        ("Registry Editor (Regedit)", r"C:\Windows\regedit.exe"),
+        ("Windows Settings", "ms-settings:"),
+    ];
+    for (name, path) in builtins {
+        let key = name.to_ascii_lowercase();
+        if seen.contains_key(&key) {
+            continue;
+        }
+        if !path.starts_with("ms-") && !Path::new(path).exists() {
+            continue;
+        }
+        let icon_data_url = if path.starts_with("ms-") {
+            None
+        } else {
+            extract_icon_data_url(path)
+        };
+        seen.insert(
+            key,
+            InstalledAppEntry {
+                name: name.to_string(),
+                path: path.to_string(),
+                icon_data_url,
+            },
+        );
+    }
 }
 
 fn collect_desktop_items(dir: &Path, seen: &mut HashMap<String, InstalledAppEntry>) {

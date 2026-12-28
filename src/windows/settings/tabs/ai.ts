@@ -41,17 +41,42 @@ export function renderAiTab(ctx: AiTabContext): string {
         `<button class="sb on" data-gem-fetch="1"${geminiLoadingModels ? " disabled" : ""}>${geminiLoadingModels ? "⏳ Đang tải…" : "🔄 Tải model"}</button>` +
         `</div>`
     ) +
-    `<div style="display:flex;justify-content:space-between;padding:4px 18px 0;font-size:12px;color:#8b95a7"><span>Model đang chọn: <b style="color:#8fd8ff">${esc(S.geminiModel || "Chưa chọn")}</b></span><span>${modelsList.length > 0 ? `${modelsList.length} model khả dụng` : "Dán Key rồi bấm 🔄 Tải model"}</span></div>` +
-    `<div class="sp-chipbox">` +
+    `<div style="display:flex;justify-content:space-between;padding:8px 18px 0;font-size:12px;color:#93aebb"><span>Model đang chọn: <b style="color:var(--ac)">${esc(S.geminiModel || "Chưa chọn")}</b></span><span>${modelsList.length > 0 ? `${modelsList.length} model khả dụng` : "Dán Key rồi bấm 🔄 Tải model"}</span></div>` +
     (modelsList.length > 0
-      ? modelsList
-          .map(
-            (m) =>
-              `<button type="button" class="sb${S.geminiModel === m ? " on" : ""}" data-gem-mdl="${esc(m)}" style="font-size:11.5px;padding:4px 10px">${esc(m)}</button>`
-          )
-          .join("")
-      : `<span class="th" style="font-size:11.5px">Chưa tải danh sách model — dán API Key để tự động quét model dùng được.</span>`) +
-    `</div>` +
+      ? (() => {
+          const families: Array<[string, RegExp]> = [
+            ["Flash", /^(?!omni).*flash/i],
+            ["Gemini 4", /^4-/i],
+            ["Omni", /^omni/i],
+            ["Banana", /banana/i],
+            ["Khác", /./],
+          ];
+          const buckets: string[][] = families.map(() => []);
+          for (const m of modelsList) {
+            const short = m.replace(/^gemini-/i, "");
+            const idx = families.findIndex(([, re]) => re.test(short));
+            buckets[idx >= 0 ? idx : families.length - 1].push(m);
+          }
+          return (
+            `<div class="sp-models-wrap">` +
+            buckets
+              .map((list, i) =>
+                list.length
+                  ? `<div class="sp-mgrp"><b>${families[i][0]}</b><div>` +
+                    list
+                      .map(
+                        (m) =>
+                          `<button type="button" class="sb${S.geminiModel === m ? " on" : ""}" data-gem-mdl="${esc(m)}">${esc(m.replace(/^gemini-/i, ""))}</button>`
+                      )
+                      .join("") +
+                    `</div></div>`
+                  : ""
+              )
+              .join("") +
+            `</div>`
+          );
+        })()
+      : `<div class="sp-chipbox"><span class="th" style="font-size:11.5px">Chưa tải danh sách model — dán API Key để tự động quét model dùng được.</span></div>`) +
     `</section>` +
     `<section class="sp-card"><h3>🧠 Ràng buộc & Kiểm tra</h3>` +
     `<div style="padding:2px 18px 0;font-size:12px;color:#8b95a7">System Prompt (mặc định ép trả lời tiếng Việt ngắn gọn)</div>` +
