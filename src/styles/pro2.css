@@ -801,7 +801,7 @@
   font-weight: 400;
 }
 
-/* Refined active-preview highlight inside the Dock pill (zero protrusion -> zero SetWindowRgn clipping) */
+/* Refined active-preview highlight inside the Dock pill */
 .pro2-app-item.pro2-preview-active {
   background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.08));
   box-shadow:
@@ -809,4 +809,25 @@
     0 0 12px rgba(94, 234, 212, 0.32);
   border-radius: var(--p2-radius, 22%);
   transition: background 0.18s ease, box-shadow 0.18s ease;
+}
+
+/* macOS-style Red Unread Notification Badge on Dock App Icons */
+.pro2-unread-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ff5b69, #e11d48);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 17px;
+  text-align: center;
+  border: 1.5px solid rgba(10, 14, 22, 0.85);
+  box-shadow: 0 3px 10px rgba(225, 29, 72, 0.55);
+  pointer-events: none;
+  z-index: 4;
 }

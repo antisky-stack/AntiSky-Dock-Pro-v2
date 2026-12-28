@@ -201,6 +201,27 @@ let shelfItems: ShelfItem[] = [];
 let isDragHovering = false;
 let dragOutActive = false;
 let timerState: TimerState | null = null;
+let liveHud: { kind: "volume" | "brightness"; value: number; muted?: boolean } | null = null;
+let liveHudTimer = 0;
+let lastAudioHudSig = "";
+
+function showLiveHud(kind: "volume" | "brightness", value: number, muted = false): void {
+  if (!settings.dynamicIsland || settings.dynamicIslandReportsOnly) return;
+  if (activeAlert || isDragHovering) return;
+  liveHud = { kind, value: Math.max(0, Math.min(100, Math.round(value))), muted };
+  window.clearTimeout(liveHudTimer);
+  if (settings.dynamicIslandAutoHide) {
+    void setDynamicIsland(true, expanded, true);
+  }
+  render();
+  liveHudTimer = window.setTimeout(() => {
+    liveHud = null;
+    render();
+    if (!isHovered && !expanded && settings.dynamicIslandAutoHide && !activeAlert) {
+      scheduleAutoHide(450);
+    }
+  }, 1800);
+}
 
 function isReportAlert(alert: IslandAlert): boolean {
   return Boolean(
@@ -453,6 +474,24 @@ function render(): void {
   });
 
   if (!expanded) {
+    if (liveHud) {
+      const ico =
+        liveHud.kind === "brightness"
+          ? "☀️"
+          : liveHud.muted || liveHud.value === 0
+            ? "🔇"
+            : liveHud.value < 45
+              ? "🔉"
+              : "🔊";
+      const pct = liveHud.muted ? 0 : liveHud.value;
+      pill.innerHTML =
+        `<div class="isl-compact isl-hud-pill">` +
+        `<span class="isl-hud-ico">${ico}</span>` +
+        `<div class="isl-hud-bar"><i class="isl-hud-fill${liveHud.kind === "brightness" ? " sun" : ""}" style="width:${pct}%"></i></div>` +
+        `<span class="isl-hud-val">${liveHud.muted ? "Tắt" : `${pct}%`}</span>` +
+        `</div>`;
+      return;
+    }
     if (timerState) {
       pill.innerHTML =
         `<div class="isl-compact">` +
@@ -1046,6 +1085,25 @@ void safeListen<boolean>("dock:fullscreen-state", (fs) => {
 void safeListen<TabItem[]>("tabs:sync", (next) => {
   tabs = next;
   if (media?.hasSession && !activeAlert && !isDragHovering) render();
+});
+
+void safeListen<{ volume?: number; muted?: boolean }>("audio:sync", (st) => {
+  if (typeof st?.volume !== "number") return;
+  const sig = `${Math.round(st.volume)}|${Boolean(st.muted)}`;
+  if (!lastAudioHudSig) {
+    lastAudioHudSig = sig;
+    return;
+  }
+  if (sig !== lastAudioHudSig) {
+    lastAudioHudSig = sig;
+    showLiveHud("volume", st.volume, Boolean(st.muted));
+  }
+});
+
+void safeListen<number>("brightness:sync", (pct) => {
+  if (typeof pct === "number") {
+    showLiveHud("brightness", pct, false);
+  }
 });
 
 void safeListen<{ mic?: string[]; cam?: string[] }>("privacy:in-use", (p) => {

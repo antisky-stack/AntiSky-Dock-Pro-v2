@@ -771,3 +771,45 @@ html, body {
   background: #30d158;
   box-shadow: 0 0 8px rgba(48, 209, 88, 0.85);
 }
+
+
+/* Live Volume & Brightness Glass HUD on Dynamic Island */
+.isl-hud-pill {
+  gap: 8px;
+}
+
+.isl-hud-ico {
+  font-size: 13.5px;
+  line-height: 1;
+  flex: none;
+}
+
+.isl-hud-bar {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+
+.isl-hud-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #5eead4);
+  transition: width 0.14s ease-out;
+}
+
+.isl-hud-fill.sun {
+  background: linear-gradient(90deg, #fbbf24, #fde047);
+}
+
+.isl-hud-val {
+  font-size: 11px;
+  font-weight: 700;
+  color: #f1f5f9;
+  font-variant-numeric: tabular-nums;
+  min-width: 28px;
+  text-align: right;
+  flex: none;
+}

@@ -10,13 +10,14 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.5.7";
+export const APP_VERSION = "2.5.8";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🎨 Giao diện Cài đặt Ocean-Slate mới, Spotlight tìm toàn diện & Tách phím Alt+P (v2.5.7)",
-  "- **Thiết kế lại toàn bộ Cài đặt & 2 trang Studio (Depth Studio + Widget Studio):** Tông Ocean-Slate sâu hiện đại, màu nhấn động theo từng mục, thanh tìm kiếm nhanh trên header, phân nhóm Sub-Tabs gọn gàng, khung xem trước thanh Dock trực tiếp (Live Stage), thanh trượt gradient và gom nhóm Model Gemini theo họ (Flash / Gemini 4 / Omni / Banana).",
-  "- **Nâng cấp Spotlight (`Alt+Space`) tìm được Antigravity và hàng trăm ứng dụng khác:** Quét thêm `%LOCALAPPDATA%\\Programs`, Registry `App Paths` + `Uninstall` (`HKCU`/`HKLM`/`WOW6432Node`) và các app Windows cơ bản; hỗ trợ tìm kiếm thông minh theo viết tắt (`vsc`) và chịu lỗi gõ nhầm (`antigavity` → `Antigravity IDE`).",
-  "- **Sửa xung đột phím `Alt+P`:** Giữ `Alt+P` cho **Chấm mã màu màn hình** và tự động chuyển **Phát / Dừng nhạc** sang **`Alt+Shift+P`** (tự cập nhật luôn từ file cấu hình cũ).",
+  "### ✨ Khôi phục Hover nhô icon khi mở Preview/Folder, HUD Âm lượng/Độ sáng Island & Badge thông báo (v2.5.8)",
+  "- **Khôi phục giữ icon phóng to & nhô lên phía trên Dock khi mở Live Preview / Folder (`pro2-bar.ts`):** Giữ trạng thái phóng đại `pinnedHoverX` tự nhiên kèm mở rộng `SetWindowRgn` đúng theo chiều cao nhô lên (không bị cắt đỉnh icon) và thu gọn ngay khi đóng popup.",
+  "- **HUD Âm lượng & Độ sáng kính mờ trên Dynamic Island:** Tự hiện thanh kính + % ngay đỉnh màn hình trong 1.8s mỗi khi tăng/giảm âm lượng hoặc độ sáng.",
+  "- **Badge đỏ đếm tin nhắn chưa đọc kiểu macOS trên icon Dock:** Tự bắt số chưa đọc `(3)`, `[5]` từ Zalo, Discord, Messenger, Telegram…",
+  "- **Chuột giữa trên icon Dock để mở cửa sổ mới (New Instance)** kèm hiệu ứng nhún + dọn gọn hơn 100 dòng CSS trùng trong `settings-pro.css`.",
 ].join("\n");
 
 export interface NavGroup {

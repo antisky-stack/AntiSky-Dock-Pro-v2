@@ -1,10 +1,13 @@
-## 🎨 Giao diện Cài đặt Ocean-Slate mới, Spotlight tìm toàn diện & Tách phím Alt+P (v2.5.7)
+## ✨ Khôi phục Hover nhô icon khi mở Preview/Folder, HUD Âm lượng/Độ sáng Island & Badge thông báo (v2.5.8)
 
-- **Thiết kế lại toàn bộ cửa sổ Cài đặt & đồng bộ 2 trang Studio (`Depth Effect Studio` + `Widget Studio`):**
-  - Giao diện nền Ocean-Slate (`#061016` / `#0c1d27` / `#122a36`) với thanh nhấn động `--ac` theo từng tab & sub-tab.
-  - Bổ sung thanh tìm kiếm nhanh trên header, phân nhóm Sub-Tabs cố định, khung xem trước thanh Dock trực tiếp (Live Stage), thanh trượt gradient và gom nhóm Model Gemini theo họ (`Flash` · `Gemini 4` · `Omni` · `Banana` · `Khác`).
-- **Nâng cấp Quick Launcher (`Alt+Space`) tìm được Antigravity và nhiều app hơn:**
-  - Mở rộng quét sang `%LOCALAPPDATA%\Programs`, Registry `App Paths` + `Uninstall` (`HKCU`/`HKLM`/`WOW6432Node`) và các công cụ hệ thống Windows cơ bản.
-  - Thêm thuật toán xếp hạng Fuzzy Search hỗ trợ viết tắt (`vsc` → *Visual Studio Code*) và chịu lỗi gõ nhầm 1–2 ký tự (`antigavity` → *Antigravity IDE*, áp dụng cho cả game Steam).
-- **Sửa xung đột phím tắt `Alt+P`:**
-  - Giữ `Alt+P` cho **Chấm mã màu màn hình** và tách **Phát / Dừng nhạc** sang **`Alt+Shift+P`** (tự động migrate cho file `state.json` cũ).
+- **Khôi phục hiệu ứng giữ icon nhô lên phía trên Dock khi mở Live Preview / Folder:**
+  - Mang lại `pinnedHoverX` + `isHoverHeldByOverlay()` để icon đang chọn giữ trạng thái phóng to & nhô cao mượt mà trong lúc rê chuột lên khung Preview hoặc Folder.
+  - Mở rộng `SetWindowRgn` khớp chiều cao nhô lên trong lúc Preview/Folder mở (không cắt đỉnh icon) và co gọn ngay khi đóng popup.
+- **HUD Âm lượng & Độ sáng kính mờ trên Dynamic Island:**
+  - Tự trượt hiện thanh tiến trình kính + % ngay đỉnh màn hình trong 1.8s mỗi khi thay đổi âm lượng hoặc độ sáng, sau đó tự thu gọn mượt.
+- **Badge đỏ đếm tin nhắn chưa đọc kiểu macOS trên icon Dock:**
+  - Tự nhận diện số chưa đọc `(3)`, `[5]` từ Zalo, Discord, Messenger, Telegram… và hiển thị chấm đỏ sắc nét góc trên phải icon.
+- **Chuột giữa trên icon Dock để mở cửa sổ mới (New Instance):**
+  - Bấm chuột giữa vào bất kỳ ứng dụng nào trên thanh Dock để mở thêm cửa sổ mới kèm hiệu ứng nhún.
+- **Dọn gọn CSS cài đặt:**
+  - Gộp bảng màu Ocean-Slate thẳng vào quy tắc gốc trong `settings-pro.css`, giảm hơn 100 dòng CSS trùng lặp & `!important`.

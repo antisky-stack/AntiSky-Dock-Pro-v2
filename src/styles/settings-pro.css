@@ -1,12 +1,12 @@
-/* antiSky Dock Pro 2 — Wide 2-Column macOS/VisionOS Settings Redesign */
+/* antiSky Dock Pro 2 — Ocean-Slate Modern Settings & Studios */
 html,
 body {
   margin: 0;
   height: 100%;
   background: transparent;
   overflow: hidden;
-  font: 13.5px/1.42 "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
-  color: #eef1f7;
+  font: 13.5px/1.45 "Be Vietnam Pro", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: #eaf7fb;
 }
 
 .set-wrap {
@@ -22,9 +22,9 @@ body {
   max-width: none !important;
   max-height: none !important;
   border-radius: 18px !important;
-  background: #0d1017 !important;
+  background: #061016 !important;
   backdrop-filter: none !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid #2b4b5a !important;
   box-shadow: none !important;
   display: flex;
   flex-direction: column;
@@ -32,68 +32,58 @@ body {
 }
 
 .set-head {
-  height: 58px;
+  height: 62px;
   flex: none;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 18px 0 22px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-  background: #10141e !important;
+  padding: 0 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: #0c1d27;
   cursor: move;
   user-select: none;
 }
 
 .sp-logo {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #4cc2ff, #7a6bff);
   display: grid;
   place-items: center;
   color: #fff;
-  box-shadow: 0 6px 16px rgba(76, 194, 255, 0.35);
   flex: none;
-}
-.sp-logo svg {
-  width: 17px;
-  height: 17px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.9;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .set-head strong {
-  font-size: 15px;
+  font-size: 16.5px;
   font-weight: 700;
   letter-spacing: -0.01em;
+  color: #eaf7fb;
 }
 
 .sp-bdg {
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 800;
   letter-spacing: 0.08em;
-  color: #8fd8ff;
-  background: #13304a;
-  padding: 3px 8px;
-  border-radius: 20px;
+  color: var(--ac, #35d0ff);
+  background: color-mix(in srgb, var(--ac, #35d0ff) 20%, transparent);
+  padding: 2px 9px;
+  border-radius: 8px;
 }
 
 .sp-ver {
-  margin-left: auto;
-  color: #98a2b3;
-  font-size: 12px;
+  margin-left: 4px;
+  color: #93aebb;
+  font-size: 12.5px;
   font-weight: 600;
 }
 
 .set-x {
-  width: 32px !important;
-  height: 32px !important;
-  border-radius: 50% !important;
-  border: 0 !important;
-  background: rgba(255, 255, 255, 0.07) !important;
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  background: rgba(255, 255, 255, 0.06) !important;
   color: #c3cbd8 !important;
   display: grid;
   place-items: center;
@@ -103,6 +93,7 @@ body {
 .set-x:hover {
   background: #ff5a5f !important;
   color: #fff !important;
+  border-color: transparent !important;
 }
 .set-x svg {
   width: 15px;
@@ -117,56 +108,68 @@ body {
   display: flex;
   min-height: 0;
   overflow: hidden;
-  background: #0d1017 !important;
+  background: #0a1820;
 }
 
 .set-nav {
-  width: 222px !important;
+  width: 234px;
   flex: none;
-  padding: 14px 12px !important;
+  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  border-right: 1px solid rgba(255, 255, 255, 0.07) !important;
-  background: #090c12 !important;
+  gap: 3px;
+  border-right: 1px solid rgba(255, 255, 255, 0.09);
+  background: #08161e;
+  overflow-y: auto;
 }
 
 .set-tab {
-  display: flex !important;
+  display: flex;
   align-items: center;
   gap: 11px;
-  padding: 8px 10px !important;
-  border-radius: 13px !important;
-  border: 0 !important;
-  background: transparent !important;
-  color: #a5aebf !important;
+  padding: 6px 8px;
+  border-radius: 14px;
+  border: 0;
+  background: transparent;
+  color: #b9d3df;
   font-weight: 500;
   font-size: 13.5px;
   cursor: pointer;
-  transition: 0.15s;
+  transition: background 0.16s, color 0.16s, box-shadow 0.16s;
   text-align: left;
   width: 100%;
 }
 .set-tab:hover {
-  background: rgba(255, 255, 255, 0.05) !important;
-  color: #fff !important;
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
 }
 .set-tab.on {
-  background: linear-gradient(90deg, rgba(76, 194, 255, 0.2), rgba(109, 125, 255, 0.08)) !important;
-  color: #fff !important;
-  box-shadow: inset 0 0 0 1px rgba(76, 194, 255, 0.26);
+  background: color-mix(in srgb, var(--c, var(--ac, #35d0ff)) 22%, transparent);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: inset 4px 0 var(--c, var(--ac, #35d0ff));
+}
+.set-tab .sp-ic {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  color: var(--c, var(--ac, #35d0ff));
+  background: color-mix(in srgb, var(--c, var(--ac, #35d0ff)) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c, var(--ac, #35d0ff)) 40%, transparent);
 }
 .set-tab.on .sp-ic {
-  background: color-mix(in srgb, var(--c) 26%, transparent);
+  background: var(--c, var(--ac, #35d0ff));
+  color: #06121a;
+  border-color: transparent;
 }
 
 .sp-nav-grp {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: rgba(148, 163, 184, 0.55);
-  padding: 8px 10px 3px;
+  color: #93aebb;
+  padding: 10px 8px 3px;
   user-select: none;
 }
 .sp-nav-grp:first-child {
@@ -2367,43 +2370,7 @@ body {
   --os-mute: #93aebb;
 }
 
-html,
-body {
-  font-family: "Be Vietnam Pro", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif !important;
-  color: var(--os-ink) !important;
-}
-
-.cd,
-#cd.cd {
-  background: var(--os-bg) !important;
-  border: 1px solid var(--os-line) !important;
-  border-radius: 18px !important;
-}
-
-/* Header */
-.set-head {
-  height: 62px !important;
-  background: var(--os-head) !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
-  padding: 0 18px !important;
-  gap: 12px !important;
-}
-
-.set-head strong {
-  font-size: 16.5px !important;
-  font-weight: 700 !important;
-  color: var(--os-ink) !important;
-}
-
-.sp-bdg {
-  font-size: 10.5px !important;
-  font-weight: 800 !important;
-  color: var(--ac) !important;
-  background: color-mix(in srgb, var(--ac) 20%, transparent) !important;
-  padding: 2px 9px !important;
-  border-radius: 8px !important;
-}
-
+/* Header Search Input */
 .sp-q-wrap {
   margin-left: auto;
   flex: 0 1 310px;
@@ -2431,77 +2398,6 @@ body {
 
 .sp-q::placeholder {
   color: var(--os-mute);
-}
-
-.sp-ver {
-  margin-left: 4px !important;
-  color: var(--os-mute) !important;
-  font-size: 12.5px !important;
-}
-
-.set-x {
-  width: 34px !important;
-  height: 34px !important;
-  border-radius: 10px !important;
-  background: rgba(255, 255, 255, 0.06) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
-}
-
-/* Main Grid & Sidebar */
-.set-main {
-  background: var(--os-main) !important;
-}
-
-.set-nav {
-  width: 234px !important;
-  background: var(--os-side) !important;
-  border-right: 1px solid rgba(255, 255, 255, 0.09) !important;
-  padding: 12px !important;
-  gap: 3px !important;
-  overflow-y: auto;
-}
-
-.sp-nav-grp {
-  font-size: 11px !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.06em !important;
-  color: var(--os-mute) !important;
-  padding: 10px 8px 3px !important;
-}
-
-.set-tab {
-  padding: 6px 8px !important;
-  border-radius: 14px !important;
-  color: #b9d3df !important;
-  font-weight: 500 !important;
-  transition: background 0.16s, color 0.16s, box-shadow 0.16s !important;
-}
-
-.set-tab:hover {
-  background: rgba(255, 255, 255, 0.05) !important;
-  color: #fff !important;
-}
-
-.set-tab.on {
-  background: color-mix(in srgb, var(--c, var(--ac)) 22%, transparent) !important;
-  color: #fff !important;
-  font-weight: 700 !important;
-  box-shadow: inset 4px 0 var(--c, var(--ac)) !important;
-}
-
-.set-tab .sp-ic {
-  width: 34px !important;
-  height: 34px !important;
-  border-radius: 11px !important;
-  color: var(--c, var(--ac)) !important;
-  background: color-mix(in srgb, var(--c, var(--ac)) 18%, transparent) !important;
-  border: 1px solid color-mix(in srgb, var(--c, var(--ac)) 40%, transparent) !important;
-}
-
-.set-tab.on .sp-ic {
-  background: var(--c, var(--ac)) !important;
-  color: #06121a !important;
-  border-color: transparent !important;
 }
 
 .sp-doom-btn {

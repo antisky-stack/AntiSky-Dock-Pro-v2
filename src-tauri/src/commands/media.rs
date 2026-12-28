@@ -170,10 +170,12 @@ pub async fn get_brightness() -> u32 {
 }
 
 #[tauri::command]
-pub async fn set_brightness(percent: u32) -> Result<u32, String> {
-    tauri::async_runtime::spawn_blocking(move || win::brightness::set_brightness(percent))
+pub async fn set_brightness(app: AppHandle, percent: u32) -> Result<u32, String> {
+    let val = tauri::async_runtime::spawn_blocking(move || win::brightness::set_brightness(percent))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())??;
+    let _ = app.emit("brightness:sync", val);
+    Ok(val)
 }
 
 #[tauri::command]
@@ -184,12 +186,18 @@ pub async fn list_brightness_monitors() -> Vec<win::brightness::MonitorBrightnes
 }
 
 #[tauri::command]
-pub async fn set_monitor_brightness(monitor_id: String, percent: u32) -> Result<u32, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+pub async fn set_monitor_brightness(
+    app: AppHandle,
+    monitor_id: String,
+    percent: u32,
+) -> Result<u32, String> {
+    let val = tauri::async_runtime::spawn_blocking(move || {
         win::brightness::set_monitor_brightness(&monitor_id, percent)
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())??;
+    let _ = app.emit("brightness:sync", val);
+    Ok(val)
 }
 
 #[tauri::command]

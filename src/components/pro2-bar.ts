@@ -136,6 +136,7 @@ export class Pro2Bar {
   private hitRegionTimer = 0;
   private lastHitSig = "";
   private isCenterHovered = false;
+  private pinnedHoverX: number | null = null;
   private shrinkRgnTimer = 0;
   private activePreviewIdx: number | null = null;
   private morphingUntil = 0;
@@ -203,7 +204,7 @@ export class Pro2Bar {
         this.previewHwnd = null;
         this.previewHovered = false;
         this.setPreviewHighlight(null);
-        if (!this.centerPill.matches(":hover")) {
+        if (!this.centerPill.matches(":hover") && !this.isHoverHeldByOverlay()) {
           this.resetCenterHover(true);
         }
         return;
@@ -216,7 +217,7 @@ export class Pro2Bar {
           this.lastClosedPopup = { key: this.openPopupKey, at: Date.now() };
           this.openPopupKey = null;
           this.setPreviewHighlight(null);
-          if (!this.centerPill.matches(":hover")) {
+          if (!this.centerPill.matches(":hover") && !this.isHoverHeldByOverlay()) {
             this.resetCenterHover(true);
           }
         }
@@ -324,10 +325,20 @@ export class Pro2Bar {
     });
     document.addEventListener("pointerdown", (e) => {
       const target = e.target as HTMLElement | null;
-      if (!target?.closest("#p2-left, #p2-center, #p2-right") && this.isCenterHovered) {
+      if (
+        !target?.closest("#p2-left, #p2-center, #p2-right") &&
+        (this.isCenterHovered || this.isHoverHeldByOverlay())
+      ) {
         this.resetCenterHover(true);
       }
     });
+  }
+
+  private isHoverHeldByOverlay(): boolean {
+    return (
+      this.previewHwnd !== null ||
+      Boolean(this.openPopupKey && this.openPopupKey.startsWith("folder:"))
+    );
   }
 
   private setPreviewHighlight(appIdx: number | null, folderId?: string): void {
@@ -346,21 +357,31 @@ export class Pro2Bar {
     }
   }
 
-  private resetCenterHover(immediate = false): void {
+  private resetCenterHover(force = false): void {
     window.clearTimeout(this.centerHoverWatchdog);
     window.clearTimeout(this.shrinkRgnTimer);
     window.cancelAnimationFrame(this.magRaf);
+    if (!force && this.isHoverHeldByOverlay() && this.pinnedHoverX !== null) {
+      // Keep the hovered icon lifted cleanly above the Dock while user interacts with Live Preview / Folder
+      this.tipEl.classList.remove("show");
+      this.applyMagnification(this.pinnedHoverX, true);
+      this.isCenterHovered = false;
+      this.syncHitRegionsNow();
+      return;
+    }
+    this.pinnedHoverX = null;
     this.applyMagnification(null);
-    if (!this.isCenterHovered) return;
-    if (immediate) {
+    if (!this.isCenterHovered) {
+      this.syncHitRegionsNow();
+      return;
+    }
+    if (force) {
       this.isCenterHovered = false;
       this.syncHitRegionsNow();
     } else {
-      // Wait 125ms for icon spring-down to settle inside the pill before tightening SetWindowRgn
-      // so the icon is NEVER sliced mid-animation AND never leaves a dead zone above the Dock!
       this.shrinkRgnTimer = window.setTimeout(() => {
         this.shrinkRgnTimer = 0;
-        if (!this.centerPill.matches(":hover")) {
+        if (!this.centerPill.matches(":hover") && !this.isHoverHeldByOverlay()) {
           this.isCenterHovered = false;
           this.syncHitRegionsNow();
         }
@@ -590,10 +611,11 @@ export class Pro2Bar {
         r: 28,
       };
       const rects = [capsuleRect];
-      if (this.isCenterHovered) {
+      const needHeadroom = this.isCenterHovered || this.isHoverHeldByOverlay();
+      if (needHeadroom) {
         const cr = this.centerPill.getBoundingClientRect();
         if (cr.width >= 10) {
-          const sidePad = 48;
+          const sidePad = this.isCenterHovered ? 48 : 18;
           if (isTopEdge) {
             const topY = Math.max(0, Math.floor(cr.top - 4));
             const botY = Math.min(Math.ceil(window.innerHeight), Math.ceil(cr.bottom + hoverHeadroom));
@@ -629,14 +651,15 @@ export class Pro2Bar {
     if (cr.width < 10) return;
 
     const shadowPad = 8;
-    const extraHead = this.isCenterHovered ? hoverHeadroom : 0;
+    const heldByOverlay = this.isHoverHeldByOverlay();
+    const extraHead = this.isCenterHovered || heldByOverlay ? hoverHeadroom : 0;
     const centerTop = isTopEdge
       ? Math.max(0, Math.floor(cr.top - shadowPad))
       : Math.max(0, Math.floor(cr.top - Math.max(shadowPad, extraHead)));
     const centerBottom = isTopEdge
       ? Math.min(Math.ceil(window.innerHeight), Math.ceil(cr.bottom + Math.max(shadowPad, extraHead)))
       : Math.ceil(cr.bottom + shadowPad + 4);
-    const centerSidePad = this.isCenterHovered ? 48 : shadowPad;
+    const centerSidePad = this.isCenterHovered ? 48 : heldByOverlay ? 18 : shadowPad;
 
     const rects = [
       {
@@ -856,6 +879,29 @@ export class Pro2Bar {
     return Boolean(app.windows?.some((w) => this.flashingHwnds.has(w.hwnd)));
   }
 
+  private getAppUnreadCount(app: DockAppEntry): number {
+    if (!app.running) return 0;
+    let best = 0;
+    const titles: string[] = [];
+    if (Array.isArray(app.windows)) {
+      for (const w of app.windows) {
+        if (w.title) titles.push(w.title);
+      }
+    }
+    if (app.name) titles.push(app.name);
+    for (const raw of titles) {
+      const m = raw.match(/^\s*(?:[•·*]\s*)?[([ ]?\((\d{1,3})\+?\)\s+\S|^\s*\[(\d{1,3})\+?\]\s+\S/);
+      const numStr = m?.[1] || m?.[2];
+      if (numStr) {
+        const n = Number(numStr);
+        if (Number.isFinite(n) && n > 0 && n <= 999) {
+          best = Math.max(best, n);
+        }
+      }
+    }
+    return best;
+  }
+
   private renderCenterPill(): void {
     // Prune stale flashing HWNDs for apps that are now active or closed
     if (this.flashingHwnds.size > 0) {
@@ -890,8 +936,13 @@ export class Pro2Bar {
           ? `<img src="${app.iconDataUrl}" alt="" />`
           : `<div class="pro2-app-fallback">${esc((app.name || "A").slice(0, 2).toUpperCase())}</div>`;
         const dot = app.running ? `<i class="pro2-app-dot"></i>` : "";
+        const unread = this.getAppUnreadCount(app);
+        const unreadBadge =
+          unread > 0
+            ? `<span class="pro2-unread-badge" title="${unread} thông báo chưa đọc">${unread > 99 ? "99+" : unread}</span>`
+            : "";
         const winBadge =
-          app.windowCount > 1
+          unread === 0 && app.windowCount > 1
             ? `<span class="pro2-win-cnt" title="${app.windowCount} cửa sổ đang mở">${app.windowCount}</span>`
             : "";
         const isAttn = this.isAppFlashing(app);
@@ -899,6 +950,7 @@ export class Pro2Bar {
         return (
           `<button type="button" class="pro2-app-item${app.active ? " active" : ""}${isAttn ? " pro2-attn" : ""}${isLaunching ? " pro2-launching" : ""}" data-app-idx="${origIdx}" data-tip="${esc(app.name)}">` +
           ico +
+          unreadBadge +
           winBadge +
           dot +
           `</button>`
@@ -937,6 +989,9 @@ export class Pro2Bar {
       foldersHtml +
       `<span class="pro2-sep"></span>` +
       `<button type="button" class="pro2-app-item pro2-trash-btn" data-p2="trash" data-tip="Recycle Bin">${TRASH_SVG}</button>`;
+    if (this.isHoverHeldByOverlay() && this.pinnedHoverX !== null) {
+      this.applyMagnification(this.pinnedHoverX, true);
+    }
     if (this.activePreviewIdx !== null) {
       this.setPreviewHighlight(this.activePreviewIdx);
     }
@@ -1094,7 +1149,7 @@ export class Pro2Bar {
     this.openPopupKey = null;
     this.setPreviewHighlight(null);
     void safeInvoke("hide_window", { label: "contextmenu" });
-    if (!this.centerPill.matches(":hover")) {
+    if (!this.centerPill.matches(":hover") && !this.isHoverHeldByOverlay()) {
       this.resetCenterHover(true);
     }
   }
@@ -1120,7 +1175,7 @@ export class Pro2Bar {
       this.previewHwnd = null;
       this.setPreviewHighlight(null);
       void hideTabPreview();
-      if (!this.centerPill.matches(":hover")) {
+      if (!this.centerPill.matches(":hover") && !this.isHoverHeldByOverlay()) {
         this.resetCenterHover(true);
       }
     }, delayMs);
@@ -1176,7 +1231,9 @@ export class Pro2Bar {
         const r = btn.getBoundingClientRect();
         const centerX = Math.round(r.left + r.width / 2);
         this.previewHwnd = targetHwnd;
+        this.pinnedHoverX = centerX;
         this.setPreviewHighlight(Number(btn.dataset.appIdx));
+        this.syncHitRegionsNow();
         this.tipEl.classList.remove("show");
         if (wins.length > 1) {
           const stableWins = [...wins].sort((a, b) => a.hwnd - b.hwnd).slice(0, 4);
@@ -1256,6 +1313,28 @@ export class Pro2Bar {
       { passive: false }
     );
 
+    // Middle-click on any Dock app icon opens a brand-new instance (just like Windows Taskbar!)
+    this.centerPill.addEventListener("mousedown", (e) => {
+      if (e.button === 1 && (e.target as HTMLElement | null)?.closest("[data-app-idx]")) {
+        e.preventDefault();
+      }
+    });
+    this.centerPill.addEventListener("auxclick", (e) => {
+      if (e.button !== 1) return;
+      const target = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-app-idx]");
+      if (!target) return;
+      const app = this.apps[Number(target.dataset.appIdx)];
+      if (!app?.path) return;
+      e.preventDefault();
+      this.launchingAppIds.add(app.id);
+      target.classList.add("pro2-launching");
+      window.setTimeout(() => {
+        this.launchingAppIds.delete(app.id);
+        target.classList.remove("pro2-launching");
+      }, 650);
+      void activateApp(null, app.path);
+    });
+
     // Center Pill App & Folder Clicks & Right-Click Context Menu
     this.centerPill.addEventListener("click", (e) => {
       if (this.suppressAppClick) {
@@ -1285,8 +1364,10 @@ export class Pro2Bar {
           const r = target.getBoundingClientRect();
           const centerX = Math.round(r.left + r.width / 2);
           this.openPopupKey = fKey;
+          this.pinnedHoverX = centerX;
           this.setPreviewHighlight(null, folder.id);
-          this.resetCenterHover();
+          this.applyMagnification(centerX, true);
+          this.syncHitRegionsNow();
           const enriched = {
             ...folder,
             mode: "view",
