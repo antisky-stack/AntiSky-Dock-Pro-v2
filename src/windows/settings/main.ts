@@ -324,7 +324,7 @@ const SUB_TABS: Record<SettingsTab, SubTabDef[]> = {
   ],
   apps: [
     { label: "Ghim & đã quét", ico: "🔍", match: (el, _, t) => el.id === "ap-grid" || /ghim ứng dụng|thêm ứng dụng|ứng dụng & game đã quét|bấm vào ứng dụng/i.test(t) },
-    { label: "Nhóm ứng dụng", ico: "📁", match: (_, __, t) => /thư mục ứng dụng|app stacks/i.test(t) },
+    { label: "Nhóm ứng dụng", ico: "📁", match: (el, _, t) => el.dataset.sub === "folders" || /thư mục ứng dụng|app stacks/i.test(t) },
   ],
   shortcuts: [
     { label: "Có sẵn", ico: "⌨️", match: (_, __, t) => /phím tắt hệ thống có sẵn/i.test(t) },
@@ -360,7 +360,7 @@ const STAGE_BG: Record<string, string> = {
 function renderLiveDockStage(): string {
   if (activeTab !== "pro2" && activeTab !== "horiz") return "";
   const isSplit = S.widthMode !== "full";
-  const bg = STAGE_BG[S.th] || "linear-gradient(150deg,#123f55,#6d4c41)";
+  const bg = STAGE_BG[S.th] || "radial-gradient(70% 120% at 20% 0,#5a3fd0aa,transparent),radial-gradient(70% 120% at 90% 100%,#0e8fd0aa,transparent),linear-gradient(160deg,#16213f,#0b1020)";
   const col = S.dockBgColor && /^#[0-9a-f]{6}$/i.test(S.dockBgColor) ? S.dockBgColor : "#0b3040";
   const alpha = S.backdropMode === "solid" ? 94 : Math.max(18, Math.min(96, S.dockOpacity ?? 56));
   const blurPx = S.backdropMode === "solid" ? 0 : Math.max(0, Math.min(40, S.blur ?? 24));
@@ -372,7 +372,12 @@ function renderLiveDockStage(): string {
       ? `<div class="sp-stage-pill" id="sp-stage-pill"${S.dynamicIsland ? "" : " hidden"}>✨ Đang phát · antiSky Dock Pro 2</div>`
       : "") +
     `<div class="sp-stage-dock${isSplit ? " split" : ""}" id="sp-stage-dock" style="background:color-mix(in srgb,${col} ${alpha}%,transparent);backdrop-filter:blur(${blurPx}px);--st-s:${icSz}px;--st-r:${icRad}px">` +
-    `<span class="sp-st-ic">🔍</span><span class="sp-st-ic">🖥️</span><span class="sp-st-ic">🎵</span><span class="sp-st-ic">🎮</span><span class="sp-st-ic">📁</span>` +
+    `<span class="sp-st-ic" style="background:linear-gradient(145deg,#ffd166,#ef476f)">🌐</span>` +
+    `<span class="sp-st-ic" style="background:linear-gradient(145deg,#4cc2ff,#1b6fd6)">💻</span>` +
+    `<span class="sp-st-ic" style="background:linear-gradient(145deg,#ff7ab6,#d6246e)">🎵</span>` +
+    `<span class="sp-st-ic" style="background:linear-gradient(145deg,#ff5a5f,#b3121f)">🎮</span>` +
+    `<span class="sp-st-ic" style="background:linear-gradient(145deg,#ffb454,#f06a1a)">☁️</span>` +
+    `<span class="sp-st-ic" style="background:linear-gradient(145deg,#2dd4bf,#0e7c86)">📁</span>` +
     `</div></div>`
   );
 }
@@ -449,7 +454,12 @@ function applySubTabsAndFilter(bodyEl: HTMLElement): void {
     let owner = subs.findIndex((s) => s.match(el, idx, headText));
     if (owner < 0) owner = lastMatchedSub;
     else lastMatchedSub = owner;
-    el.hidden = owner !== safeSub;
+    // In Apps -> "Nhóm ứng dụng", reveal the app picker below when a folder is selected to add apps into it
+    if (activeTab === "apps" && safeSub === 1 && activeFolderId && el.dataset.sub === "pin") {
+      el.hidden = false;
+    } else {
+      el.hidden = owner !== safeSub;
+    }
   });
 }
 
@@ -581,6 +591,7 @@ cd.addEventListener("click", (e) => {
   const subBtn = target?.closest<HTMLElement>("[data-subtab]");
   if (subBtn?.dataset.subtab !== undefined) {
     activeSubTab = Number(subBtn.dataset.subtab) || 0;
+    if (activeTab === "apps" && activeSubTab === 0) activeFolderId = "";
     settingsSearch = "";
     drawS(true);
     return;

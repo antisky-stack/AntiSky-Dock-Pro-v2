@@ -107,7 +107,7 @@ pub fn toggle_settings_window(app: AppHandle, open: Option<bool>) -> Result<(), 
     std::thread::spawn(move || {
         if let Ok(_win) = WebviewWindowBuilder::new(&app_c, "settings", WebviewUrl::App("settings.html".into()))
             .title("Cài đặt dock")
-            .inner_size(1120.0, 750.0)
+            .inner_size(1240.0, 820.0)
             .center()
             .decorations(false)
             .transparent(true)

@@ -14,18 +14,18 @@ export function renderSystemTab(ctx: SystemTabContext): string {
 
   return (
     `<div class="sp-ph"><span class="sp-ic" style="--c:#ffb454">🖥️</span><div><h1>Hệ thống & Game</h1><p>Taskbar Windows, chế độ Chơi game, tiện ích nhanh, màn hình & khởi động</p></div></div>` +
-    `<div class="sp-g2"><section class="sp-card"><h3>Thanh Taskbar Windows</h3>` +
+    `<section class="sp-card"><h3>Thanh Taskbar Windows</h3>` +
     spTg(S, "replaceTaskbar", "🖥️", "#4cc2ff", "Thay thế hoàn toàn", "Ẩn Taskbar + giữ chỗ AppBar") +
     spTg(S, "autoHideFullscreen", "🎮", "#4ade80", "Tự ẩn dock khi chơi game / xem phim") +
     spRow("🛡️", "#ff7070", "Phím cứu hộ", `<kbd>Ctrl+Alt+Shift+T</kbd>`, `<button class="sb" data-rtb="1">↻ Khôi phục Taskbar</button>`) +
     `</section>` +
-    `<section class="sp-card"><h3>1-Click & tiện ích nhanh</h3><div class="sp-qts">` +
-    `<div class="sp-qt w"><div class="sp-qh"><span class="sp-ic" style="--c:#ffb454">⚡</span><kbd>Alt+G</kbd></div><b>Chuyển nhanh Profile</b><small>Tự động đổi khi vào game</small><div class="sp-qb"><div class="sp-seg"><button class="sb${(S.activeProfile || "work") === "work" ? " on" : ""}" data-prof="work">💼 Làm việc</button><button class="sb${S.activeProfile === "game" ? " on" : ""}" data-prof="game">🎮 Chơi game</button></div></div></div>` +
-    `<div class="sp-qt"><div class="sp-qh"><span class="sp-ic" style="--c:#4cc2ff">🖥️</span><kbd>Alt+D</kbd></div><b>Icon ngoài Desktop</b><div class="sp-qb"><button class="sb${!desktopIconsOn ? " on" : ""}" data-desk-ico="1">${desktopIconsOn ? "🙈 Ẩn icon" : "👁️ Hiện lại"}</button></div></div>` +
+    `<section class="sp-card"><h3>1-Click & tiện ích nhanh</h3><div class="sp-qts sp-qts-4">` +
+    `<div class="sp-qt w"><div class="sp-qts-prof-meta"><span class="sp-ic" style="--c:#ffb454">⚡</span><div><b>Chuyển nhanh Profile <kbd>Alt+G</kbd></b><small>Tự động đổi khi vào game</small></div></div><div class="sp-qb"><div class="sp-seg"><button class="sb${(S.activeProfile || "work") === "work" ? " on" : ""}" data-prof="work">💼 Làm việc</button><button class="sb${S.activeProfile === "game" ? " on" : ""}" data-prof="game">🎮 Chơi game</button></div></div></div>` +
+    `<div class="sp-qt"><div class="sp-qh"><span class="sp-ic" style="--c:#4cc2ff">🖥️</span><kbd>Alt+D</kbd></div><b>Icon ngoài Desktop</b><small>Ẩn / hiện nhanh</small><div class="sp-qb"><button class="sb${!desktopIconsOn ? " on" : ""}" data-desk-ico="1">${desktopIconsOn ? "🙈 Ẩn icon" : "👁️ Hiện lại"}</button></div></div>` +
     `<div class="sp-qt"><div class="sp-qh"><span class="sp-ic" style="--c:#2dd4bf">📸</span><kbd>Alt+S</kbd></div><b>Chụp màn hình</b><small>Kiểu Lightshot</small><div class="sp-qb"><button class="sb" data-snip="1">Chụp ngay</button></div></div>` +
     `<div class="sp-qt"><div class="sp-qh"><span class="sp-ic" style="--c:#ff7ab6">🎨</span><kbd>Alt+P</kbd></div><b>Chấm mã màu</b><small>Lấy màu bất kỳ</small><div class="sp-qb"><button class="sb" data-pick="1">Chấm màu</button></div></div>` +
-    `<div class="sp-qt"><div class="sp-qh"><span class="sp-ic" style="--c:#b794ff">🔍</span><kbd>Alt+Space</kbd></div><b>Tìm / Dịch / Chat AI</b><div class="sp-qb"><button class="sb" data-ln="1">Mở thử</button></div></div>` +
-    `</div></section></div>` +
+    `<div class="sp-qt"><div class="sp-qh"><span class="sp-ic" style="--c:#b794ff">🔍</span><kbd>Alt+Space</kbd></div><b>Tìm / Dịch / Chat AI</b><small>Spotlight nhanh</small><div class="sp-qb"><button class="sb" data-ln="1">Mở thử</button></div></div>` +
+    `</div></section>` +
     `<section class="sp-card sp-two"><h3>Màn hình & Khởi động</h3>` +
     spRow(
       "🖥️",

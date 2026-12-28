@@ -4,14 +4,6 @@ import { spRow, spTg, TH } from "../ui-helpers";
 export function renderAppearanceTab(S: DockSettings): string {
   return (
     `<div class="sp-ph"><span class="sp-ic" style="--c:#4cc2ff">🎨</span><div><h1>Giao diện</h1><p>Chủ đề, kính mờ, Dynamic Island và tùy biến CSS</p></div></div>` +
-    `<div class="sp-wp"><div class="sp-isl"><i></i>Đang phát · antiSky Dock Pro 2<em></em></div>` +
-    `<div class="sp-dock-pv">` +
-    `<span class="sp-ai" style="--a:#ffd166;--b:#ef476f">🌐</span>` +
-    `<span class="sp-ai" style="--a:#4cc2ff;--b:#1b6fd6">💻</span>` +
-    `<span class="sp-ai" style="--a:#ff7ab6;--b:#d6246e">🎵</span>` +
-    `<span class="sp-ai" style="--a:#ff5a5f;--b:#b3121f">🎮</span>` +
-    `<span class="sp-ai" style="--a:#2dd4bf;--b:#0e7c86">📁</span>` +
-    `</div></div>` +
     `<div class="sp-g2"><div class="sp-col">` +
     `<section class="sp-card"><h3>Kiểu thanh Dock</h3>` +
     spTg(S, "pro2UnifiedBar", "🧩", "#b794ff", "Gom 3 cụm thành 1 thanh liền mạch", "Cân đối hai bên ngoài Desktop") +
@@ -22,13 +14,7 @@ export function renderAppearanceTab(S: DockSettings): string {
         `<button type="button" class="sp-tile${S.th === t[0] ? " on" : ""}" data-th="${t[0]}"><em style="background:${t[2]}"><b></b></em>${t[1]}</button>`
     ).join("") +
     `</div></section>` +
-    `<section class="sp-card"><h3>Kính & hiệu ứng</h3>` +
-    spTg(S, "lg", "💧", "#2dd4bf", "Liquid glass", "Mờ viền sáng, ánh sáng theo chuột") +
-    spTg(S, "dynamicWallpaperAccent", "🎨", "#ff7ab6", "Màu nhấn theo hình nền Windows") +
-    spTg(S, "adaptiveGlass", "💎", "#4cc2ff", "Adaptive Glass", "Mờ đục khi mở cửa sổ phóng to") +
-    spTg(S, "audioVisualizer", "🎵", "#b794ff", "Sóng nhạc WASAPI thật", "Theo âm thanh hệ thống") +
-    spTg(S, "hideShortcutArrow", "🚫", "#ffb454", "Ẩn mũi tên shortcut (↗) trên icon", "Tự lấy icon gốc sắc nét cho app/game") +
-    `</section></div><div class="sp-col">` +
+    `</div><div class="sp-col">` +
     `<section class="sp-card"><h3>Nền thanh Dock</h3>` +
     spRow(
       "🪟",
@@ -68,6 +54,13 @@ export function renderAppearanceTab(S: DockSettings): string {
       "",
       `<div class="sp-rg"><b class="val-pill" id="l3">${S.blur}px</b><input type="range" min="0" max="40" value="${S.blur}" data-r="blur"></div>`
     ) +
+    `</section></div></div>` +
+    `<section class="sp-card sp-two"><h3>Kính & hiệu ứng</h3>` +
+    spTg(S, "lg", "💧", "#2dd4bf", "Liquid glass", "Mờ viền sáng, ánh sáng theo chuột") +
+    spTg(S, "dynamicWallpaperAccent", "🎨", "#ff7ab6", "Màu nhấn theo hình nền Windows") +
+    spTg(S, "adaptiveGlass", "💎", "#4cc2ff", "Adaptive Glass", "Mờ đục khi mở cửa sổ phóng to") +
+    spTg(S, "audioVisualizer", "🎵", "#b794ff", "Sóng nhạc WASAPI thật", "Theo âm thanh hệ thống") +
+    spTg(S, "hideShortcutArrow", "🚫", "#ffb454", "Ẩn mũi tên shortcut (↗) trên icon", "Tự lấy icon gốc sắc nét cho app/game") +
     `</section>` +
     `<section class="sp-card"><h3>Dynamic Island</h3>` +
     spTg(S, "dynamicIsland", "✨", "#b794ff", "Đảo động trên đỉnh màn hình") +
@@ -79,11 +72,11 @@ export function renderAppearanceTab(S: DockSettings): string {
       : "") +
     `</section>` +
     `<section class="sp-card"><h3>Tùy biến nâng cao (Custom CSS & Theme)</h3>` +
-    `<textarea id="custom-css-inp" class="sp-in sp-ta" rows="3" placeholder="/* Dán CSS tùy chỉnh cho Dock */" style="font:11.5px/1.4 ui-monospace,Consolas,monospace">${esc(S.customCss || "")}</textarea>` +
+    `<textarea id="custom-css-inp" class="sp-in sp-ta" rows="5" placeholder="/* Dán CSS tùy chỉnh cho Dock */" style="font:11.5px/1.4 ui-monospace,Consolas,monospace">${esc(S.customCss || "")}</textarea>` +
     `<div class="sp-acts">` +
     `<button class="sb on" data-css-save="1">💾 Áp dụng CSS</button>` +
     `<button class="sb" data-th-exp="1">📤 Xuất Theme</button>` +
     `<button class="sb" data-th-imp="1">📥 Nhập Theme</button>` +
-    `</div></section></div></div>`
+    `</div></section>`
   );
 }

@@ -310,15 +310,21 @@ export class Pro2Bar {
       this.lastHitSig = "";
       this.syncHitRegionsNow();
     });
-    // Instant dead-zone release: if pointer leaves centerPill into transparent headroom above/below Dock,
-    // shrink Win32 SetWindowRgn immediately (0ms) so clicks on apps directly above Dock (e.g. Zalo chat input)
-    // ALWAYS pass through!
+    // Release transparent headroom ONLY when pointer is genuinely outside #p2-center and well above
+    // the lifted/magnified icons (never while hovering an icon or sliding horizontally across lifted icons!).
     document.addEventListener("pointermove", (e) => {
       if (!this.isCenterHovered) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("#p2-center")) return;
       const cr = this.centerPill.getBoundingClientRect();
+      const iconPx = Math.max(32, Math.min(60, this.store.settings.size || 42));
+      const mag = Math.max(1.0, Math.min(1.85, this.store.settings.mag || 1.54));
+      const liftedClearance = Math.ceil(iconPx * (mag - 1) + 28);
       const isTopEdge = this.store.settings.pos === "top";
-      const inTransparentHeadroom = isTopEdge ? e.clientY > cr.bottom + 6 : e.clientY < cr.top - 6;
-      const outsideHoriz = e.clientX < cr.left - 16 || e.clientX > cr.right + 16;
+      const inTransparentHeadroom = isTopEdge
+        ? e.clientY > cr.bottom + liftedClearance
+        : e.clientY < cr.top - liftedClearance;
+      const outsideHoriz = e.clientX < cr.left - 24 || e.clientX > cr.right + 24;
       if (inTransparentHeadroom || outsideHoriz) {
         this.resetCenterHover(true);
       }

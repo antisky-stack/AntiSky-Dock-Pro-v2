@@ -10,14 +10,14 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.5.8";
+export const APP_VERSION = "2.5.9";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### ✨ Khôi phục Hover nhô icon khi mở Preview/Folder, HUD Âm lượng/Độ sáng Island & Badge thông báo (v2.5.8)",
-  "- **Khôi phục giữ icon phóng to & nhô lên phía trên Dock khi mở Live Preview / Folder (`pro2-bar.ts`):** Giữ trạng thái phóng đại `pinnedHoverX` tự nhiên kèm mở rộng `SetWindowRgn` đúng theo chiều cao nhô lên (không bị cắt đỉnh icon) và thu gọn ngay khi đóng popup.",
-  "- **HUD Âm lượng & Độ sáng kính mờ trên Dynamic Island:** Tự hiện thanh kính + % ngay đỉnh màn hình trong 1.8s mỗi khi tăng/giảm âm lượng hoặc độ sáng.",
-  "- **Badge đỏ đếm tin nhắn chưa đọc kiểu macOS trên icon Dock:** Tự bắt số chưa đọc `(3)`, `[5]` từ Zalo, Discord, Messenger, Telegram…",
-  "- **Chuột giữa trên icon Dock để mở cửa sổ mới (New Instance)** kèm hiệu ứng nhún + dọn gọn hơn 100 dòng CSS trùng trong `settings-pro.css`.",
+  "### ✨ Sửa giật hover icon Dock, tìm Antigravity qua Alt+Space & tinh gọn toàn diện giao diện Cài đặt (v2.5.9)",
+  "- **Khắc phục triệt để lỗi giật lên xuống khi rê chuột vào icon Dock (`pro2-bar.ts`):** Bỏ qua reset hover khi con trỏ nằm trên `#p2-center` và tính đúng vùng nhô lên của icon phóng to, mang lại cảm giác hover mượt mà như v2.4.2 mà vẫn giữ click-through vùng trống phía trên Dock.",
+  "- **Tìm Antigravity & ứng dụng ngay lập tức bằng `Alt+Space` (`launcher/main.ts`):** Nạp danh sách app ngay khi khởi tạo, gộp app đang chạy/đã ghim, hỗ trợ fuzzy match cả tiêu đề cửa sổ và ưu tiên hiển thị App/Cửa sổ lên đầu.",
+  "- **Mở rộng cửa sổ Cài đặt (`1240×820`) & sửa triệt để rò rỉ sub-tab (`[hidden]`):** Hết lỗi lưới chọn đồng hồ hiện ở mọi tab Widget, bỏ preview Dock trùng lặp, 3 thẻ Sao lưu/Log/Thông báo full 100% chiều ngang.",
+  "- **Tối ưu bố cục các tab Hệ thống, Ứng dụng, Thanh Dock & Giao diện:** Bỏ khoảng trống thừa cột Taskbar, bỏ thanh cuộn kép ở Ứng dụng và tách gọn từng sub-tab Giao diện không còn hở khoảng trắng.",
 ].join("\n");
 
 export interface NavGroup {

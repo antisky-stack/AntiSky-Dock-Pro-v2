@@ -479,7 +479,174 @@ function buildResults(): void {
     });
   }
 
-  // 3. Open browser tabs (all windows & all browsers!)
+  // 3a. Live Pomodoro / Timer shortcut (`pomo 25`, `timer 10`)
+  const pomoMatch = ql.match(/^(?:pomo|pomodoro|timer|hen gio)(?:\s+(\d+))?$/);
+  if (pomoMatch) {
+    const mins = Math.max(1, Math.min(180, Number(pomoMatch[1]) || 25));
+    out.unshift({
+      title: `⏱️ Bắt đầu đếm ngược ${mins} phút trên Dynamic Island`,
+      sub: "Live Activity Pomodoro · Hết giờ sẽ báo nhắc nghỉ mắt",
+      iconHtml: "⏱️",
+      badge: "Island",
+      run: () => {
+        void safeEmit("settings:update", { dynamicIsland: true });
+        window.setTimeout(() => {
+          void safeEmit("island:timer", { action: "start", minutes: mins, label: `Pomodoro ${mins}p` });
+        }, 120);
+        void toggleLauncherWindow(false);
+      },
+    });
+  }
+
+  // 3b. Liquid Glass Window Switcher (open windows via Alt+W or typing "win"/"sw" or matching title)
+  const wantSwitcher = switcherOnlyMode || ql === "win" || ql === "sw" || ql === "windows";
+  const openWindows: Array<{ app: DockAppEntry; hwnd: number; title: string; active: boolean }> = [];
+  for (const app of runningApps) {
+    if (!app.running) continue;
+    if (app.windows && app.windows.length) {
+      for (const w of app.windows) {
+        openWindows.push({
+          app,
+          hwnd: w.hwnd,
+          title: w.title || app.name,
+          active: Boolean(w.active),
+        });
+      }
+    } else if (app.hwnd) {
+      openWindows.push({
+        app,
+        hwnd: app.hwnd,
+        title: app.name,
+        active: Boolean(app.active),
+      });
+    }
+  }
+  if (openWindows.length && (wantSwitcher || ql)) {
+    const matchedWins = wantSwitcher
+      ? openWindows
+      : openWindows
+          .map((w) => ({
+            w,
+            score: Math.max(
+              scoreAppMatch(ql, w.app.name, w.app.path),
+              scoreAppMatch(ql, w.title, w.app.path)
+            ),
+          }))
+          .filter((x) => x.score > 0)
+          .sort((a, b) => b.score - a.score)
+          .map((x) => x.w);
+    matchedWins.slice(0, wantSwitcher ? 14 : 4).forEach((w) => {
+      out.push({
+        title: w.title.slice(0, 72),
+        sub: `${w.app.name}${w.active ? " · Đang mở hiện tại" : " · Bấm Enter để chuyển sang cửa sổ này"}`,
+        iconHtml: w.app.iconDataUrl ? `<img src="${w.app.iconDataUrl}" alt="" />` : "🪟",
+        badge: w.active ? "Đang dùng" : "Cửa sổ",
+        run: () => {
+          void activateApp(w.hwnd, w.app.path);
+          void toggleLauncherWindow(false);
+        },
+      });
+    });
+    if (switcherOnlyMode) {
+      results = out;
+      selIdx = Math.min(selIdx, Math.max(0, results.length - 1));
+      renderList();
+      return;
+    }
+  }
+
+  // 4. Installed apps (Start Menu + Desktop + %LOCALAPPDATA%\Programs + Registry App Paths & Uninstall + Built-ins)
+  // Also merge any pinned/running dock apps not present in installed list so every known app is searchable!
+  const appPool: InstalledAppEntry[] = [...installed];
+  if (runningApps.length) {
+    const seenPaths = new Set(appPool.map((a) => a.path.toLowerCase()));
+    const seenNames = new Set(appPool.map((a) => a.name.toLowerCase()));
+    for (const ra of runningApps) {
+      if (!ra.path) continue;
+      if (seenPaths.has(ra.path.toLowerCase()) || seenNames.has(ra.name.toLowerCase())) continue;
+      seenPaths.add(ra.path.toLowerCase());
+      seenNames.add(ra.name.toLowerCase());
+      appPool.push({ name: ra.name, path: ra.path, iconDataUrl: ra.iconDataUrl });
+    }
+  }
+  appPool
+    .map((a) => ({ app: a, score: scoreAppMatch(ql, a.name, a.path) }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score || a.app.name.localeCompare(b.app.name))
+    .slice(0, ql ? 14 : 8)
+    .forEach(({ app: a }) => {
+      out.push({
+        title: a.name,
+        sub: a.path,
+        iconHtml: a.iconDataUrl ? `<img src="${a.iconDataUrl}" alt="" />` : "📦",
+        badge: "App",
+        run: () => {
+          void activateApp(null, a.path);
+          void toggleLauncherWindow(false);
+        },
+      });
+    });
+
+  // 4b. Steam Games (auto-scanned from libraryfolders.vdf + appmanifest_*.acf)
+  if (steamGames.length && (ql || steamGames.length > 0)) {
+    const showAllSteam = ql === "steam" || ql === "game" || ql === "games";
+    const matchedSteam = showAllSteam
+      ? steamGames.slice(0, 10)
+      : ql
+        ? steamGames
+            .map((g) => ({ g, score: scoreAppMatch(ql, g.name, "") }))
+            .filter((x) => x.score > 0)
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 6)
+            .map((x) => x.g)
+        : [];
+    matchedSteam.forEach((g) => {
+      out.push({
+        title: g.name,
+        sub: `Steam · AppID ${g.appId} (mở trực tiếp không cần ghim)`,
+        iconHtml: "🎮",
+        badge: "Steam",
+        run: () => {
+          void executeMacro("url", g.launchUri);
+          void toggleLauncherWindow(false);
+        },
+      });
+    });
+  }
+
+  // 5. User Macros
+  shortcuts
+    .filter((s) => s.macroType && s.macroValue && (!ql || s.label.toLowerCase().includes(ql)))
+    .slice(0, 5)
+    .forEach((s) => {
+      out.push({
+        title: s.label,
+        sub: `${s.macroType}: ${s.macroValue}`,
+        iconHtml: "⚡",
+        badge: "Macro",
+        run: () => {
+          void executeMacro(s.macroType!, s.macroValue!);
+          void toggleLauncherWindow(false);
+        },
+      });
+    });
+
+  // 6. Quick system commands
+  if (ql) {
+    QUICK_COMMANDS.filter(
+      (c) => c.keywords.includes(ql) || c.title.toLowerCase().includes(ql)
+    ).forEach((c) => {
+      out.push({
+        title: c.title,
+        sub: c.sub,
+        iconHtml: c.icon,
+        badge: "Lệnh",
+        run: c.run,
+      });
+    });
+  }
+
+  // 7. Open browser tabs (all windows & all browsers!)
   tabs
     .filter(
       (t) =>
@@ -488,7 +655,7 @@ function buildResults(): void {
         t.url.toLowerCase().includes(ql) ||
         (t.browser || "").toLowerCase().includes(ql)
     )
-    .slice(0, ql ? 8 : 3)
+    .slice(0, ql ? 6 : 3)
     .forEach((t) => {
       out.push({
         title: t.title,
@@ -509,41 +676,7 @@ function buildResults(): void {
       });
     });
 
-  // 3a. Live Pomodoro / Timer shortcut (`pomo 25`, `timer 10`)
-  const pomoMatch = ql.match(/^(?:pomo|pomodoro|timer|hen gio)(?:\s+(\d+))?$/);
-  if (pomoMatch) {
-    const mins = Math.max(1, Math.min(180, Number(pomoMatch[1]) || 25));
-    out.unshift({
-      title: `⏱️ Bắt đầu đếm ngược ${mins} phút trên Dynamic Island`,
-      sub: "Live Activity Pomodoro · Hết giờ sẽ báo nhắc nghỉ mắt",
-      iconHtml: "⏱️",
-      badge: "Island",
-      run: () => {
-        void safeEmit("settings:update", { dynamicIsland: true });
-        window.setTimeout(() => {
-          void safeEmit("island:timer", { action: "start", minutes: mins, label: `Pomodoro ${mins}p` });
-        }, 120);
-        void toggleLauncherWindow(false);
-      },
-    });
-  }
-
-  // 3b. Quick system commands
-  if (ql) {
-    QUICK_COMMANDS.filter(
-      (c) => c.keywords.includes(ql) || c.title.toLowerCase().includes(ql)
-    ).forEach((c) => {
-      out.push({
-        title: c.title,
-        sub: c.sub,
-        iconHtml: c.icon,
-        badge: "Lệnh",
-        run: c.run,
-      });
-    });
-  }
-
-  // 3c. Rich Clipboard history (Text, #HEX Color swatches, Image thumbnails, Copied Files)
+  // 8. Rich Clipboard history (Text, #HEX Color swatches, Image thumbnails, Copied Files)
   // Triggered on any search query OR by typing "clip" / "cb" to list recent history!
   if (ql) {
     const showAllClips = ql === "clip" || ql === "cb" || ql === "clipboard";
@@ -588,118 +721,6 @@ function buildResults(): void {
         run: () => {
           void setClipboardText(copyVal);
           navigator.clipboard?.writeText(copyVal).catch(() => {});
-          void toggleLauncherWindow(false);
-        },
-      });
-    });
-  }
-
-  // 3d. Liquid Glass Window Switcher (open windows via Alt+W or typing "win"/"sw" or matching title)
-  const wantSwitcher = switcherOnlyMode || ql === "win" || ql === "sw" || ql === "windows";
-  const openWindows: Array<{ app: DockAppEntry; hwnd: number; title: string; active: boolean }> = [];
-  for (const app of runningApps) {
-    if (!app.running) continue;
-    if (app.windows && app.windows.length) {
-      for (const w of app.windows) {
-        openWindows.push({
-          app,
-          hwnd: w.hwnd,
-          title: w.title || app.name,
-          active: Boolean(w.active),
-        });
-      }
-    } else if (app.hwnd) {
-      openWindows.push({
-        app,
-        hwnd: app.hwnd,
-        title: app.name,
-        active: Boolean(app.active),
-      });
-    }
-  }
-  if (openWindows.length && (wantSwitcher || ql)) {
-    const matchedWins = wantSwitcher
-      ? openWindows
-      : openWindows.filter(
-          (w) => w.title.toLowerCase().includes(ql) || w.app.name.toLowerCase().includes(ql)
-        );
-    matchedWins.slice(0, wantSwitcher ? 14 : 4).forEach((w) => {
-      out.push({
-        title: w.title.slice(0, 72),
-        sub: `${w.app.name}${w.active ? " · Đang mở hiện tại" : " · Bấm Enter để chuyển sang cửa sổ này"}`,
-        iconHtml: w.app.iconDataUrl ? `<img src="${w.app.iconDataUrl}" alt="" />` : "🪟",
-        badge: w.active ? "Đang dùng" : "Cửa sổ",
-        run: () => {
-          void activateApp(w.hwnd, w.app.path);
-          void toggleLauncherWindow(false);
-        },
-      });
-    });
-    if (switcherOnlyMode) {
-      results = out;
-      selIdx = Math.min(selIdx, Math.max(0, results.length - 1));
-      renderList();
-      return;
-    }
-  }
-
-  // 4. User Macros
-  shortcuts
-    .filter((s) => s.macroType && s.macroValue && (!ql || s.label.toLowerCase().includes(ql)))
-    .slice(0, 5)
-    .forEach((s) => {
-      out.push({
-        title: s.label,
-        sub: `${s.macroType}: ${s.macroValue}`,
-        iconHtml: "⚡",
-        badge: "Macro",
-        run: () => {
-          void executeMacro(s.macroType!, s.macroValue!);
-          void toggleLauncherWindow(false);
-        },
-      });
-    });
-
-  // 5. Installed apps (Start Menu + Desktop + %LOCALAPPDATA%\Programs + Registry App Paths & Uninstall + Built-ins)
-  installed
-    .map((a) => ({ app: a, score: scoreAppMatch(ql, a.name, a.path) }))
-    .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score || a.app.name.localeCompare(b.app.name))
-    .slice(0, ql ? 14 : 8)
-    .forEach(({ app: a }) => {
-      out.push({
-        title: a.name,
-        sub: a.path,
-        iconHtml: a.iconDataUrl ? `<img src="${a.iconDataUrl}" alt="" />` : "📦",
-        badge: "App",
-        run: () => {
-          void activateApp(null, a.path);
-          void toggleLauncherWindow(false);
-        },
-      });
-    });
-
-  // 5b. Steam Games (auto-scanned from libraryfolders.vdf + appmanifest_*.acf)
-  if (steamGames.length && (ql || steamGames.length > 0)) {
-    const showAllSteam = ql === "steam" || ql === "game" || ql === "games";
-    const matchedSteam = showAllSteam
-      ? steamGames.slice(0, 10)
-      : ql
-        ? steamGames
-            .map((g) => ({ g, score: scoreAppMatch(ql, g.name, "") }))
-            .filter((x) => x.score > 0)
-            .sort((a, b) => b.score - a.score)
-            .slice(0, 6)
-            .map((x) => x.g)
-        : [];
-    matchedSteam.forEach((g) => {
-      out.push({
-        title: g.name,
-        sub: `Steam · AppID ${g.appId} (mở trực tiếp không cần ghim)`,
-        iconHtml: "🎮",
-        badge: "Steam",
-        run: () => {
-          void executeMacro("url", g.launchUri);
           void toggleLauncherWindow(false);
         },
       });
@@ -803,9 +824,40 @@ function renderList(): void {
       .join("") || '<div class="em" style="padding:14px">Gõ tên app, ? hỏi Gemini AI, dịch ..., hoặc phép tính 25*4…</div>';
 }
 
+let appsLoadingPromise: Promise<void> | null = null;
+function ensureLauncherDataLoaded(): void {
+  if (!installed.length && !appsLoadingPromise) {
+    appsLoadingPromise = listInstalledApps()
+      .then((list) => {
+        if (list && list.length) {
+          installed = list;
+          if (launcherMode === "search" && !aiPanel) scheduleBuildResults();
+        }
+      })
+      .finally(() => {
+        appsLoadingPromise = null;
+      });
+  }
+  if (!steamGames.length) {
+    void listSteamGames().then((games) => {
+      if (games.length) {
+        steamGames = games;
+        if (launcherMode === "search" && !aiPanel) scheduleBuildResults();
+      }
+    });
+  }
+  void getDockApps().then((apps) => {
+    if (apps) {
+      runningApps = apps;
+      if (launcherMode === "search" && !aiPanel) scheduleBuildResults();
+    }
+  });
+}
+
 inp.addEventListener("input", () => {
   if (launcherMode === "ai") return;
   selIdx = 0;
+  if (!installed.length) ensureLauncherDataLoaded();
   buildResults();
 });
 
@@ -1029,28 +1081,7 @@ void safeListen("launcher:opened", () => {
   if (launcherMode === "search") {
     inp.value = "";
     selIdx = 0;
-    void getDockApps().then((apps) => {
-      if (apps) {
-        runningApps = apps;
-        if (launcherMode === "search" && !aiPanel) scheduleBuildResults();
-      }
-    });
-    if (!installed.length) {
-      void listInstalledApps().then((list) => {
-        if (list) {
-          installed = list;
-          if (launcherMode === "search" && !aiPanel) scheduleBuildResults();
-        }
-      });
-    }
-    if (!steamGames.length) {
-      void listSteamGames().then((games) => {
-        if (games.length) {
-          steamGames = games;
-          if (launcherMode === "search" && !aiPanel) scheduleBuildResults();
-        }
-      });
-    }
+    ensureLauncherDataLoaded();
     scheduleBuildResults();
   } else {
     updateModeUi();
@@ -1082,4 +1113,7 @@ void settingsSyncReady.then(() => {
     if (!receivedSettingsSync) void safeEmit("settings:request");
   }, 350);
 });
+// Preload installed apps, running/pinned apps & Steam games immediately on window creation
+// so the very first Alt+Space press (which can race with lazy window creation) always finds apps!
+ensureLauncherDataLoaded();
 buildResults();

@@ -37,14 +37,6 @@ export function renderHorizTab(S: DockSettings): string {
 
   return (
     `<div class="sp-ph"><span class="sp-ic" style="--c:#2dd4bf">🧭</span><div><h1>Dock Ngang</h1><p>Vị trí, kích thước icon, khoảng đệm và hiệu ứng rê chuột</p></div></div>` +
-    `<div class="sp-wp big"><div class="sp-dock-pv">` +
-    `<span class="sp-ai" style="--a:#ffd166;--b:#ef476f">🌐</span>` +
-    `<span class="sp-ai" style="--a:#4cc2ff;--b:#1b6fd6">💻</span>` +
-    `<span class="sp-ai" style="--a:#ff7ab6;--b:#d6246e">🎵</span>` +
-    `<span class="sp-ai" style="--a:#ff5a5f;--b:#b3121f">🎮</span>` +
-    `<span class="sp-ai" style="--a:#ffb454;--b:#f06a1a">☁️</span>` +
-    `<span class="sp-ai" style="--a:#2dd4bf;--b:#0e7c86">📁</span>` +
-    `</div></div>` +
     `<section class="sp-card"><h3>Vị trí</h3>` +
     spRow(
       "🧭",

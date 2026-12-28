@@ -1,13 +1,14 @@
-## ✨ Khôi phục Hover nhô icon khi mở Preview/Folder, HUD Âm lượng/Độ sáng Island & Badge thông báo (v2.5.8)
+## ✨ Sửa giật hover icon Dock, tìm Antigravity qua Alt+Space & tinh gọn toàn diện giao diện Cài đặt (v2.5.9)
 
-- **Khôi phục hiệu ứng giữ icon nhô lên phía trên Dock khi mở Live Preview / Folder:**
-  - Mang lại `pinnedHoverX` + `isHoverHeldByOverlay()` để icon đang chọn giữ trạng thái phóng to & nhô cao mượt mà trong lúc rê chuột lên khung Preview hoặc Folder.
-  - Mở rộng `SetWindowRgn` khớp chiều cao nhô lên trong lúc Preview/Folder mở (không cắt đỉnh icon) và co gọn ngay khi đóng popup.
-- **HUD Âm lượng & Độ sáng kính mờ trên Dynamic Island:**
-  - Tự trượt hiện thanh tiến trình kính + % ngay đỉnh màn hình trong 1.8s mỗi khi thay đổi âm lượng hoặc độ sáng, sau đó tự thu gọn mượt.
-- **Badge đỏ đếm tin nhắn chưa đọc kiểu macOS trên icon Dock:**
-  - Tự nhận diện số chưa đọc `(3)`, `[5]` từ Zalo, Discord, Messenger, Telegram… và hiển thị chấm đỏ sắc nét góc trên phải icon.
-- **Chuột giữa trên icon Dock để mở cửa sổ mới (New Instance):**
-  - Bấm chuột giữa vào bất kỳ ứng dụng nào trên thanh Dock để mở thêm cửa sổ mới kèm hiệu ứng nhún.
-- **Dọn gọn CSS cài đặt:**
-  - Gộp bảng màu Ocean-Slate thẳng vào quy tắc gốc trong `settings-pro.css`, giảm hơn 100 dòng CSS trùng lặp & `!important`.
+- **Khắc phục triệt để lỗi giật lên xuống khi hover icon trên thanh Dock (`pro2-bar.ts`):**
+  - Bỏ qua reset hover khi con trỏ đang nằm trên `#p2-center` (bất kỳ icon nào trên Dock) và tính đúng khoảng nhô lên của icon phóng to, khôi phục độ mượt tự nhiên như bản v2.4.2 đồng thời vẫn giữ click-through vùng trống phía trên Dock.
+- **Tìm Antigravity & ứng dụng mượt hơn bằng `Alt+Space` (`launcher/main.ts`):**
+  - Nạp sẵn danh sách ứng dụng ngay lúc khởi tạo cửa sổ Launcher (tránh race condition ở lần mở đầu tiên), gộp thêm app đang chạy/đã ghim, hỗ trợ fuzzy match tiêu đề cửa sổ và đưa App/Cửa sổ lên đầu danh sách kết quả.
+- **Mở rộng cửa sổ Cài đặt & sửa rò rỉ sub-tab:**
+  - Tăng kích thước cửa sổ Cài đặt từ `1120×750` lên `1240×820` cho thoáng hơn.
+  - Thêm quy tắc `[hidden] { display: none !important; }` sửa triệt để lỗi lưới chọn đồng hồ hiện ở mọi sub-tab Widget, preview thừa ở `Nút góc phải` và khối bảo trì hiện nhầm ở sub-tab `Cập nhật`.
+- **Tinh gọn bố cục các tab Cài đặt:**
+  - **Cập nhật & Bảo trì:** 3 thẻ (`Sao lưu cấu hình`, `Nhật ký & đặt lại`, `Kiểm tra thông báo`) trải đều full 100% chiều ngang.
+  - **Hệ thống & Game:** Sắp xếp lại `Thanh Taskbar Windows` và `1-Click & tiện ích nhanh` dạng full-width 4 cột, xóa khoảng trống thừa.
+  - **Ứng dụng:** Bỏ thanh cuộn kép (`max-height`) trên danh sách ứng dụng và tách rõ sub-tab `Ghim & đã quét` / `Nhóm ứng dụng`.
+  - **Thanh Dock & Giao diện:** Xóa khung preview Dock bị nhân đôi, nâng cấp live preview nhiều màu và tách riêng từng sub-tab Giao diện gọn gàng, hết khoảng hở.
