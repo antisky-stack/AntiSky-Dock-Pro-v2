@@ -1,4 +1,6 @@
-## 🧩 Sửa lỗi nút Mở Widget Studio (v2.5.3)
+## 🛡️ Sửa triệt để vùng chết không bấm được ngay phía trên thanh Dock (v2.5.4)
 
-- **Sửa lỗi bấm nút `🧩 Mở Widget Studio` không phản hồi:** Bổ sung selector `[data-dw-open-wstudio]` vào trình xử lý click của Cài đặt (`src/windows/settings/main.ts`) để mở cửa sổ Widget Studio ngay lập tức.
-- Bao gồm toàn bộ nâng cấp từ v2.5.2: **12 kiểu Sóng nhạc**, **7 kiểu Thanh nhạc** (Liquid Glass Pill, Đĩa Than Vinyl Xoay, Tối Giản Nổi), kéo thả vị trí đồng hồ LIVE và giữ ấm `ai-worker` 35 giây.
+- **Xuyên chuột 100% vùng phía trên thanh Dock (Zalo, Chrome, VS Code...):**
+  - Khóa chặt `SetWindowRgn` đúng chiều cao thanh Dock thực tế (~48px) cho cả cạnh dưới (`bottom`) lẫn cạnh trên (`top`) khi ứng dụng phóng to.
+  - Ở chế độ nổi / cửa sổ chia đôi màn hình: bỏ việc mở rộng vùng bắt chuột lên tận `y = 0`, bỏ vùng cản chuột 48px của Live Preview, và thu hồi vùng hit-region trong **0ms** ngay khi chuột rời khỏi cụm icon vào vùng trong suốt phía trên.
+  - Tự đồng bộ lại `SetWindowRgn` (`dock:resync-hit-regions`) ngay sau mỗi lần `resize`, `sync_dock_geometry` và Windows AppBar `ABM_SETPOS` — giữ nguyên 100% trải nghiệm Dock trang chủ & hiệu ứng phóng to icon.

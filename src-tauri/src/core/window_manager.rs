@@ -7,7 +7,7 @@ use crate::win;
 use crate::win::appbar::AppBarEdge;
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
 static GEO_GENERATION: AtomicU64 = AtomicU64::new(0);
 static SETTINGS_NATIVE_DIALOG_OPEN: AtomicBool = AtomicBool::new(false);
@@ -802,6 +802,7 @@ pub fn sync_dock_geometry(
                 }
                 if let Some(d) = app_ui.get_webview_window("dock") {
                     force_webview_bounds_sync(&d, phys_w, phys_h);
+                    let _ = d.emit("dock:resync-hit-regions", ());
                 }
             });
         });
@@ -865,6 +866,7 @@ pub fn sync_dock_geometry(
                     if let Some(d) = app_ui2.get_webview_window("dock") {
                         let _ = d.set_position(PhysicalPosition::new(x, y));
                         force_webview_bounds_sync(&d, phys_w, phys_h);
+                        let _ = d.emit("dock:resync-hit-regions", ());
                         enforce_z_order(&app_ui2);
                     }
                 });

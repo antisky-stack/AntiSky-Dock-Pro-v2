@@ -298,7 +298,36 @@ export class Pro2Bar {
     this.renderRightActions();
     this.updateClock();
     this.scheduleHitRegionsSync();
-    window.addEventListener("resize", () => this.scheduleHitRegionsSync());
+    window.addEventListener("resize", () => {
+      this.lastHitSig = "";
+      this.scheduleHitRegionsSync();
+    });
+    void safeListen("dock:resync-hit-regions", () => {
+      this.lastHitSig = "";
+      this.syncHitRegionsNow();
+    });
+    // Instant dead-zone release: if pointer leaves centerPill into transparent headroom above/below Dock,
+    // shrink Win32 SetWindowRgn immediately (0ms) so clicks on apps directly above Dock (e.g. Zalo chat input)
+    // ALWAYS pass through!
+    document.addEventListener("pointermove", (e) => {
+      if (!this.isCenterHovered) return;
+      const cr = this.centerPill.getBoundingClientRect();
+      const isTopEdge = this.store.settings.pos === "top";
+      const inTransparentHeadroom = isTopEdge ? e.clientY > cr.bottom + 6 : e.clientY < cr.top - 6;
+      const outsideHoriz = e.clientX < cr.left - 16 || e.clientX > cr.right + 16;
+      if (inTransparentHeadroom || outsideHoriz) {
+        this.resetCenterHover(true);
+      }
+    });
+    document.addEventListener("pointerdown", (e) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        !target?.closest("#p2-left, #p2-center, #p2-right") &&
+        (this.isCenterHovered || this.isHoverHeldByOverlay())
+      ) {
+        this.resetCenterHover(true);
+      }
+    });
   }
 
   private isHoverHeldByOverlay(): boolean {
@@ -388,19 +417,30 @@ export class Pro2Bar {
       ? "cubic-bezier(0.22, 1, 0.36, 1)"
       : "cubic-bezier(0.16, 1, 0.3, 1)";
 
-    // Keep Win32 hit-region covering the full morph envelope so rounded corners never clip mid-flight
+    // Keep Win32 hit-region tightly covering only the morph envelope (never higher than the resting pill)
     if (isTauri()) {
       const vw = Math.ceil(window.innerWidth);
       const vh = Math.ceil(window.innerHeight);
-      const minTop = Math.min(
-        ...firstRects.map((r) => r.top),
-        ...lastRects.map((r) => r.top)
-      );
-      const envTop = Math.max(0, Math.floor(minTop - 16));
-      const envH = Math.max(52, vh - envTop);
+      const isTopEdge = this.store.settings.pos === "top";
       this.morphingUntil = Date.now() + duration + 30;
-      this.lastHitSig = `MORPH:${vw}x${vh}:${envTop}`;
-      void setDockHitRegions([{ x: 0, y: envTop, w: vw, h: envH, r: 0 }]);
+      if (isTopEdge) {
+        const maxBottom = Math.max(
+          ...firstRects.map((r) => r.bottom),
+          ...lastRects.map((r) => r.bottom)
+        );
+        const envH = Math.min(vh, Math.max(48, Math.ceil(maxBottom + 6)));
+        this.lastHitSig = `MORPH-T:${vw}x${vh}:${envH}`;
+        void setDockHitRegions([{ x: 0, y: 0, w: vw, h: envH, r: 0 }]);
+      } else {
+        const minTop = Math.min(
+          ...firstRects.map((r) => r.top),
+          ...lastRects.map((r) => r.top)
+        );
+        const envTop = Math.max(0, Math.floor(minTop - 4));
+        const envH = Math.max(48, vh - envTop);
+        this.lastHitSig = `MORPH-B:${vw}x${vh}:${envTop}`;
+        void setDockHitRegions([{ x: 0, y: envTop, w: vw, h: envH, r: 0 }]);
+      }
     }
 
     // 3. INVERT & PLAY on GPU compositor thread
@@ -490,29 +530,48 @@ export class Pro2Bar {
     const shell = document.querySelector<HTMLElement>("#shell");
     if (!shell?.classList.contains("pro2-active")) return;
 
-    // When maximized, compute exact bottom 48px bar mathematically (never read mid-transition DOM!)
-    // so there is ZERO 1-second half-cut clipping glitch during Desktop -> Maximized transition!
+    // When maximized, clamp Win32 SetWindowRgn STRICTLY to the visible 48px bar (both bottom & top edges)
+    // so 100% of the transparent headroom above/below the bar is OS-level click-through to maximized apps!
     if (shell.classList.contains("pro2-maximized")) {
-      const barH = 48;
-      const rect = {
-        x: 0,
-        y: Math.max(0, Math.floor(window.innerHeight - barH)),
-        w: Math.ceil(window.innerWidth),
-        h: barH + 4,
-        r: 0,
-      };
-      const sig = `MAX:${rect.y},${rect.w},${rect.h}`;
+      const isTopEdge = this.store.settings.pos === "top";
+      const br = this.root.getBoundingClientRect();
+      const barH = Math.max(44, Math.min(56, Math.round(br.height || 48)));
+      const rect = isTopEdge
+        ? {
+            x: 0,
+            y: 0,
+            w: Math.ceil(window.innerWidth),
+            h: barH,
+            r: 0,
+          }
+        : {
+            x: 0,
+            y: Math.max(0, Math.floor(window.innerHeight - barH)),
+            w: Math.ceil(window.innerWidth),
+            h: barH + 4,
+            r: 0,
+          };
+      const sig = `MAX:${isTopEdge ? "T" : "B"}:${rect.y},${rect.w},${rect.h}`;
       if (sig === this.lastHitSig) return;
       this.lastHitSig = sig;
       void setDockHitRegions([rect]);
       return;
     }
 
+    const isTopEdge = this.store.settings.pos === "top";
+    const iconPx = Math.max(32, Math.min(60, this.store.settings.size || 42));
+    const mag = Math.max(1.0, Math.min(1.85, this.store.settings.mag || 1.54));
+    // Exact headroom needed for magnified icon + tooltip while actively hovered (never blind y=0 full-height!)
+    const hoverHeadroom = Math.ceil(iconPx * (mag - 1) * 0.65 + 34);
+    // Only give minimal 14px headroom when a Folder popup holds magnification; NEVER block 48px above Dock for previews!
+    const folderHeld = Boolean(this.openPopupKey && this.openPopupKey.startsWith("folder:"));
+    const heldHeadroom = folderHeld ? 16 : 0;
+
     if (this.root.classList.contains("pro2-unified")) {
       const br = this.root.getBoundingClientRect();
       if (br.width < 10) return;
-      // +10px soft shadow padding prevents SetWindowRgn from hard-clipping outer ambient glass shadow
-      const pad = 10;
+      // +8px soft shadow padding prevents SetWindowRgn from hard-clipping outer ambient glass shadow
+      const pad = 8;
       const capsuleTop = Math.max(0, Math.floor(br.top - pad));
       const capsuleRect = {
         x: Math.max(0, Math.floor(br.left - pad)),
@@ -522,30 +581,31 @@ export class Pro2Bar {
         r: 28,
       };
       const rects = [capsuleRect];
-      if (this.isCenterHovered) {
+      const extraHead = this.isCenterHovered ? hoverHeadroom : heldHeadroom;
+      if (extraHead > 0) {
         const cr = this.centerPill.getBoundingClientRect();
         if (cr.width >= 10) {
-          rects.push({
-            x: Math.max(0, Math.floor(cr.left - 48)),
-            y: 0,
-            w: Math.ceil(cr.width + 96),
-            h: Math.ceil(cr.bottom + 6),
-            r: 18,
-          });
-        }
-      } else if (this.isHoverHeldByOverlay()) {
-        const cr = this.centerPill.getBoundingClientRect();
-        if (cr.width >= 10) {
-          // Reserve 48px headroom above centerPill so magnified + lifted icons (up to 1.85x + -15px)
-          // are NEVER clipped at the top edge when moving cursor up onto the Live Preview card!
-          const heldTop = Math.max(0, Math.floor(cr.top - 48));
-          rects.push({
-            x: Math.max(0, Math.floor(cr.left - 24)),
-            y: heldTop,
-            w: Math.ceil(cr.width + 48),
-            h: Math.ceil(cr.bottom - heldTop + 10),
-            r: 18,
-          });
+          const sidePad = this.isCenterHovered ? 32 : 16;
+          if (isTopEdge) {
+            const topY = Math.max(0, Math.floor(cr.top - 4));
+            const botY = Math.min(Math.ceil(window.innerHeight), Math.ceil(cr.bottom + extraHead));
+            rects.push({
+              x: Math.max(0, Math.floor(cr.left - sidePad)),
+              y: topY,
+              w: Math.ceil(cr.width + sidePad * 2),
+              h: Math.max(40, botY - topY),
+              r: 18,
+            });
+          } else {
+            const topY = Math.max(0, Math.floor(cr.top - extraHead));
+            rects.push({
+              x: Math.max(0, Math.floor(cr.left - sidePad)),
+              y: topY,
+              w: Math.ceil(cr.width + sidePad * 2),
+              h: Math.ceil(cr.bottom - topY + 8),
+              r: 18,
+            });
+          }
         }
       }
       const sig = `UNI:${rects.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join("|")}`;
@@ -560,17 +620,17 @@ export class Pro2Bar {
     const rr = this.rightPill.getBoundingClientRect();
     if (cr.width < 10) return;
 
-    // Only expand Center Pill hit region upward while actively hovered for magnification/tooltip;
-    // when held by preview/folder overlay, reserve 48px headroom so magnified lifted icons never clip at top!
-    // Idle pills keep +10px soft shadow padding so SetWindowRgn never hard-clips outer ambient glass shadows.
-    const heldByOverlay = this.isHoverHeldByOverlay();
-    const shadowPad = 10;
-    const centerTop = this.isCenterHovered
-      ? 0
-      : heldByOverlay
-        ? Math.max(0, Math.floor(cr.top - 48))
-        : Math.max(0, Math.floor(cr.top - shadowPad));
-    const centerSidePad = this.isCenterHovered ? 48 : heldByOverlay ? 24 : shadowPad;
+    // Tight, exact hit regions: idle pills only keep +8px shadow padding; active hover only expands
+    // by exact magnification+tooltip height (and shrinks back in 0ms as soon as cursor moves above pill).
+    const shadowPad = 8;
+    const extraHead = this.isCenterHovered ? hoverHeadroom : heldHeadroom;
+    const centerTop = isTopEdge
+      ? Math.max(0, Math.floor(cr.top - shadowPad))
+      : Math.max(0, Math.floor(cr.top - Math.max(shadowPad, extraHead)));
+    const centerBottom = isTopEdge
+      ? Math.min(Math.ceil(window.innerHeight), Math.ceil(cr.bottom + Math.max(shadowPad, extraHead)))
+      : Math.ceil(cr.bottom + shadowPad + 4);
+    const centerSidePad = this.isCenterHovered ? 32 : folderHeld ? 16 : shadowPad;
 
     const rects = [
       {
@@ -584,7 +644,7 @@ export class Pro2Bar {
         x: Math.max(0, Math.floor(cr.left - centerSidePad)),
         y: centerTop,
         w: Math.ceil(cr.width + centerSidePad * 2),
-        h: Math.ceil(cr.bottom - centerTop + shadowPad + 4),
+        h: Math.max(40, centerBottom - centerTop),
         r: 22,
       },
       {

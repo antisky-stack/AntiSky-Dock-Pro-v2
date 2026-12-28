@@ -10,12 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.5.3";
+export const APP_VERSION = "2.5.4";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🧩 Sửa lỗi nút Mở Widget Studio (v2.5.3)",
-  "- **Sửa lỗi bấm nút `🧩 Mở Widget Studio` không mở:** Bổ sung `[data-dw-open-wstudio]` vào bộ lắng nghe click trong Cài đặt giúp mở cửa sổ Widget Studio trực quan tức thì.",
-  "- **Giữ trọn bộ tính năng v2.5.2:** 12 kiểu Sóng nhạc mô-đun, 7 kiểu Thanh nhạc (Liquid Glass Pill, Đĩa Than Vinyl Xoay, Tối Giản Nổi), kéo thả vị trí đồng hồ LIVE trên hình nền & giữ ấm `ai-worker` 35 giây.",
+  "### 🛡️ Sửa triệt để vùng chết không bấm được ngay phía trên thanh Dock (v2.5.4)",
+  "- **Xuyên chuột 100% phía trên thanh Dock ở mọi chế độ:** Khóa chặt `SetWindowRgn` đúng chiều cao thanh Dock thực tế (~48px) cho cả cạnh dưới & cạnh trên khi ứng dụng phóng to (Zalo, Chrome, VS Code...), không còn chặn ô nhập tin nhắn hay thanh công cụ phía trên.",
+  "- **Thu hồi vùng bắt chuột trong 0ms & bỏ bức tường 48px khi rời Dock:** Bỏ việc mở rộng mù quáng lên tận `y = 0` và bỏ vùng giữ 48px của Live Preview; tự đồng bộ lại `SetWindowRgn` ngay sau mọi lần `resize` / `sync_dock_geometry` / AppBar `ABM_SETPOS`.",
 ].join("\n");
 
 export interface NavGroup {
