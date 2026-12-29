@@ -355,11 +355,13 @@ pub fn hide_window(app: AppHandle, label: String) -> Result<(), String> {
         // Keep settings warm once created; destroy only infrequent full-screen/video overlays
         if matches!(target_label, "snip" | "videoplayer") {
             destroy_window_deferred(&app, target_label);
+            let _ = app.emit("desktopwidget:wake", ());
         } else {
             let _ = w.hide();
             trim_hidden_window_memory(&app, &w);
             if target_label == "settings" {
                 schedule_settings_idle_destroy(&app);
+                let _ = app.emit("desktopwidget:wake", ());
             }
         }
         enforce_z_order(&app);

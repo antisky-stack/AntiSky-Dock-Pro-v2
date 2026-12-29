@@ -865,3 +865,13 @@
 
 
 
+
+---
+
+## Bất biến bổ sung (v2.5.1 – v2.5.12)
+
+- **Bố cục Settings (`popups.css` vs `settings-pro.css`):** `popups.css` có thể nạp sau trong bundle Vite; mọi override kích thước chính trên `.set-nav` (`236px !important`), `.set-body .ap-grid` (`max-height: none !important`), và `.sp-ft` (`display: block !important`) phải giữ `!important` để không bị bóp cột hay cắt danh sách app.
+- **Chặn phím reload WebView2 (`F5`, `Ctrl+R`, `Ctrl+P`, `Alt+←/→`):** `src/core/tauri-bridge.ts` gắn listener `capture: true` toàn cục cho mọi cửa sổ Tauri để bấm nhầm `F5` trên Dock không bao giờ reload/nhảy thanh Dock.
+- **Chống trễ 5–10s video nền do `CalculateNativeWinOcclusion`:** Khi đóng `settings`, `snip` (`Alt+S`/`Alt+T`), hoặc `videoplayer`, Rust phải phát `desktopwidget:wake` và `desktopwidget/main.ts` bỏ qua `document.hidden` trong 12s để video phát lại `<50ms` (vẫn giữ Smart Pause 0% GPU khi có cửa sổ phóng to/game/khóa máy).
+- **Lọc Unread Badge trình duyệt:** `parse_badge_count_from_title` bỏ qua các tab giải trí/video (`youtube`, `tiktok`, `twitch`, `bilibili`, `soundcloud`) để chỉ báo tin nhắn/mail thực sự quan trọng.
+- **Contract #9 (`verify-contracts.mjs`):** Tự động kiểm tra toàn bộ nút `data-dw-*` trong `settings/tabs/widget.ts` đều đã có mặt trong chuỗi `closest(...)` của `settings/main.ts`.

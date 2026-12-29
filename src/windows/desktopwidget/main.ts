@@ -306,9 +306,13 @@ function schedulePreloadNextImage(nextIdx: number, delayMs: number): void {
   }, leadMs);
 }
 
+let wakeOverrideUntil = 0;
+
 function isOccludedPaused(): boolean {
-  if (document.hidden || gameFullscreen || workstationLocked) return true;
+  if (gameFullscreen || workstationLocked) return true;
   if (smartPauseEnabled && hasMaximizedWindow) return true;
+  // Bypass WebView2's slow 5-10s CalculateNativeWinOcclusion delay right after Settings/maximized apps close
+  if (document.hidden && Date.now() >= wakeOverrideUntil) return true;
   return false;
 }
 
@@ -381,6 +385,7 @@ function updatePauseState(): void {
   } else {
     if (!rafId) {
       lastFrameAt = 0;
+      tickClock();
       rafId = requestAnimationFrame(loop);
     }
     if (currentSlideKind === "video" && bgVideoEl && bgVideoEl.src) {
@@ -839,7 +844,9 @@ function tickClock(): void {
   }
 }
 tickClock();
-window.setInterval(tickClock, 1000);
+window.setInterval(() => {
+  if (!isOccludedPaused()) tickClock();
+}, 1000);
 
 function syncMusicVisibility(): void {
   const hideForIdle = clockModules.musicStyle === "auto-hide" && !playing;
@@ -1506,12 +1513,21 @@ void safeListen<SysStatsPayload>("sysinfo:sync", (st) => {
 });
 
 void safeListen<boolean>("dock:fullscreen-state", (fs) => {
-  gameFullscreen = Boolean(fs);
+  const next = Boolean(fs);
+  if (gameFullscreen && !next) wakeOverrideUntil = Date.now() + 12_000;
+  gameFullscreen = next;
   updatePauseState();
 });
 
 void safeListen<boolean>("dock:maximized-state", (mx) => {
-  hasMaximizedWindow = Boolean(mx);
+  const next = Boolean(mx);
+  if (hasMaximizedWindow && !next) wakeOverrideUntil = Date.now() + 12_000;
+  hasMaximizedWindow = next;
+  updatePauseState();
+});
+
+void safeListen("desktopwidget:wake", () => {
+  wakeOverrideUntil = Date.now() + 12_000;
   updatePauseState();
 });
 

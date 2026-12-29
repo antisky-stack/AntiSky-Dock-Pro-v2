@@ -10,12 +10,13 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.5.11";
+export const APP_VERSION = "2.5.12";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🛡️ Chặn phím F5/Ctrl+R nhảy Dock & Mở rộng Full khung Widget Studio + Depth Studio (v2.5.11)",
-  "- **Chặn phím tải lại trang WebView2 trên toàn bộ cửa sổ (`tauri-bridge.ts`):** Khi lỡ bấm vào Dock/Settings/Popup rồi nhấn `F5`, `Ctrl+R`, `Ctrl+P`, `Alt+←/→` sẽ không còn bị reload hay nhảy bố cục.",
-  "- **Mở full 100% khung cửa sổ cho Widget Studio & Depth Studio (`settings-pro.css`):** Loại bỏ lề viền thừa, đồng bộ nền Ocean-Slate và phóng rộng khung xem trước 16:9 thoáng mắt hơn.",
+  "### ⚡ Video nền chạy lại tức thì (<50ms), lọc Unread Badge giải trí & tối ưu chu kỳ nghỉ (v2.5.12)",
+  "- **Chống trễ 5–10 giây video nền sau khi đóng Settings / `Alt+S` / `Alt+T`:** Phát sự kiện `desktopwidget:wake` ngay lập tức từ Rust và bỏ qua độ trễ `CalculateNativeWinOcclusion` của WebView2 trong 12s giúp video chạy lại trong `<50ms`.",
+  "- **Lọc Unread Badge cho tab giải trí trình duyệt:** Bỏ qua số chuông `(N)` của YouTube, TikTok, Twitch, Bilibili, SoundCloud — chỉ giữ chấm đỏ cho các ứng dụng chat & email quan trọng (Zalo, Messenger, Discord, Telegram, Gmail).",
+  "- **Tiết kiệm CPU/DOM khi nghỉ & cập nhật `FIXES_LOG.md`:** Tạm dừng `tickClock` của Desktop Widget khi đang Smart Pause/Game Fullscreen, tránh ghi đè DOM đồng hồ Dock mỗi giây khi phút chưa đổi.",
 ].join("\n");
 
 export interface NavGroup {

@@ -889,6 +889,7 @@ pub fn position_and_show_settings(app: &AppHandle, open: Option<bool>) -> Result
         win::vibrancy::hide_overlay_now(&win);
         trim_hidden_window_memory(app, &win);
         enforce_z_order(app);
+        let _ = app.emit("desktopwidget:wake", ());
         return Ok(());
     }
     wake_webview_visibility(app, &win);

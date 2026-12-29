@@ -32,6 +32,16 @@ pub struct DockAppEntry {
 /// such as `(3) Zalo`, `(12) Discord`, `[4] Slack`, `(99+) Messenger`.
 fn parse_badge_count_from_title(title: &str) -> u32 {
     let trimmed = title.trim_start();
+    // Ignore media/entertainment site notification counters (e.g. "(13) Video - YouTube") on browser windows
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.contains("youtube")
+        || lower.contains("tiktok")
+        || lower.contains("twitch")
+        || lower.contains("bilibili")
+        || lower.contains("soundcloud")
+    {
+        return 0;
+    }
     let bytes = trimmed.as_bytes();
     if bytes.len() < 3 {
         return 0;

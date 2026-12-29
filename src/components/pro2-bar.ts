@@ -748,14 +748,21 @@ export class Pro2Bar {
   }
 
   public updateClock(): void {
+    if (this.store.settings.off || document.hidden) return;
     const n = new Date();
     const hh = String(n.getHours()).padStart(2, "0");
     const mm = String(n.getMinutes()).padStart(2, "0");
     const dd = String(n.getDate()).padStart(2, "0");
     const mo = String(n.getMonth() + 1).padStart(2, "0");
     const yy = n.getFullYear();
-    this.clockTimeEl.textContent = `${hh}:${mm}`;
-    this.clockDateEl.textContent = `${DAY_SHORT[n.getDay()]} ${dd}/${mo}/${yy}`;
+    const nextTime = `${hh}:${mm}`;
+    const nextDate = `${DAY_SHORT[n.getDay()]} ${dd}/${mo}/${yy}`;
+    if (this.clockTimeEl.textContent !== nextTime) {
+      this.clockTimeEl.textContent = nextTime;
+    }
+    if (this.clockDateEl.textContent !== nextDate) {
+      this.clockDateEl.textContent = nextDate;
+    }
   }
 
   private async refreshInlineTray(): Promise<void> {

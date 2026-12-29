@@ -1,4 +1,9 @@
-## 🛡️ Chặn phím F5/Ctrl+R nhảy Dock & Mở rộng Full khung Widget Studio + Depth Studio (v2.5.11)
+## ⚡ Video nền chạy lại tức thì (<50ms), lọc Unread Badge giải trí & tối ưu chu kỳ nghỉ (v2.5.12)
 
-- **Chặn phím reload mặc định của WebView2 trên mọi cửa sổ (`tauri-bridge.ts`):** Khắc phục lỗi bấm nhầm vào thanh Dock/Settings rồi nhấn `F5` / `Ctrl+R` làm trang tải lại và nhảy thanh Dock (đồng thời chặn `Ctrl+P`, `Ctrl+U`, `F3`, `Alt+←/→`).
-- **Mở full 100% cửa sổ cho cả Widget Studio & Depth Studio (`settings-pro.css`):** Trải rộng sát mép bo góc `18px`, đồng bộ nền Ocean-Slate, tăng chiều cao khung Live Preview 16:9 (`max-height: 330px`) và lưới thẻ chọn thoáng hơn.
+- **Video nền chạy lại ngay lập tức (<50ms) sau khi đóng Cài đặt, chụp ảnh `Alt+S` hoặc dịch game `Alt+T`:**
+  - Rust phát sự kiện `desktopwidget:wake` ngay khi đóng `settings`, `snip`, `videoplayer` để vượt qua độ trễ 5–10 giây của `CalculateNativeWinOcclusion` trong WebView2 (vẫn giữ Smart Pause 0% GPU khi có cửa sổ phóng to/game/khóa máy).
+- **Lọc Unread Badge thông minh trên trình duyệt (`windows_tracker.rs`):**
+  - Bỏ qua số đếm chuông `(N)` từ YouTube, TikTok, Twitch, Bilibili, SoundCloud — chấm đỏ chỉ báo cho tin nhắn/email thực sự cần chú ý (Zalo, Messenger, Discord, Telegram, Gmail...).
+- **Tối ưu CPU/DOM khi nghỉ & cập nhật `FIXES_LOG.md`:**
+  - Dừng `tickClock()` trong `desktopwidget` khi đang Smart Pause / Game Fullscreen; chỉ cập nhật DOM đồng hồ Dock khi phút/ngày thực sự thay đổi.
+  - Bổ sung các bất biến kiến trúc `v2.5.1 – v2.5.12` vào `FIXES_LOG.md`.
