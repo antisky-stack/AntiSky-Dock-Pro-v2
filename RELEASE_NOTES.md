@@ -1,9 +1,11 @@
-## ⚡ Video nền chạy lại tức thì (<50ms), lọc Unread Badge giải trí & tối ưu chu kỳ nghỉ (v2.5.12)
+## 🚀 Big Update v2.6.0: Windows Native OCR ngoại tuyến, Live Lyrics đồng bộ & HUD CapsLock / Pin Bluetooth
 
-- **Video nền chạy lại ngay lập tức (<50ms) sau khi đóng Cài đặt, chụp ảnh `Alt+S` hoặc dịch game `Alt+T`:**
-  - Rust phát sự kiện `desktopwidget:wake` ngay khi đóng `settings`, `snip`, `videoplayer` để vượt qua độ trễ 5–10 giây của `CalculateNativeWinOcclusion` trong WebView2 (vẫn giữ Smart Pause 0% GPU khi có cửa sổ phóng to/game/khóa máy).
-- **Lọc Unread Badge thông minh trên trình duyệt (`windows_tracker.rs`):**
-  - Bỏ qua số đếm chuông `(N)` từ YouTube, TikTok, Twitch, Bilibili, SoundCloud — chấm đỏ chỉ báo cho tin nhắn/email thực sự cần chú ý (Zalo, Messenger, Discord, Telegram, Gmail...).
-- **Tối ưu CPU/DOM khi nghỉ & cập nhật `FIXES_LOG.md`:**
-  - Dừng `tickClock()` trong `desktopwidget` khi đang Smart Pause / Game Fullscreen; chỉ cập nhật DOM đồng hồ Dock khi phút/ngày thực sự thay đổi.
-  - Bổ sung các bất biến kiến trúc `v2.5.1 – v2.5.12` vào `FIXES_LOG.md`.
+- **📝 Windows Native OCR cục bộ (`Windows.Media.Ocr` — ngoại tuyến, ~50ms, 0 API key):**
+  - Thêm nút **📝 Copy chữ** trực tiếp trên thanh chụp màn hình `Alt+S` để trích xuất & copy văn bản từ ảnh ngay lập tức.
+  - Tăng tốc dịch game `Alt+T`: tự chạy OCR cục bộ trước rồi gửi văn bản siêu nhẹ sang Gemini (**`⚡ OCR + Gemini`**, nhanh gấp ~4–5 lần), tự động fallback sang Gemini Vision nếu gặp font game nghệ thuật.
+- **🎤 Lời bài hát đồng bộ (Live Lyrics · `lrclib.net`):**
+  - Chạy lời theo nhịp nhạc trên cả **Dynamic Island** (gọn & bung) lẫn **Desktop Widget** (trên cả 16 bố cục), tự làm sạch tiêu đề YouTube/Spotify, tốn ~0.1 MB RAM và 0% CPU khi dừng nhạc.
+- **🔠 HUD `CapsLock / NumLock` & 🎧 `% Pin Bluetooth` trên Dynamic Island:**
+  - Đọc `%` pin tai nghe/chuột Bluetooth trực tiếp qua Win32 `cfgmgr32.dll` (`DEVPKEY_Bluetooth_Battery`, không spawn PowerShell), tự báo khi kết nối mới hoặc pin yếu ≤20%.
+  - Hiện nhanh thẻ trạng thái `CapsLock` / `NumLock` bật/tắt (không dùng global keyboard hook, an toàn Anti-Cheat, 0% CPU khi tắt Island/chơi game).
+  - Bổ sung 3 công tắc bật/tắt độc lập trong **Cài đặt → Giao diện**.

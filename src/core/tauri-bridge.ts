@@ -726,6 +726,20 @@ export function startScreenshotSnip(): Promise<void> {
   return safeInvoke("start_screenshot_snip");
 }
 
+export interface BluetoothBatteryItem {
+  name: string;
+  battery: number;
+  connected: boolean;
+}
+
+export function ocrImageBase64(pngBase64: string): Promise<string> {
+  return safeInvoke<string>("ocr_image_base64", { pngBase64 }).then((v) => v ?? "");
+}
+
+export function getBluetoothBatteries(): Promise<BluetoothBatteryItem[]> {
+  return safeInvoke<BluetoothBatteryItem[]>("get_bluetooth_batteries").then((v) => v ?? []);
+}
+
 export function startColorPicker(): Promise<void> {
   return safeInvoke("start_color_picker");
 }

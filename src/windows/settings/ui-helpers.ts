@@ -10,13 +10,13 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.5.12";
+export const APP_VERSION = "2.6.0";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### ⚡ Video nền chạy lại tức thì (<50ms), lọc Unread Badge giải trí & tối ưu chu kỳ nghỉ (v2.5.12)",
-  "- **Chống trễ 5–10 giây video nền sau khi đóng Settings / `Alt+S` / `Alt+T`:** Phát sự kiện `desktopwidget:wake` ngay lập tức từ Rust và bỏ qua độ trễ `CalculateNativeWinOcclusion` của WebView2 trong 12s giúp video chạy lại trong `<50ms`.",
-  "- **Lọc Unread Badge cho tab giải trí trình duyệt:** Bỏ qua số chuông `(N)` của YouTube, TikTok, Twitch, Bilibili, SoundCloud — chỉ giữ chấm đỏ cho các ứng dụng chat & email quan trọng (Zalo, Messenger, Discord, Telegram, Gmail).",
-  "- **Tiết kiệm CPU/DOM khi nghỉ & cập nhật `FIXES_LOG.md`:** Tạm dừng `tickClock` của Desktop Widget khi đang Smart Pause/Game Fullscreen, tránh ghi đè DOM đồng hồ Dock mỗi giây khi phút chưa đổi.",
+  "### 🚀 Big Update v2.6.0: Windows Native OCR ngoại tuyến, Live Lyrics đồng bộ & HUD CapsLock/Pin Bluetooth",
+  "- **📝 Windows Native OCR (`Windows.Media.Ocr` — ~50ms, offline 100%, 0 API key):** Thêm nút `📝 Copy chữ` trong `Alt+S` và tự chạy OCR cục bộ cho dịch game `Alt+T` (`⚡ OCR + Gemini` nhanh gấp ~4–5 lần, tự fallback Vision khi gặp font nghệ thuật).",
+  "- **🎤 Lời bài hát đồng bộ (Live Lyrics · `lrclib.net`):** Chạy lời mượt theo nhịp nhạc trên cả **Dynamic Island** và **Desktop Widget**, tự lọc rác tiêu đề YouTube (~0.1 MB RAM, 0% CPU khi tạm dừng).",
+  "- **🔠 HUD `CapsLock / NumLock` & 🎧 `% Pin Bluetooth` trên Dynamic Island:** Đọc pin tai nghe/chuột Bluetooth trực tiếp qua `cfgmgr32.dll` (không PowerShell) và hiện nhanh trạng thái phím khóa, 0% CPU khi tắt Island/chơi game.",
 ].join("\n");
 
 export interface NavGroup {

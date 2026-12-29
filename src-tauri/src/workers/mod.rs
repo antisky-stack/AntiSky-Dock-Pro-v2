@@ -776,4 +776,54 @@ pub fn spawn_all_workers(app: AppHandle) {
             })
             .ok();
     }
+
+    // 7. Dynamic Island Lock Keys (CapsLock/NumLock) & Bluetooth Battery HUD watcher (0% CPU when Island OFF)
+    #[cfg(target_os = "windows")]
+    {
+        let app = app.clone();
+        let mut init_keys = false;
+        let mut last_caps = false;
+        let mut last_num = false;
+        let mut bt_tick = 0u32;
+        let mut last_bt: Vec<win::bt_battery::BluetoothBatteryItem> = Vec::new();
+        spawn_safe_loop("island-hud", move || {
+            if !DYNAMIC_ISLAND_ON.load(Ordering::Relaxed)
+                || GAME_FULLSCREEN_ACTIVE.load(Ordering::Relaxed)
+                || is_dock_off()
+            {
+                return Duration::from_millis(1500);
+            }
+            use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CAPITAL, VK_NUMLOCK};
+            let caps = unsafe { (GetKeyState(VK_CAPITAL.0 as i32) & 1) != 0 };
+            let num = unsafe { (GetKeyState(VK_NUMLOCK.0 as i32) & 1) != 0 };
+            if !init_keys {
+                init_keys = true;
+                last_caps = caps;
+                last_num = num;
+            } else {
+                if caps != last_caps {
+                    last_caps = caps;
+                    let _ = app.emit("island:lock-key", serde_json::json!({ "key": "CAPS", "on": caps }));
+                }
+                if num != last_num {
+                    last_num = num;
+                    let _ = app.emit("island:lock-key", serde_json::json!({ "key": "NUM", "on": num }));
+                }
+            }
+
+            // Refresh Bluetooth battery % every ~30s (or immediately on first wake)
+            if bt_tick == 0 || bt_tick >= 185 {
+                bt_tick = 1;
+                let cur_bt = win::bt_battery::list_bluetooth_batteries();
+                if cur_bt != last_bt {
+                    last_bt = cur_bt.clone();
+                    let _ = app.emit("island:bt-battery", &cur_bt);
+                }
+            } else {
+                bt_tick = bt_tick.wrapping_add(1);
+            }
+
+            Duration::from_millis(160)
+        });
+    }
 }

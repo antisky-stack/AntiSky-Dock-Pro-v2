@@ -60,12 +60,15 @@ export function renderAppearanceTab(S: DockSettings): string {
     spTg(S, "dynamicWallpaperAccent", "🎨", "#ff7ab6", "Màu nhấn theo hình nền Windows") +
     spTg(S, "adaptiveGlass", "💎", "#4cc2ff", "Adaptive Glass", "Mờ đục khi mở cửa sổ phóng to") +
     spTg(S, "audioVisualizer", "🎵", "#b794ff", "Sóng nhạc WASAPI thật", "Theo âm thanh hệ thống") +
+    spTg(S, "liveLyrics", "🎤", "#38bdf8", "Lời bài hát đồng bộ (Live Lyrics)", "Chạy lời theo nhạc trên Dynamic Island & Desktop Widget (~0.1MB RAM)") +
     spTg(S, "hideShortcutArrow", "🚫", "#ffb454", "Ẩn mũi tên shortcut (↗) trên icon", "Tự lấy icon gốc sắc nét cho app/game") +
     `</section>` +
     `<section class="sp-card"><h3>Dynamic Island</h3>` +
     spTg(S, "dynamicIsland", "✨", "#b794ff", "Đảo động trên đỉnh màn hình") +
     (S.dynamicIsland
       ? spTg(S, "dynamicIslandAutoHide", "👻", "#4cc2ff", "Tự ẩn Dynamic Island", "Chỉ hiện khi có nhạc hoặc thông báo") +
+        spTg(S, "islandLockKeysHud", "🔠", "#4ade80", "Báo CapsLock / NumLock trên Island", "Hiện nhanh trạng thái bật/tắt phím khóa, 0% CPU khi nghỉ") +
+        spTg(S, "islandBtBatteryHud", "🎧", "#38bdf8", "Hiện % pin tai nghe / chuột Bluetooth", "Tự hiện % pin thiết bị Bluetooth đang kết nối") +
         spTg(S, "dynamicIslandReportsOnly", "⏰", "#ffb454", "Chỉ hiện khi có nhắc giờ báo cáo") +
         spTg(S, "nasaniReportAlerts", "📋", "#4ade80", "Nhận lịch nhắc NASANI", "Cổng 21346") +
         spRow("🔔", "#ff7ab6", "Kiểm tra nhắc giờ báo cáo", "", `<button class="sb" data-isl-test="1">🔔 Báo thử</button>`)

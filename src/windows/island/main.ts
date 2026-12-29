@@ -13,6 +13,7 @@ import {
 import {
   copyFilesToClipboard,
   executeMacro,
+  getBluetoothBatteries,
   getMediaState,
   inspectShelfFiles,
   listenAudioSpectrum,
@@ -22,8 +23,10 @@ import {
   safeListen,
   setDynamicIsland,
   startFileDrag,
+  type BluetoothBatteryItem,
   type ShelfFileInfo,
 } from "../../core/tauri-bridge";
+import { fetchSyncedLyrics, getActiveLyricLine, type LyricLine } from "../../core/lyrics";
 
 interface IslandAlert {
   id: string;
@@ -201,14 +204,25 @@ let shelfItems: ShelfItem[] = [];
 let isDragHovering = false;
 let dragOutActive = false;
 let timerState: TimerState | null = null;
-let liveHud: { kind: "volume" | "brightness"; value: number; muted?: boolean } | null = null;
+let liveHud:
+  | { kind: "volume" | "brightness"; value: number; muted?: boolean }
+  | { kind: "lockkey"; key: "CAPS" | "NUM"; on: boolean }
+  | { kind: "bt"; name: string; battery: number }
+  | null = null;
 let liveHudTimer = 0;
 let lastAudioHudSig = "";
+let btDevices: BluetoothBatteryItem[] = [];
+let lastBtNames = new Set<string>();
+let activeLyricLines: LyricLine[] = [];
+let activeLyricTrackKey = "";
+let lastLyricShown = "";
+let mediaSyncedAt = 0;
+let mediaBasePos = 0;
 
-function showLiveHud(kind: "volume" | "brightness", value: number, muted = false): void {
+function showTimedIslandHud(nextHud: NonNullable<typeof liveHud>, durationMs = 1800): void {
   if (!settings.dynamicIsland || settings.dynamicIslandReportsOnly) return;
   if (activeAlert || isDragHovering) return;
-  liveHud = { kind, value: Math.max(0, Math.min(100, Math.round(value))), muted };
+  liveHud = nextHud;
   window.clearTimeout(liveHudTimer);
   if (settings.dynamicIslandAutoHide) {
     void setDynamicIsland(true, expanded, true);
@@ -220,7 +234,40 @@ function showLiveHud(kind: "volume" | "brightness", value: number, muted = false
     if (!isHovered && !expanded && settings.dynamicIslandAutoHide && !activeAlert) {
       scheduleAutoHide(450);
     }
-  }, 1800);
+  }, durationMs);
+}
+
+function showLiveHud(kind: "volume" | "brightness", value: number, muted = false): void {
+  showTimedIslandHud({ kind, value: Math.max(0, Math.min(100, Math.round(value))), muted }, 1800);
+}
+
+function resolveCurrentLyric(): string {
+  if (settings.liveLyrics === false || !media?.hasSession || !media.playing || !activeLyricLines.length) {
+    return "";
+  }
+  const elapsed = mediaSyncedAt > 0 ? Math.max(0, (Date.now() - mediaSyncedAt) / 1000) : 0;
+  return getActiveLyricLine(activeLyricLines, mediaBasePos + elapsed).current;
+}
+
+function syncLyricsForMedia(m: MediaState | null): void {
+  if (settings.liveLyrics === false || !m?.hasSession || !m.title) {
+    activeLyricLines = [];
+    activeLyricTrackKey = "";
+    lastLyricShown = "";
+    return;
+  }
+  const key = `${m.title}|${m.artist || ""}`;
+  if (key === activeLyricTrackKey) return;
+  activeLyricTrackKey = key;
+  activeLyricLines = [];
+  lastLyricShown = "";
+  void fetchSyncedLyrics(m.title, m.artist || "", m.duration).then((res) => {
+    if (activeLyricTrackKey !== key) return;
+    activeLyricLines = res?.synced || [];
+    if (activeLyricLines.length && !activeAlert && !isDragHovering) {
+      render();
+    }
+  });
 }
 
 function isReportAlert(alert: IslandAlert): boolean {
@@ -475,6 +522,27 @@ function render(): void {
 
   if (!expanded) {
     if (liveHud) {
+      if (liveHud.kind === "lockkey") {
+        const label = liveHud.key === "CAPS" ? "CapsLock" : "NumLock";
+        const ico = liveHud.key === "CAPS" ? "🅰️" : "🔢";
+        pill.innerHTML =
+          `<div class="isl-compact isl-hud-pill">` +
+          `<span class="isl-hud-ico">${ico}</span>` +
+          `<div class="isl-mid"><span class="isl-title-sm">${label}</span></div>` +
+          `<span class="isl-lock-badge${liveHud.on ? " on" : ""}">${liveHud.on ? "BẬT" : "TẮT"}</span>` +
+          `</div>`;
+        return;
+      }
+      if (liveHud.kind === "bt") {
+        const low = liveHud.battery <= 20;
+        pill.innerHTML =
+          `<div class="isl-compact isl-hud-pill">` +
+          `<span class="isl-hud-ico">🎧</span>` +
+          `<div class="isl-mid"><span class="isl-title-sm">${esc(liveHud.name)}</span></div>` +
+          `<span class="isl-bt-badge${low ? " low" : ""}">🔋 ${liveHud.battery}%</span>` +
+          `</div>`;
+        return;
+      }
       const ico =
         liveHud.kind === "brightness"
           ? "☀️"
@@ -535,10 +603,12 @@ function render(): void {
       const cvHtml = src
         ? `<div class="isl-mini-cv"><img id="isl-img" src="${esc(src)}" alt="" /></div>`
         : `<div class="isl-face${popCls}" data-face="1" title="${esc(face.name)}">${face.svg}</div>`;
+      const lyricNow = resolveCurrentLyric();
+      const compactTitle = lyricNow ? `♪ ${lyricNow}` : media.title || "Đang phát";
       pill.innerHTML =
         `<div class="isl-compact">` +
         cvHtml +
-        `<div class="isl-mid"><span class="isl-title-sm">${esc(media.title || "Đang phát")}</span></div>` +
+        `<div class="isl-mid"><span class="isl-title-sm${lyricNow ? " lyric" : ""}" id="isl-compact-txt">${esc(compactTitle)}</span></div>` +
         privacyDotsHtml +
         `<div class="isl-wave${isPlaying ? "" : " paused"}"><i></i><i></i><i></i><i></i><i></i></div>` +
         `</div>`;
@@ -559,11 +629,15 @@ function render(): void {
         `<span class="isl-time-sm" style="font-size:11px;opacity:.7">${timeStr}</span>` +
         `</div>`;
     } else {
+      const btBadgeHtml =
+        settings.islandBtBatteryHud !== false && btDevices.length > 0
+          ? `<span class="isl-bt-badge${btDevices[0].battery <= 20 ? " low" : ""}" title="${esc(btDevices.map((b) => `${b.name}: ${b.battery}%`).join(" · "))}">🎧 ${btDevices[0].battery}%</span>`
+          : `<div class="isl-wave paused"><i></i><i></i><i></i></div>`;
       pill.innerHTML =
         `<div class="isl-compact">` +
         `<div class="isl-face${popCls}" data-face="1" title="${esc(face.name)}">${face.svg}</div>` +
         `<div class="isl-mid"><span class="isl-time-sm">${timeStr}</span></div>` +
-        `<div class="isl-wave paused"><i></i><i></i><i></i></div>` +
+        btBadgeHtml +
         `</div>`;
     }
     return;
@@ -629,7 +703,7 @@ function render(): void {
       `<div class="isl-cv-lg">${src ? `<img id="isl-img" src="${esc(src)}" alt="" />` : ""}</div>` +
       `<div class="isl-info">` +
       `<div class="isl-top">` +
-      `<div class="isl-meta"><b>${esc(media.title || "Đang phát")}</b><span>${esc(media.artist || "Windows Media")}</span></div>` +
+      `<div class="isl-meta"><b>${esc(media.title || "Đang phát")}</b><span id="isl-exp-sub">${esc(resolveCurrentLyric() ? `♪ ${resolveCurrentLyric()}` : media.artist || "Windows Media")}</span></div>` +
       `<div class="isl-face${popCls}" data-face="1" title="${esc(face.name)} (bấm để đổi)">${face.svg}</div>` +
       `</div>` +
       `<div class="isl-top row2">` +
@@ -1052,6 +1126,9 @@ void safeListen<MediaState>("media:sync", (next) => {
   const prevKey = media ? `${prevTrack}|${media.playing}|${media.coverDataUrl?.length || 0}` : "";
   const nextKey = `${nextTrack}|${next.playing}|${next.coverDataUrl?.length || 0}`;
   media = next;
+  mediaSyncedAt = Date.now();
+  mediaBasePos = next.position || 0;
+  syncLyricsForMedia(next);
   if (prevKey !== nextKey) {
     if (!activeAlert && !isDragHovering) {
       render();
@@ -1073,7 +1150,56 @@ void safeListen<MediaState>("media:sync", (next) => {
 
 void safeListen<boolean>("dock:fullscreen-state", (fs) => {
   if (!fs) {
-    void getMediaState().then((m) => {
+    void safeListen<{ key?: "CAPS" | "NUM"; on?: boolean }>("island:lock-key", (p) => {
+  if (settings.islandLockKeysHud === false) return;
+  if (p?.key === "CAPS" || p?.key === "NUM") {
+    showTimedIslandHud({ kind: "lockkey", key: p.key, on: Boolean(p.on) }, 1600);
+  }
+});
+
+void safeListen<BluetoothBatteryItem[]>("island:bt-battery", (list) => {
+  if (!Array.isArray(list)) return;
+  const prevNames = lastBtNames;
+  btDevices = list;
+  lastBtNames = new Set(list.map((d) => d.name));
+  if (settings.islandBtBatteryHud === false) return;
+  const newlyConnected = list.find((d) => !prevNames.has(d.name));
+  const lowDev = list.find((d) => d.battery <= 20);
+  if (newlyConnected && prevNames.size > 0) {
+    showTimedIslandHud({ kind: "bt", name: newlyConnected.name, battery: newlyConnected.battery }, 3200);
+  } else if (lowDev && !activeAlert && !isDragHovering && !liveHud) {
+    render();
+  } else if (!activeAlert && !isDragHovering && !liveHud) {
+    render();
+  }
+});
+
+// Lightweight 400ms lyric line updater (only touches textContent when line actually changes; 0% CPU when paused)
+window.setInterval(() => {
+  if (!media?.hasSession || !media.playing || !activeLyricLines.length || activeAlert || liveHud) return;
+  const line = resolveCurrentLyric();
+  if (line === lastLyricShown) return;
+  lastLyricShown = line;
+  const compactEl = pill.querySelector<HTMLElement>("#isl-compact-txt");
+  if (compactEl) {
+    compactEl.textContent = line ? `♪ ${line}` : media.title || "Đang phát";
+    compactEl.classList.toggle("lyric", Boolean(line));
+  }
+  const expSub = pill.querySelector<HTMLElement>("#isl-exp-sub");
+  if (expSub) {
+    expSub.textContent = line ? `♪ ${line}` : media.artist || "Windows Media";
+  }
+}, 400);
+
+void getBluetoothBatteries().then((list) => {
+  if (Array.isArray(list) && list.length) {
+    btDevices = list;
+    lastBtNames = new Set(list.map((d) => d.name));
+    if (!activeAlert && !isDragHovering) render();
+  }
+});
+
+void getMediaState().then((m) => {
       if (m) {
         media = m;
         if (!activeAlert && !isDragHovering) render();
@@ -1138,6 +1264,55 @@ void listenAudioSpectrum((bands) => {
     const px = Math.max(3, Math.round((bands[idx] || 0) * 16));
     b.style.height = `${px}px`;
   });
+});
+
+void safeListen<{ key?: "CAPS" | "NUM"; on?: boolean }>("island:lock-key", (p) => {
+  if (settings.islandLockKeysHud === false) return;
+  if (p?.key === "CAPS" || p?.key === "NUM") {
+    showTimedIslandHud({ kind: "lockkey", key: p.key, on: Boolean(p.on) }, 1600);
+  }
+});
+
+void safeListen<BluetoothBatteryItem[]>("island:bt-battery", (list) => {
+  if (!Array.isArray(list)) return;
+  const prevNames = lastBtNames;
+  btDevices = list;
+  lastBtNames = new Set(list.map((d) => d.name));
+  if (settings.islandBtBatteryHud === false) return;
+  const newlyConnected = list.find((d) => !prevNames.has(d.name));
+  const lowDev = list.find((d) => d.battery <= 20);
+  if (newlyConnected && prevNames.size > 0) {
+    showTimedIslandHud({ kind: "bt", name: newlyConnected.name, battery: newlyConnected.battery }, 3200);
+  } else if (lowDev && !activeAlert && !isDragHovering && !liveHud) {
+    render();
+  } else if (!activeAlert && !isDragHovering && !liveHud) {
+    render();
+  }
+});
+
+// Lightweight 400ms lyric line updater (only touches textContent when line actually changes; 0% CPU when paused)
+window.setInterval(() => {
+  if (!media?.hasSession || !media.playing || !activeLyricLines.length || activeAlert || liveHud) return;
+  const line = resolveCurrentLyric();
+  if (line === lastLyricShown) return;
+  lastLyricShown = line;
+  const compactEl = pill.querySelector<HTMLElement>("#isl-compact-txt");
+  if (compactEl) {
+    compactEl.textContent = line ? `♪ ${line}` : media.title || "Đang phát";
+    compactEl.classList.toggle("lyric", Boolean(line));
+  }
+  const expSub = pill.querySelector<HTMLElement>("#isl-exp-sub");
+  if (expSub) {
+    expSub.textContent = line ? `♪ ${line}` : media.artist || "Windows Media";
+  }
+}, 400);
+
+void getBluetoothBatteries().then((list) => {
+  if (Array.isArray(list) && list.length) {
+    btDevices = list;
+    lastBtNames = new Set(list.map((d) => d.name));
+    if (!activeAlert && !isDragHovering) render();
+  }
 });
 
 void getMediaState().then((m) => {

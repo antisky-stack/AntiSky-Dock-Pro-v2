@@ -1,6 +1,6 @@
 [package]
 name = "antisky-dock"
-version = "2.5.12"
+version = "2.6.0"
 description = "antiSky dock pro 2 - Liquid Glass Windows 10/11 Floating Dock"
 authors = ["AntiSky", "Tanaka"]
 edition = "2021"
@@ -42,8 +42,11 @@ windows = { version = "0.58", features = [
   "implement",
   "Foundation",
   "Foundation_Collections",
+  "Globalization",
+  "Graphics_Imaging",
   "Devices_Radios",
   "Media_Control",
+  "Media_Ocr",
   "UI_Notifications",
   "Storage_Streams",
   "Win32_Foundation",

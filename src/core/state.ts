@@ -289,6 +289,9 @@ export interface DockSettings {
   dynamicIslandAutoHide: boolean;
   dynamicIslandReportsOnly: boolean;
   nasaniReportAlerts: boolean;
+  liveLyrics?: boolean;
+  islandLockKeysHud?: boolean;
+  islandBtBatteryHud?: boolean;
   ecoMode: boolean;
   lowEndMode?: boolean;
   hideShortcutArrow?: boolean;
@@ -559,6 +562,9 @@ export const DEFAULT_SETTINGS: DockSettings = {
   dynamicIslandAutoHide: false,
   dynamicIslandReportsOnly: false,
   nasaniReportAlerts: true,
+  liveLyrics: true,
+  islandLockKeysHud: true,
+  islandBtBatteryHud: true,
   ecoMode: false,
   hideShortcutArrow: true,
   githubRepo: "antisky-stack/AntiSky-Dock-Pro-v2",

@@ -809,3 +809,17 @@ pub async fn get_dev_tools_status() -> win::screentime::DevStatusReport {
             github_user: None,
         })
 }
+
+#[tauri::command]
+pub async fn ocr_image_base64(png_base64: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || win::ocr::ocr_png_base64(&png_base64))
+        .await
+        .map_err(|e| format!("OCR join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn get_bluetooth_batteries() -> Vec<win::bt_battery::BluetoothBatteryItem> {
+    tauri::async_runtime::spawn_blocking(win::bt_battery::list_bluetooth_batteries)
+        .await
+        .unwrap_or_default()
+}

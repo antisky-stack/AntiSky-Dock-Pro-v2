@@ -449,6 +449,8 @@ pub fn run() {
             commands::system::list_steam_games,
             commands::system::get_screen_time_today,
             commands::system::get_dev_tools_status,
+            commands::system::ocr_image_base64,
+            commands::system::get_bluetooth_batteries,
             commands::windows::sync_desktop_widget,
             commands::windows::request_ai_depth_job,
             commands::windows::ai_worker_ready,
