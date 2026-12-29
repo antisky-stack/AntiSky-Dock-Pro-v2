@@ -27,6 +27,7 @@ import {
   getAudioState,
   getBrightness,
   getCurrentWallpaperDataUrl,
+  getDesktopLuminance,
   getDockApps,
   getDockRuntimeState,
   getMediaState,
@@ -126,6 +127,7 @@ let lastFsAuto = true;
 let lastAdaptiveGlass = false;
 let lastAudioViz: boolean | null = null;
 let lastWallpaperDyn = false;
+let lastAutoThemeByWp = false;
 let lastBackdropMode = "";
 let wpGlassBuildInFlight = false;
 let lastEdgeSent = "";
@@ -136,6 +138,15 @@ let lastDesktopWidgetSig = "";
 let hasHydratedBoot = false;
 let pendingSettingsRequest = false;
 let hasInitialMaximizedSync = false;
+let broadcastTimer = 0;
+
+function scheduleBroadcastSettings(s: DockSettings): void {
+  window.clearTimeout(broadcastTimer);
+  broadcastTimer = window.setTimeout(() => {
+    broadcastTimer = 0;
+    void broadcastSettings(s);
+  }, 32);
+}
 
 function applyMaximizedVisual(maximized: boolean): void {
   const isMax = Boolean(maximized);
@@ -267,6 +278,10 @@ function applyAll(fromRemote = false): void {
     lastWallpaperDyn = Boolean(S.dynamicWallpaperAccent);
     if (lastWallpaperDyn) void refreshWallpaperAccent();
   }
+  if (Boolean(S.autoThemeByWallpaper) !== lastAutoThemeByWp) {
+    lastAutoThemeByWp = Boolean(S.autoThemeByWallpaper);
+    if (lastAutoThemeByWp) void refreshAutoThemeFromWallpaper();
+  }
 
   const wantHideTb = Boolean(S.hideTaskbarOnly) && !S.off;
   if (wantHideTb !== lastHideTbOnly) {
@@ -309,7 +324,7 @@ function applyAll(fromRemote = false): void {
   }
 
   if (!fromRemote) {
-    void broadcastSettings(S);
+    scheduleBroadcastSettings(S);
   }
 }
 
@@ -319,9 +334,38 @@ async function refreshWallpaperAccent(): Promise<void> {
   if (hex && hex !== store.settings.wallpaperAccentHex) {
     store.settings.wallpaperAccentHex = hex;
     applyThemeTokens(store.settings);
-    void broadcastSettings(store.settings);
+    scheduleBroadcastSettings(store.settings);
     store.schedulePersist();
   }
+}
+
+function applyAutoThemeFromLuminance(lum: number): void {
+  if (!store.settings.autoThemeByWallpaper || typeof lum !== "number" || Number.isNaN(lum)) return;
+  const cur = store.settings.th;
+  const isLight = cur === "frost" || cur === "light";
+  let next: DockSettings["th"] | null = null;
+  if (lum > 162 && !isLight) {
+    next = "frost";
+  } else if (lum < 142 && isLight) {
+    next = "dark-glass";
+  }
+  if (next && next !== cur) {
+    store.settings.th = next;
+    applyThemeTokens(store.settings);
+    const backdropMode = store.settings.backdropMode || "live";
+    const wantLiveBlur = backdropMode === "live" && store.settings.blur > 0;
+    lastThemeSent = `${next}:${backdropMode}:${wantLiveBlur ? 1 : 0}`;
+    void applyBlurEffect(wantLiveBlur, next);
+    scheduleBroadcastSettings(store.settings);
+    store.schedulePersist();
+  }
+}
+
+async function refreshAutoThemeFromWallpaper(): Promise<void> {
+  if (!isTauri() || !store.settings.autoThemeByWallpaper) return;
+  const ry = store.settings.pos === "top" ? 0.01 : 0.85;
+  const lum = await getDesktopLuminance(0.15, ry, 0.7, 0.14);
+  applyAutoThemeFromLuminance(lum);
 }
 
 async function refreshWallpaperGlassSnapshot(): Promise<void> {
@@ -367,9 +411,17 @@ void safeListen("system:wallpaper-changed", () => {
   if (store.settings.dynamicWallpaperAccent) {
     window.setTimeout(() => void refreshWallpaperAccent(), 300);
   }
+  if (store.settings.autoThemeByWallpaper) {
+    window.setTimeout(() => void refreshAutoThemeFromWallpaper(), 350);
+  }
   if ((store.settings.backdropMode || "live") === "wallpaper") {
     window.setTimeout(() => void refreshWallpaperGlassSnapshot(), 350);
   }
+});
+
+void safeListen<number>("desktopwidget:bg-luminance", (lum) => {
+  if (store.settings.off || !store.settings.autoThemeByWallpaper) return;
+  applyAutoThemeFromLuminance(lum);
 });
 
 // Tauri Cross-Window Events

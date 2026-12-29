@@ -51,7 +51,6 @@ import {
   renderModularMusicBar,
   renderModularVisualizer,
 } from "./module-renderers";
-import { fetchSyncedLyrics, getActiveLyricLine, type LyricLine } from "../../core/lyrics";
 
 interface SysStatsPayload {
   cpu: number;
@@ -754,11 +753,6 @@ let currentHdCoverUrl: string | null = null;
 let cachedCoverUrl = "";
 let cachedCoverImg: HTMLImageElement | null = null;
 let latestSpectrumBars: number[] = [];
-let liveLyricsEnabled = true;
-let dwLyricLines: LyricLine[] = [];
-let dwLyricKey = "";
-let dwMediaBasePos = 0;
-let dwMediaSyncedAt = 0;
 let browserTabs: TabItem[] = [];
 let resolvedInkColor = "#eafcff";
 let resolvedMuteColor = "rgba(215, 240, 248, 0.82)";
@@ -918,25 +912,6 @@ function drawModularOverlays(): void {
       safeBottom: safeBottomPx,
       lowEndMode,
     });
-  }
-  // Live Lyrics floating line above the bottom music area (0% CPU when paused or disabled)
-  if (liveLyricsEnabled && showMusic && playing && dwLyricLines.length > 0 && W > 0 && H > 0) {
-    const elapsed = dwMediaSyncedAt > 0 ? Math.max(0, (Date.now() - dwMediaSyncedAt) / 1000) : 0;
-    const { current } = getActiveLyricLine(dwLyricLines, dwMediaBasePos + elapsed);
-    if (current) {
-      const effH = Math.max(160, H - safeTopPx - safeBottomPx);
-      const lyY = safeTopPx + effH - (isCanvasOverlayMusicStyle(clockModules.musicStyle) ? 114 : 68);
-      const fontPx = Math.round(Math.max(14, Math.min(24, W * 0.0135)) * widgetTextScale);
-      g.save();
-      g.font = `600 ${fontPx}px "Be Vietnam Pro", "Segoe UI", sans-serif`;
-      g.textAlign = "center";
-      g.textBaseline = "middle";
-      g.shadowColor = "rgba(0,0,0,0.68)";
-      g.shadowBlur = lowEndMode ? 0 : 12;
-      g.fillStyle = resolvedMusicInkColor || resolvedInkColor || "#eafcff";
-      g.fillText(`♪ ${current}`, W / 2, lyY, Math.min(W * 0.82, 860));
-      g.restore();
-    }
   }
 }
 
@@ -1263,7 +1238,6 @@ const settingsSyncReady = safeListen<DockSettings>("settings:sync", (s) => {
   setDepthLowEndMode(Boolean(s.lowEndMode));
   setImageDepthOverrides(s.desktopWidgetImageDepth);
   showMusic = s.desktopWidgetShowMusic !== false;
-  liveLyricsEnabled = s.liveLyrics !== false;
   showSys = Boolean(s.desktopWidgetShowSys);
   clockModules = { ...DEFAULT_CLOCK_MODULES, ...(s.desktopWidgetModules || {}) };
   root.dataset.hideClock = clockModules.showClock ? "0" : "1";
@@ -1411,21 +1385,6 @@ void safeListen<MediaState>("media:sync", (m) => {
     arEl.textContent = m.artist || "Đang phát";
     const dur = Math.max(0, m.duration || 0);
     const pos = Math.max(0, m.position || 0);
-    dwMediaBasePos = pos;
-    dwMediaSyncedAt = Date.now();
-    if (liveLyricsEnabled) {
-      const k = `${m.title}|${m.artist || ""}`;
-      if (k !== dwLyricKey) {
-        dwLyricKey = k;
-        dwLyricLines = [];
-        void fetchSyncedLyrics(m.title, m.artist || "", dur).then((res) => {
-          if (dwLyricKey === k) dwLyricLines = res?.synced || [];
-        });
-      }
-    } else {
-      dwLyricLines = [];
-      dwLyricKey = "";
-    }
     currentTrackProgress = dur > 0 ? Math.min(1, pos / dur) : playing ? 0.45 : 0;
     currentTrackCurTime = fmtTime(pos);
     currentTrackTotTime = dur > 0 ? fmtTime(dur) : "LIVE";
@@ -1702,8 +1661,16 @@ function sampleAndApplyContrastFromSource(
   source: HTMLImageElement | HTMLCanvasElement | HTMLVideoElement | null,
   isDiscreteChange = true
 ): boolean {
+  if (!source) return false;
+  // Notify Dock of bottom-edge luminance for Smart Wallpaper Auto-Match (even if clock color is manual!)
+  if (isDiscreteChange && latestSettings?.autoThemeByWallpaper) {
+    const ry = latestSettings.pos === "top" ? 0.01 : 0.85;
+    const dockSample = sampleMediaRegionColor(source, 0.15, ry, 0.7, 0.14, W, H);
+    if (dockSample) {
+      void safeEmit("desktopwidget:bg-luminance", Math.round(dockSample.lum));
+    }
+  }
   if (
-    !source ||
     (clockColorMode !== "auto" && clockColorMode !== "smart") ||
     widgetClockCustomColor ||
     root.dataset.bg === "solid"

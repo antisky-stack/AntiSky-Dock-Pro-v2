@@ -58,9 +58,9 @@ export function renderAppearanceTab(S: DockSettings): string {
     `<section class="sp-card sp-two"><h3>Kính & hiệu ứng</h3>` +
     spTg(S, "lg", "💧", "#2dd4bf", "Liquid glass", "Mờ viền sáng, ánh sáng theo chuột") +
     spTg(S, "dynamicWallpaperAccent", "🎨", "#ff7ab6", "Màu nhấn theo hình nền Windows") +
+    spTg(S, "autoThemeByWallpaper", "🌓", "#fbbf24", "Tự đổi Sáng / Tối Dock theo nền", "Nền sáng tự sang Frost · Nền tối tự sang Dark Glass (khớp cả ảnh & video slider)") +
     spTg(S, "adaptiveGlass", "💎", "#4cc2ff", "Adaptive Glass", "Mờ đục khi mở cửa sổ phóng to") +
     spTg(S, "audioVisualizer", "🎵", "#b794ff", "Sóng nhạc WASAPI thật", "Theo âm thanh hệ thống") +
-    spTg(S, "liveLyrics", "🎤", "#38bdf8", "Lời bài hát đồng bộ (Live Lyrics)", "Chạy lời theo nhạc trên Dynamic Island & Desktop Widget (~0.1MB RAM)") +
     spTg(S, "hideShortcutArrow", "🚫", "#ffb454", "Ẩn mũi tên shortcut (↗) trên icon", "Tự lấy icon gốc sắc nét cho app/game") +
     `</section>` +
     `<section class="sp-card"><h3>Dynamic Island</h3>` +

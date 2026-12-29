@@ -54,6 +54,8 @@ pub fn spawn_shell_guardian(app: AppHandle) {
         }
         reset_last_dock_geo();
         let _ = app.emit("dock:reposition", ());
+        let _ = app.emit("dock:resync-hit-regions", ());
+        let _ = app.emit("desktopwidget:wake", ());
 
         if is_dock_off() {
             return;
@@ -85,6 +87,7 @@ pub fn spawn_shell_guardian(app: AppHandle) {
                         win::appbar::set_appbar(raw.0 as isize, edge, m.x, m.y, m.w, m.h, phys_thick);
                     }
                 }
+                let _ = app_c.emit("dock:resync-hit-regions", ());
                 let app_ui = app_c.clone();
                 let _ = app_c.run_on_main_thread(move || {
                     enforce_z_order(&app_ui);

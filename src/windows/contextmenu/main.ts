@@ -22,6 +22,14 @@ import {
   setCalendarState,
 } from "./calendar-view";
 import {
+  buildMediaPopupHtml,
+  buildWeatherPopupHtml,
+  fmtSec,
+  type MediaHistoryEntry,
+} from "./media-view";
+import { buildNotificationsPopupHtml, buildQuickSettingsPopupHtml } from "./qs-view";
+import { buildSystrayPopupHtml, buildVolumePopupHtml } from "./volume-view";
+import {
   activateApp,
   clearAllWindowsNotifications,
   closeAppWindow,
@@ -93,12 +101,6 @@ let mediaData: MediaState | null = null;
 let mediaQueue: MediaQueuePayload | null = null;
 let mediaSessions: MediaSessionSummary[] = [];
 let mediaQueueTab: "queue" | "history" = "queue";
-interface MediaHistoryEntry {
-  title: string;
-  artist: string;
-  sourceApp: string;
-  coverDataUrl: string | null;
-}
 let mediaHistory: MediaHistoryEntry[] = [];
 
 function recordMediaHistory(m: MediaState | null | undefined): void {
@@ -307,35 +309,11 @@ function renderVolumePopup(): void {
   volMode = true;
   currentFolder = null;
   ctx.classList.remove("extract-ready");
-  const muted = volState.muted || volState.volume === 0;
-  const volSvg = muted
-    ? `<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`
-    : `<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`;
-
-  const devsHtml = outputDevices.length
-    ? outputDevices
-        .map(
-          (dev) =>
-            `<button type="button" class="p2-dev-row${dev.isDefault ? " active" : ""}" data-dev-id="${esc(dev.id)}" title="${esc(dev.name)}">` +
-            `<i class="p2-dev-bar"></i>` +
-            `<span class="p2-dev-ico">🔊</span>` +
-            `<span class="p2-dev-name">${esc(dev.name)}</span>` +
-            `</button>`
-        )
-        .join("")
-    : `<div class="p2-dev-empty">Default Audio Output</div>`;
-
-  ctx.innerHTML =
-    `<div class="p2-vol-card">` +
-    `<div class="p2-slider-row p2-vol-slider-row">` +
-    `<button type="button" class="p2-sico" data-vol-mute="1" title="Mute / Unmute">${volSvg}</button>` +
-    `<input type="range" class="p2-range" id="ctx-vol-r" min="0" max="100" value="${volState.volume}" style="--pct:${volState.volume}%" />` +
-    `<span class="p2-sval" id="ctx-vol-b">${muted ? "0" : volState.volume}</span>` +
-    `</div>` +
-    `<div class="p2-dev-lbl">Output device</div>` +
-    `<div class="p2-dev-list">${devsHtml}</div>` +
-    `<button type="button" class="p2-vol-more" data-sound-settings="1"><span>More sound settings</span><span>›</span></button>` +
-    `</div>`;
+  ctx.innerHTML = buildVolumePopupHtml({
+    volume: volState.volume,
+    muted: volState.muted,
+    outputDevices,
+  });
 }
 
 const PINNED_TRAY_KEY = "antisky_pro2_pinned_tray_v1";
@@ -371,45 +349,11 @@ function renderSystrayPopup(): void {
   volMode = false;
   currentFolder = null;
   ctx.classList.remove("extract-ready");
-  const pinned = loadPinnedTrayProcs();
-
-  const gridHtml = trayIcons.length
-    ? `<div class="p2-st-grid${trayPinEditMode ? " editing" : ""}">` +
-      trayIcons
-        .map((ic, i) => {
-          const procKey = (ic.processName || ic.id).toLowerCase();
-          const isPinned = pinned.includes(procKey);
-          return (
-            `<div class="p2-st-cell${isPinned && trayPinEditMode ? " pinned" : ""}">` +
-            `<button type="button" class="p2-st-tile" data-st-i="${i}" data-st-pin-key="${esc(procKey)}" title="${esc(ic.tooltip || ic.processName)}">` +
-            (ic.iconDataUrl
-              ? `<img src="${ic.iconDataUrl}" alt="" />`
-              : `<span>${esc((ic.processName || "A").slice(0, 2).toUpperCase())}</span>`) +
-            `</button>` +
-            (trayPinEditMode
-              ? `<span class="p2-st-check${isPinned ? " on" : ""}">${isPinned ? "✓" : "+"}</span>`
-              : "") +
-            `</div>`
-          );
-        })
-        .join("") +
-      `</div>`
-    : `<div class="st-empty">Chưa có icon nào.<br/>Bấm <b>↻</b> hoặc <b>↗ Gốc</b>.</div>`;
-
-  ctx.innerHTML =
-    `<div class="p2-st-card">` +
-    `<div class="p2-st-hdr">` +
-    `<span class="p2-st-title">Khay hệ thống <b class="p2-st-cnt">${trayIcons.length}</b></span>` +
-    `<div class="p2-st-acts">` +
-    `<button type="button" class="p2-st-chip${trayPinEditMode ? " on" : ""}" data-st-edit="1" title="Chọn icon ghim ra thanh Dock">${trayPinEditMode ? "✓ Xong" : "✎ Ghim"}</button>` +
-    `<button type="button" class="p2-st-chip" data-st-ref="1" title="Quét lại">↻</button>` +
-    `<button type="button" class="p2-st-chip" data-st-native="1" title="Mở khay Windows gốc">↗</button>` +
-    `</div></div>` +
-    gridHtml +
-    `<div class="p2-st-foot" id="st-tip">${
-      trayPinEditMode ? "Bấm vào icon để chọn / bỏ ghim ra thanh Dock" : "Trái: mở · Phải: menu ứng dụng"
-    }</div>` +
-    `</div>`;
+  ctx.innerHTML = buildSystrayPopupHtml({
+    trayIcons,
+    pinnedProcs: loadPinnedTrayProcs(),
+    pinEditMode: trayPinEditMode,
+  });
 }
 
 function renderStartMenuList(): void {
@@ -518,57 +462,16 @@ function saveDismissedNotifIds(ids: string[]): void {
   }
 }
 
-function fmtNotifTime(tsMs: number): string {
-  if (!tsMs) return "";
-  const diffMin = Math.max(0, Math.floor((Date.now() - tsMs) / 60_000));
-  if (diffMin < 1) return "Vừa xong";
-  if (diffMin < 60) return `${diffMin}p trước`;
-  const diffH = Math.floor(diffMin / 60);
-  if (diffH < 24) return `${diffH}g trước`;
-  return `${Math.floor(diffH / 24)}n trước`;
-}
-
 function renderNotificationsPopup(): void {
   popupMode = "notifications";
   volMode = true;
   currentFolder = null;
   ctx.classList.remove("extract-ready");
-  const dismissed = new Set(getDismissedNotifIds());
-  const visible = notifItems.filter((n) => !dismissed.has(n.id));
-  const listHtml = notifLoading
-    ? `<div class="p2-wifi-empty">⏳ Đang tải thông báo…</div>`
-    : visible.length
-      ? `<div class="p2-nf-list">` +
-        visible
-          .map(
-            (n) =>
-              `<div class="p2-nf-item"${n.link ? ` data-nf-link="${esc(n.link)}" style="cursor:pointer" title="Bấm để mở liên kết"` : ""}>` +
-              `<div class="p2-nf-top">` +
-              `<span class="p2-nf-app">${esc(n.app)}${n.link ? " ↗" : ""}</span>` +
-              `<span class="p2-nf-time">${esc(fmtNotifTime(n.timestampMs))}</span>` +
-              `<button type="button" class="p2-nf-del" data-nf-del="${esc(n.id)}" title="Ẩn thông báo">×</button>` +
-              `</div>` +
-              `<div class="p2-nf-title">${esc(n.title)}</div>` +
-              (n.body ? `<div class="p2-nf-body">${esc(n.body)}</div>` : "") +
-              `</div>`
-          )
-          .join("") +
-        `</div>`
-      : `<div class="p2-wifi-empty">Không có thông báo mới</div>`;
-
-  ctx.innerHTML =
-    `<div class="p2-qs-card p2-nf-card">` +
-    `<div class="p2-qs-subhdr">` +
-    `<b>🔔 Thông báo${visible.length ? ` <span class="p2-nf-cnt">${visible.length}</span>` : ""}</b>` +
-    `<div class="p2-st-acts">` +
-    `<button type="button" class="p2-st-chip" data-nf-refresh="1" title="Làm mới">↻</button>` +
-    (visible.length
-      ? `<button type="button" class="p2-st-chip" data-nf-clear="1" title="Xóa tất cả">Xóa hết</button>`
-      : "") +
-    `<button type="button" class="p2-st-chip" data-nf-win="1" title="Mở Trung tâm thông báo Windows">↗</button>` +
-    `</div></div>` +
-    listHtml +
-    `</div>`;
+  ctx.innerHTML = buildNotificationsPopupHtml({
+    items: notifItems,
+    dismissedIds: new Set(getDismissedNotifIds()),
+    loading: notifLoading,
+  });
 }
 
 function renderQuickSettingsPopup(): void {
@@ -576,163 +479,19 @@ function renderQuickSettingsPopup(): void {
   volMode = true;
   currentFolder = null;
   ctx.classList.remove("extract-ready");
-
-  if (qsSubView === "wifi") {
-    const listHtml = wifiLoading
-      ? `<div class="p2-wifi-empty">⏳ Đang quét mạng Wi-Fi xung quanh…</div>`
-      : wifiNetworks.length
-        ? `<div class="p2-wifi-list">` +
-          wifiNetworks
-            .map((w) => {
-              const bars = w.signal >= 75 ? "▂▄▆█" : w.signal >= 45 ? "▂▄▆" : w.signal >= 20 ? "▂▄" : "▂";
-              const isPrompt = wifiPromptSsid === w.ssid;
-              return (
-                `<div class="p2-wifi-item${w.connected ? " connected" : ""}">` +
-                `<button type="button" class="p2-wifi-row" data-wifi-ssid="${esc(w.ssid)}" data-wifi-conn="${w.connected ? "1" : "0"}" data-wifi-saved="${w.saved ? "1" : "0"}" data-wifi-sec="${w.secured ? "1" : "0"}">` +
-                `<span class="p2-wifi-sig" title="${w.signal}%">${bars}</span>` +
-                `<span class="p2-wifi-name">${esc(w.ssid)}${w.connected ? `<small>Đã kết nối</small>` : w.saved ? `<small>Đã lưu · ${w.signal}%</small>` : `<small>${w.secured ? "🔒 " : ""}${w.signal}%</small>`}</span>` +
-                `<span class="p2-wifi-act">${w.connected ? "Ngắt" : "Kết nối"}</span>` +
-                `</button>` +
-                (isPrompt
-                  ? `<div class="p2-wifi-pw">` +
-                    `<input type="password" id="p2-wifi-pwinp" placeholder="Nhập mật khẩu Wi-Fi…" autocomplete="off" />` +
-                    `<button type="button" class="p2-st-chip on" data-wifi-pwgo="${esc(w.ssid)}">Kết nối</button>` +
-                    `</div>`
-                  : "") +
-                `</div>`
-              );
-            })
-            .join("") +
-          `</div>`
-        : `<div class="p2-wifi-empty">Không tìm thấy mạng Wi-Fi nào.<br/>Bật Wi-Fi (và bật <b>Location</b> trên Win 11 24H2) rồi bấm ↻ Quét lại.</div>`;
-
-    ctx.innerHTML =
-      `<div class="p2-qs-card">` +
-      `<div class="p2-qs-subhdr">` +
-      `<button type="button" class="p2-st-chip" data-qs-back="1">← Quay lại</button>` +
-      `<b>Mạng Wi-Fi</b>` +
-      `<div class="p2-st-acts">` +
-      `<button type="button" class="p2-st-chip" data-wifi-scan="1" title="Quét lại">↻</button>` +
-      `<button type="button" class="p2-st-chip" data-wifi-win="1" title="Mở Wi-Fi Windows">↗</button>` +
-      `</div></div>` +
-      (wifiStatusMsg ? `<div class="p2-wifi-msg">${esc(wifiStatusMsg)}</div>` : "") +
-      listHtml +
-      `</div>`;
-    return;
-  }
-
-  if (qsSubView === "brightness") {
-    const monRows = brMonitors.length
-      ? brMonitors
-          .map(
-            (m) =>
-              `<div class="p2-br-mon-row">` +
-              `<div class="p2-br-mon-top"><span>${esc(m.name)}</span><b data-br-val="${esc(m.id)}">${m.brightness}%</b></div>` +
-              `<input type="range" class="p2-range" data-br-mon="${esc(m.id)}" min="15" max="100" value="${m.brightness}" style="--pct:${m.brightness}%" />` +
-              `</div>`
-          )
-          .join("")
-      : `<div class="p2-wifi-empty">Đang nhận diện màn hình…</div>`;
-
-    ctx.innerHTML =
-      `<div class="p2-qs-card">` +
-      `<div class="p2-qs-subhdr">` +
-      `<button type="button" class="p2-st-chip" data-qs-back="1">← Quay lại</button>` +
-      `<b>Độ sáng từng màn hình</b>` +
-      `<span></span>` +
-      `</div>` +
-      `<div class="p2-br-mon-list">${monRows}</div>` +
-      `</div>`;
-    return;
-  }
-
-  const muted = volState.muted || volState.volume === 0;
-  const volSvg = muted
-    ? `<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`
-    : `<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>`;
-  const sunSvg = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`;
-
-  const tiles = [
-    {
-      key: "wifi",
-      label: "Wi-Fi",
-      on: quickToggles.wifi || quickState.online,
-      hasList: true,
-      svg: `<svg viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></svg>`,
-    },
-    {
-      key: "bluetooth",
-      label: "Bluetooth",
-      on: quickToggles.bluetooth,
-      hasList: false,
-      svg: `<svg viewBox="0 0 24 24"><polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5"/></svg>`,
-    },
-    {
-      key: "airplane",
-      label: "Airplane",
-      on: quickToggles.airplane,
-      hasList: false,
-      svg: `<svg viewBox="0 0 24 24"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>`,
-    },
-    {
-      key: "battery",
-      label: "Battery saver",
-      on: quickToggles.batterySaver,
-      hasList: false,
-      svg: `<svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
-    },
-    {
-      key: "nightlight",
-      label: "Night light",
-      on: quickToggles.nightLight,
-      hasList: false,
-      svg: `<svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`,
-    },
-    {
-      key: "hotspot",
-      label: "Hotspot",
-      on: quickToggles.hotspot,
-      hasList: false,
-      svg: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/></svg>`,
-    },
-  ];
-
-  ctx.innerHTML =
-    `<div class="p2-qs-card">` +
-    `<div class="p2-qs-grid">` +
-    tiles
-      .map((t) =>
-        t.hasList
-          ? `<div class="p2-qs-split${t.on ? " on" : ""}">` +
-            `<button type="button" class="p2-qs-tile p2-qs-main${t.on ? " on" : ""}" data-p2-qs="${t.key}">` +
-            `<span class="p2-qs-ico">${t.svg}</span>` +
-            `<span class="p2-qs-lbl">${t.label}</span>` +
-            `</button>` +
-            `<button type="button" class="p2-qs-arrow" data-qs-wifi-list="1" title="Chọn mạng Wi-Fi để kết nối">›</button>` +
-            `</div>`
-          : `<button type="button" class="p2-qs-tile${t.on ? " on" : ""}" data-p2-qs="${t.key}">` +
-            `<span class="p2-qs-ico">${t.svg}</span>` +
-            `<span class="p2-qs-lbl">${t.label}</span>` +
-            `</button>`
-      )
-      .join("") +
-    `</div>` +
-    `<div class="p2-qs-sliders">` +
-    `<div class="p2-slider-row">` +
-    `<span class="p2-sico">${sunSvg}</span>` +
-    `<input type="range" class="p2-range" id="ctx-br-r" min="15" max="100" value="${volState.brightness}" style="--pct:${volState.brightness}%" />` +
-    `<span class="p2-sval" id="ctx-br-b">${volState.brightness}%</span>` +
-    (brMonitors.length >= 2
-      ? `<button type="button" class="p2-sico p2-br-more" data-qs-br-list="1" title="Chỉnh độ sáng riêng từng màn hình">›</button>`
-      : "") +
-    `</div>` +
-    `<div class="p2-slider-row p2-vol-slider-row">` +
-    `<button type="button" class="p2-sico" data-vol-mute="1" title="Mute / Unmute">${volSvg}</button>` +
-    `<input type="range" class="p2-range" id="ctx-vol-r" min="0" max="100" value="${volState.volume}" style="--pct:${volState.volume}%" />` +
-    `<button type="button" class="p2-sico" data-qs="win-settings" title="Dock Settings">⚙️</button>` +
-    `</div>` +
-    `</div>` +
-    `</div>`;
+  ctx.innerHTML = buildQuickSettingsPopupHtml({
+    subView: qsSubView,
+    wifiLoading,
+    wifiNetworks,
+    wifiPromptSsid,
+    wifiStatusMsg,
+    brMonitors,
+    volume: volState.volume,
+    muted: volState.muted,
+    brightness: volState.brightness,
+    quickToggles,
+    online: quickState.online,
+  });
 }
 
 function renderWeatherPopup(): void {
@@ -741,29 +500,7 @@ function renderWeatherPopup(): void {
   currentFolder = null;
   ctx.classList.remove("extract-ready");
   if (!weatherData) return;
-  const w = weatherData;
-  ctx.innerHTML =
-    `<div class="p2-wx-card">` +
-    `<div class="p2-wx-top">` +
-    `<div><div class="p2-wx-city">${esc(w.city)}</div><div class="p2-wx-temp">${w.temp}°C</div></div>` +
-    `<div class="p2-wx-right"><div class="p2-wx-bigico">${w.icon}</div><div class="p2-wx-cond">${esc(w.condition)}</div><div class="p2-wx-hl">C:${w.high}°C  T:${w.low}°C</div></div>` +
-    `</div>` +
-    `<div class="p2-wx-sep"></div>` +
-    `<div class="p2-wx-hours">` +
-    w.hourly
-      .slice(0, 6)
-      .map(
-        (h) =>
-          `<div class="p2-wx-h"><span>${esc(h.label)}</span><b>${h.icon}</b><em>${h.temp}°C</em></div>`
-      )
-      .join("") +
-    `</div></div>`;
-}
-
-function fmtSec(s: number): string {
-  const m = Math.floor(s / 60);
-  const r = Math.floor(s % 60);
-  return `${m}:${String(r).padStart(2, "0")}`;
+  ctx.innerHTML = buildWeatherPopupHtml(weatherData);
 }
 
 function renderMediaPopup(): void {
@@ -771,132 +508,13 @@ function renderMediaPopup(): void {
   volMode = false;
   currentFolder = null;
   ctx.classList.remove("extract-ready");
-  const m: MediaState = mediaData || {
-    hasSession: false,
-    title: "Chưa phát nhạc",
-    artist: "Mở Video hoặc phát nhạc",
-    sourceApp: "Media",
-    playing: false,
-    position: 0,
-    duration: 0,
-    coverDataUrl: null,
-  };
-  const dur = Math.max(1, m.duration || 0);
-  const pct = m.duration > 0 ? Math.min(100, (m.position / dur) * 100) : 0;
-  const art = m.coverDataUrl
-    ? `<img class="p2-mc-art" src="${esc(m.coverDataUrl)}" alt="" />`
-    : `<div class="p2-mc-art">🎵</div>`;
-
-  const qItems = mediaQueue?.items || [];
-  const hasQueue = qItems.length > 0 && typeof mediaQueue?.tabId === "number";
-  const activeTab: "queue" | "history" = hasQueue ? mediaQueueTab : "history";
-
-  let queueListHtml = "";
-  if (activeTab === "queue" && hasQueue) {
-    queueListHtml = qItems
-      .map((item, i) => {
-        const isCurrent =
-          Boolean(item.active) ||
-          (Boolean(m.title) &&
-            item.title.toLowerCase().trim() === m.title.toLowerCase().trim());
-        const thumb = item.thumb
-          ? `<img class="p2-mc-qthumb" src="${esc(item.thumb)}" alt="" loading="lazy" />`
-          : `<div class="p2-mc-qthumb">♪</div>`;
-        return (
-          `<button type="button" class="p2-mc-qitem${isCurrent ? " on" : ""}" data-mc-qidx="${i}">` +
-          thumb +
-          `<span class="p2-mc-qmeta">` +
-          `<b title="${esc(item.title)}">${esc(item.title)}</b>` +
-          `<small>${esc(item.artist || mediaQueue?.site || "")}</small>` +
-          `</span>` +
-          (item.duration
-            ? `<span class="p2-mc-qdur">${esc(item.duration)}</span>`
-            : isCurrent
-              ? `<span class="p2-mc-qdur">▶</span>`
-              : "") +
-          `</button>`
-        );
-      })
-      .join("");
-  } else {
-    const sessChips =
-      mediaSessions.length > 1
-        ? `<div class="p2-mc-sbar">` +
-          mediaSessions
-            .map(
-              (s) =>
-                `<button type="button" class="p2-mc-schip${s.active ? " on" : ""}" data-mc-sess="${esc(s.id)}" title="${esc(s.title || s.sourceApp)}">${s.playing ? "▶ " : ""}${esc(s.sourceApp)}</button>`
-            )
-            .join("") +
-          `</div>`
-        : "";
-    const histRows =
-      mediaHistory.length > 0
-        ? mediaHistory
-            .map((h) => {
-              const isCurrent =
-                Boolean(m.title) &&
-                h.title.toLowerCase() === m.title.toLowerCase().trim();
-              const thumb = h.coverDataUrl
-                ? `<img class="p2-mc-qthumb" src="${esc(h.coverDataUrl)}" alt="" />`
-                : `<div class="p2-mc-qthumb">♪</div>`;
-              return (
-                `<div class="p2-mc-qitem hist${isCurrent ? " on" : ""}">` +
-                thumb +
-                `<span class="p2-mc-qmeta">` +
-                `<b title="${esc(h.title)}">${esc(h.title)}</b>` +
-                `<small>${esc(h.artist || h.sourceApp)}</small>` +
-                `</span>` +
-                (isCurrent ? `<span class="p2-mc-qdur">Đang phát</span>` : "") +
-                `</div>`
-              );
-            })
-            .join("")
-        : `<div class="p2-mc-qempty">Mở YouTube / Spotify hoặc cài Extension <b>antiSky Dock Bridge</b> để xem & chọn bài trong danh sách phát</div>`;
-    queueListHtml = sessChips + histRows;
-  }
-
-  const headerTitle =
-    activeTab === "queue" && hasQueue
-      ? `${esc(mediaQueue?.site || "Danh sách phát")} · ${qItems.length}`
-      : mediaSessions.length > 1
-        ? `Nguồn phát (${mediaSessions.length}) & Vừa nghe`
-        : `Vừa nghe gần đây${mediaHistory.length ? ` · ${mediaHistory.length}` : ""}`;
-
-  const tabSwitcher = hasQueue
-    ? `<div class="p2-mc-qtabs">` +
-      `<button type="button" class="${activeTab === "queue" ? "on" : ""}" data-mc-qtab="queue">Danh sách</button>` +
-      `<button type="button" class="${activeTab === "history" ? "on" : ""}" data-mc-qtab="history">Gần đây</button>` +
-      `</div>`
-    : "";
-
-  ctx.innerHTML =
-    `<div class="p2-mc-wrap">` +
-    `<div class="p2-mc-queue">` +
-    `<div class="p2-mc-qhead"><span>${headerTitle}</span>${tabSwitcher}</div>` +
-    `<div class="p2-mc-qlist">${queueListHtml}</div>` +
-    `</div>` +
-    `<div class="p2-mc-card">` +
-    `<div class="p2-mc-top">` +
-    art +
-    `<div class="p2-mc-info">` +
-    `<div class="p2-mc-src">${esc(m.sourceApp || "Media")}</div>` +
-    `<div class="p2-mc-title" title="${esc(m.title)}">${esc(m.title || "Now Playing")}</div>` +
-    `<div class="p2-mc-artist">${esc(m.artist || "")}</div>` +
-    `</div></div>` +
-    `<div class="p2-mc-prog">` +
-    `<div class="p2-mc-bar" data-mc-seek="1"><i id="p2-mc-pg" style="width:${pct.toFixed(1)}%"></i></div>` +
-    `<div class="p2-mc-times"><span id="p2-mc-pos">${fmtSec(m.position)}</span><span>${m.duration > 0 ? fmtSec(m.duration) : "Live"}</span></div>` +
-    `</div>` +
-    `<div class="p2-mc-ctl">` +
-    `<button type="button" data-mc-cmd="prev" title="Bài trước"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>` +
-    `<button type="button" class="play" data-mc-cmd="toggle" title="Phát / Tạm dừng">${
-      m.playing
-        ? `<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>`
-        : `<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>`
-    }</button>` +
-    `<button type="button" data-mc-cmd="next" title="Bài sau"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>` +
-    `</div></div></div>`;
+  ctx.innerHTML = buildMediaPopupHtml({
+    mediaData,
+    mediaQueue,
+    mediaSessions,
+    mediaQueueTab,
+    mediaHistory,
+  });
 }
 
 ctx.addEventListener("input", (e) => {

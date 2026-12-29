@@ -216,6 +216,7 @@ export interface DockSettings {
   blur: number;
   backdropMode?: BackdropMode;
   dynamicWallpaperAccent: boolean;
+  autoThemeByWallpaper?: boolean;
   wallpaperAccentHex?: string;
   adaptiveGlass: boolean;
   audioVisualizer: boolean;
@@ -289,7 +290,6 @@ export interface DockSettings {
   dynamicIslandAutoHide: boolean;
   dynamicIslandReportsOnly: boolean;
   nasaniReportAlerts: boolean;
-  liveLyrics?: boolean;
   islandLockKeysHud?: boolean;
   islandBtBatteryHud?: boolean;
   ecoMode: boolean;
@@ -545,6 +545,7 @@ export const DEFAULT_SETTINGS: DockSettings = {
   lg: false,
   blur: 20,
   dynamicWallpaperAccent: false,
+  autoThemeByWallpaper: false,
   wallpaperAccentHex: "",
   adaptiveGlass: false,
   audioVisualizer: true,
@@ -562,7 +563,6 @@ export const DEFAULT_SETTINGS: DockSettings = {
   dynamicIslandAutoHide: false,
   dynamicIslandReportsOnly: false,
   nasaniReportAlerts: true,
-  liveLyrics: true,
   islandLockKeysHud: true,
   islandBtBatteryHud: true,
   ecoMode: false,

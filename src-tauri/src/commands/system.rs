@@ -823,3 +823,269 @@ pub async fn get_bluetooth_batteries() -> Vec<win::bt_battery::BluetoothBatteryI
         .await
         .unwrap_or_default()
 }
+
+/// Smart Show Desktop / Restore Last App toggle for clicking empty Dock space:
+/// - If any normal visible app/browser is open: minimizes them cleanly (without Win+D flashing Desktop Widget!)
+///   and remembers them with the foreground app on top.
+/// - If already on Desktop: restores the exact previously minimized app(s) and focuses the last active one!
+#[tauri::command]
+pub fn toggle_show_desktop_smart(app: AppHandle) -> String {
+    #[cfg(target_os = "windows")]
+    {
+        use std::sync::{Mutex, OnceLock};
+        use tauri::Emitter;
+        use windows::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
+        use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect,
+            GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, SetForegroundWindow,
+            ShowWindow, ShowWindowAsync, GWL_EXSTYLE, SW_MINIMIZE, SW_RESTORE, WS_EX_TOOLWINDOW,
+        };
+
+        static SAVED_HWNDS: OnceLock<Mutex<Vec<isize>>> = OnceLock::new();
+        let store = SAVED_HWNDS.get_or_init(|| Mutex::new(Vec::new()));
+
+        struct Ctx {
+            self_pid: u32,
+            fg_hwnd: isize,
+            list: Vec<isize>,
+        }
+
+        unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
+            let ctx = &mut *(lparam.0 as *mut Ctx);
+            if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+                return BOOL(1);
+            }
+            let mut pid: u32 = 0;
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            if pid == 0 || pid == ctx.self_pid {
+                return BOOL(1);
+            }
+            let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+            if (ex & WS_EX_TOOLWINDOW.0) != 0 {
+                return BOOL(1);
+            }
+            let mut cloaked: u32 = 0;
+            let _ = DwmGetWindowAttribute(
+                hwnd,
+                DWMWA_CLOAKED,
+                &mut cloaked as *mut u32 as *mut _,
+                std::mem::size_of::<u32>() as u32,
+            );
+            if cloaked != 0 {
+                return BOOL(1);
+            }
+            let mut cls_buf = [0u16; 128];
+            let len = GetClassNameW(hwnd, &mut cls_buf);
+            if len > 0 {
+                let cls = String::from_utf16_lossy(&cls_buf[..len as usize]);
+                if matches!(
+                    cls.as_str(),
+                    "Progman"
+                        | "WorkerW"
+                        | "Shell_TrayWnd"
+                        | "Shell_SecondaryTrayWnd"
+                        | "NotifyIconOverflowWindow"
+                        | "Windows.UI.Core.CoreWindow"
+                ) {
+                    return BOOL(1);
+                }
+            }
+            let mut rc = RECT::default();
+            if GetWindowRect(hwnd, &mut rc).is_ok()
+                && (rc.right - rc.left) > 120
+                && (rc.bottom - rc.top) > 80
+            {
+                ctx.list.push(hwnd.0 as isize);
+            }
+            BOOL(1)
+        }
+
+        let fg = unsafe { GetForegroundWindow().0 as isize };
+        let mut ctx = Ctx {
+            self_pid: std::process::id(),
+            fg_hwnd: fg,
+            list: Vec::new(),
+        };
+        unsafe {
+            let _ = EnumWindows(Some(enum_proc), LPARAM(&mut ctx as *mut Ctx as isize));
+        }
+
+        if !ctx.list.is_empty() {
+            // Put foreground window last so restoring restores it last (on top!)
+            if let Some(pos) = ctx.list.iter().position(|&h| h == ctx.fg_hwnd) {
+                let h = ctx.list.remove(pos);
+                ctx.list.push(h);
+            }
+            for &h in &ctx.list {
+                unsafe {
+                    let _ = ShowWindowAsync(HWND(h as *mut core::ffi::c_void), SW_MINIMIZE);
+                }
+            }
+            if let Ok(mut guard) = store.lock() {
+                *guard = ctx.list;
+            }
+            let _ = app.emit("desktopwidget:wake", ());
+            return "desktop".to_string();
+        }
+
+        // Already on Desktop -> restore the last minimized app(s)!
+        let to_restore = store
+            .lock()
+            .ok()
+            .map(|mut g| std::mem::take(&mut *g))
+            .unwrap_or_default();
+        if !to_restore.is_empty() {
+            let mut last_valid: Option<HWND> = None;
+            for h in to_restore {
+                let hwnd = HWND(h as *mut core::ffi::c_void);
+                unsafe {
+                    if IsWindow(hwnd).as_bool() {
+                        if IsIconic(hwnd).as_bool() {
+                            let _ = ShowWindow(hwnd, SW_RESTORE);
+                        }
+                        last_valid = Some(hwnd);
+                    }
+                }
+            }
+            if let Some(top_hwnd) = last_valid {
+                unsafe {
+                    let _ = SetForegroundWindow(top_hwnd);
+                }
+            }
+            return "restored".to_string();
+        }
+
+        "noop".to_string()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = app;
+        "noop".to_string()
+    }
+}
+
+/// Cycles through normal running windows (like Alt+Tab) when scrolling the mouse wheel on empty Dock space.
+/// `direction > 0` moves to next window; `direction < 0` moves to previous window.
+#[tauri::command]
+pub fn cycle_open_windows(direction: i32) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        use std::sync::{Mutex, OnceLock};
+        use windows::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
+        use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect,
+            GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetForegroundWindow, ShowWindow,
+            GWL_EXSTYLE, SW_RESTORE, WS_EX_TOOLWINDOW,
+        };
+
+        static CYCLE_RING: OnceLock<Mutex<(Vec<isize>, usize, std::time::Instant)>> = OnceLock::new();
+        let ring_lock = CYCLE_RING
+            .get_or_init(|| Mutex::new((Vec::new(), 0, std::time::Instant::now() - std::time::Duration::from_secs(60))));
+
+        struct Ctx {
+            self_pid: u32,
+            list: Vec<isize>,
+        }
+
+        unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
+            let ctx = &mut *(lparam.0 as *mut Ctx);
+            if !IsWindowVisible(hwnd).as_bool() {
+                return BOOL(1);
+            }
+            let mut pid: u32 = 0;
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            if pid == 0 || pid == ctx.self_pid {
+                return BOOL(1);
+            }
+            let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+            if (ex & WS_EX_TOOLWINDOW.0) != 0 {
+                return BOOL(1);
+            }
+            let mut cloaked: u32 = 0;
+            let _ = DwmGetWindowAttribute(
+                hwnd,
+                DWMWA_CLOAKED,
+                &mut cloaked as *mut u32 as *mut _,
+                std::mem::size_of::<u32>() as u32,
+            );
+            if cloaked != 0 {
+                return BOOL(1);
+            }
+            let mut cls_buf = [0u16; 128];
+            let len = GetClassNameW(hwnd, &mut cls_buf);
+            if len > 0 {
+                let cls = String::from_utf16_lossy(&cls_buf[..len as usize]);
+                if matches!(
+                    cls.as_str(),
+                    "Progman"
+                        | "WorkerW"
+                        | "Shell_TrayWnd"
+                        | "Shell_SecondaryTrayWnd"
+                        | "NotifyIconOverflowWindow"
+                        | "Windows.UI.Core.CoreWindow"
+                ) {
+                    return BOOL(1);
+                }
+            }
+            let mut rc = RECT::default();
+            if GetWindowRect(hwnd, &mut rc).is_ok()
+                && ((rc.right - rc.left) > 120 || IsIconic(hwnd).as_bool())
+            {
+                ctx.list.push(hwnd.0 as isize);
+            }
+            BOOL(1)
+        }
+
+        let mut ctx = Ctx {
+            self_pid: std::process::id(),
+            list: Vec::new(),
+        };
+        unsafe {
+            let _ = EnumWindows(Some(enum_proc), LPARAM(&mut ctx as *mut Ctx as isize));
+        }
+        if ctx.list.is_empty() {
+            return false;
+        }
+
+        let step: isize = if direction >= 0 { 1 } else { -1 };
+        let fg = unsafe { GetForegroundWindow().0 as isize };
+        let target_hwnd = if let Ok(mut guard) = ring_lock.lock() {
+            let stale = guard.2.elapsed().as_millis() > 2200 || guard.0.len() != ctx.list.len();
+            if stale {
+                // Build a deterministic sorted ring and locate current foreground window
+                let mut sorted = ctx.list.clone();
+                sorted.sort_unstable();
+                let cur_idx = sorted.iter().position(|&h| h == fg).unwrap_or(0);
+                let n = sorted.len() as isize;
+                let next_idx = ((cur_idx as isize + step).rem_euclid(n)) as usize;
+                let chosen = sorted[next_idx];
+                *guard = (sorted, next_idx, std::time::Instant::now());
+                chosen
+            } else {
+                let n = guard.0.len() as isize;
+                let next_idx = ((guard.1 as isize + step).rem_euclid(n)) as usize;
+                guard.1 = next_idx;
+                guard.2 = std::time::Instant::now();
+                guard.0[next_idx]
+            }
+        } else {
+            ctx.list[0]
+        };
+
+        let hwnd = HWND(target_hwnd as *mut core::ffi::c_void);
+        unsafe {
+            if IsIconic(hwnd).as_bool() {
+                let _ = ShowWindow(hwnd, SW_RESTORE);
+            }
+            let _ = SetForegroundWindow(hwnd);
+        }
+        true
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = direction;
+        false
+    }
+}

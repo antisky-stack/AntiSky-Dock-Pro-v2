@@ -10,13 +10,13 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.6.0";
+export const APP_VERSION = "2.6.1";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🚀 Big Update v2.6.0: Windows Native OCR ngoại tuyến, Live Lyrics đồng bộ & HUD CapsLock/Pin Bluetooth",
-  "- **📝 Windows Native OCR (`Windows.Media.Ocr` — ~50ms, offline 100%, 0 API key):** Thêm nút `📝 Copy chữ` trong `Alt+S` và tự chạy OCR cục bộ cho dịch game `Alt+T` (`⚡ OCR + Gemini` nhanh gấp ~4–5 lần, tự fallback Vision khi gặp font nghệ thuật).",
-  "- **🎤 Lời bài hát đồng bộ (Live Lyrics · `lrclib.net`):** Chạy lời mượt theo nhịp nhạc trên cả **Dynamic Island** và **Desktop Widget**, tự lọc rác tiêu đề YouTube (~0.1 MB RAM, 0% CPU khi tạm dừng).",
-  "- **🔠 HUD `CapsLock / NumLock` & 🎧 `% Pin Bluetooth` trên Dynamic Island:** Đọc pin tai nghe/chuột Bluetooth trực tiếp qua `cfgmgr32.dll` (không PowerShell) và hiện nhanh trạng thái phím khóa, 0% CPU khi tắt Island/chơi game.",
+  "### ✨ Bản cập nhật v2.6.1: Thao tác Dock thông minh, Tự đổi Sáng/Tối theo nền & Tối ưu mượt hơn",
+  "- **🖱️ Click & Lăn chuột khoảng trống trên Dock:** Bấm chuột trái vào vùng trống để ẩn nhanh về Desktop / bấm lại để quay về đúng ứng dụng vừa mở; lăn chuột trên vùng trống để chuyển cửa sổ như `Alt+Tab`.",
+  "- **🌓 Tự đổi Sáng / Tối Dock theo nền (Smart Wallpaper Auto-Match):** Tự nhận diện độ sáng thực tế của hình nền Windows & slide ảnh/video Desktop Widget để chuyển `frost` ↔ `dark-glass` (bật trong **Cài đặt → Giao diện**).",
+  "- **⚡ Tối ưu luồng vận hành & Tách module:** Gom nhịp đồng bộ cài đặt 32ms, tự phục hồi vùng click & video khi đổi màn hình / thức giấc từ Sleep, gỡ Live Lyrics gây trễ trên YouTube và tách gọn `contextmenu` thành các module view riêng.",
 ].join("\n");
 
 export interface NavGroup {

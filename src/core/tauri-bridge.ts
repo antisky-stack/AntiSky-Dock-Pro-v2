@@ -740,6 +740,14 @@ export function getBluetoothBatteries(): Promise<BluetoothBatteryItem[]> {
   return safeInvoke<BluetoothBatteryItem[]>("get_bluetooth_batteries").then((v) => v ?? []);
 }
 
+export function toggleShowDesktopSmart(): Promise<string> {
+  return safeInvoke<string>("toggle_show_desktop_smart").then((v) => v ?? "noop");
+}
+
+export function cycleOpenWindows(direction: number): Promise<boolean> {
+  return safeInvoke<boolean>("cycle_open_windows", { direction }).then((v) => Boolean(v));
+}
+
 export function startColorPicker(): Promise<void> {
   return safeInvoke("start_color_picker");
 }

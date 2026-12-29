@@ -14,6 +14,7 @@ import type { AppStore } from "../core/store";
 import {
   activateApp,
   broadcastSettings,
+  cycleOpenWindows,
   getAudioState,
   hideTabPreview,
   invokeSystrayIcon,
@@ -44,6 +45,7 @@ import {
   switchInputLanguage,
   toggleCalendarWindow,
   toggleSettingsWindow,
+  toggleShowDesktopSmart,
   type TrayIconEntry,
 } from "../core/tauri-bridge";
 
@@ -1347,6 +1349,50 @@ export class Pro2Bar {
       }, 650);
       void activateApp(null, app.path);
     });
+
+    // Smart Show Desktop / Restore Last App on clicking empty Dock bar space:
+    // - Inside an app/browser -> click empty Dock space -> Show Desktop (0 flash)
+    // - On Desktop -> click empty Dock space -> Restore the app(s) you just came from!
+    this.root.addEventListener("click", (e) => {
+      if (e.button !== 0 || this.suppressAppClick) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        !target ||
+        target.closest(
+          "button, a, input, [data-app-idx], [data-folder-id], [data-p2], [data-p2-media], [data-tray-idx]"
+        )
+      ) {
+        return;
+      }
+      if (this.openPopupKey) {
+        this.closeActivePopup();
+        return;
+      }
+      void toggleShowDesktopSmart();
+    });
+
+    // Scroll wheel on empty Dock bar space cycles through open windows like Alt+Tab!
+    this.root.addEventListener(
+      "wheel",
+      (e) => {
+        if (!isTauri()) return;
+        const target = e.target as HTMLElement | null;
+        if (
+          !target ||
+          target.closest(
+            "#p2-vol, [data-app-idx], [data-folder-id], [data-p2], [data-p2-media], [data-tray-idx]"
+          )
+        ) {
+          return;
+        }
+        e.preventDefault();
+        const now = Date.now();
+        if (now - this.lastWheelSwitchAt < 180) return;
+        this.lastWheelSwitchAt = now;
+        void cycleOpenWindows(e.deltaY > 0 ? 1 : -1);
+      },
+      { passive: false }
+    );
 
     // Center Pill App & Folder Clicks & Right-Click Context Menu
     this.centerPill.addEventListener("click", (e) => {

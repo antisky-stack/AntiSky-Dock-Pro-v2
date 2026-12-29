@@ -875,3 +875,12 @@
 - **Chống trễ 5–10s video nền do `CalculateNativeWinOcclusion`:** Khi đóng `settings`, `snip` (`Alt+S`/`Alt+T`), hoặc `videoplayer`, Rust phải phát `desktopwidget:wake` và `desktopwidget/main.ts` bỏ qua `document.hidden` trong 12s để video phát lại `<50ms` (vẫn giữ Smart Pause 0% GPU khi có cửa sổ phóng to/game/khóa máy).
 - **Lọc Unread Badge trình duyệt:** `parse_badge_count_from_title` bỏ qua các tab giải trí/video (`youtube`, `tiktok`, `twitch`, `bilibili`, `soundcloud`) để chỉ báo tin nhắn/mail thực sự quan trọng.
 - **Contract #9 (`verify-contracts.mjs`):** Tự động kiểm tra toàn bộ nút `data-dw-*` trong `settings/tabs/widget.ts` đều đã có mặt trong chuỗi `closest(...)` của `settings/main.ts`.
+
+---
+
+## Bất biến bổ sung (v2.6.0 – v2.6.1)
+
+- **Thao tác khoảng trống trên Dock (`pro2-bar.ts`, `commands/system.rs`):** Click trái khoảng trống gọi `toggle_show_desktop_smart` (ẩn về Desktop hoặc khôi phục app gần nhất), lăn chuột khoảng trống gọi `cycle_open_windows` (throttle 180ms); cả hai bắt buộc bỏ qua khi con trỏ nằm trên `#p2-vol`, `button`, `.p2-ico`, `.p2-tile`, `.p2-pill-btn`, `input`, `.p2-sep`.
+- **Smart Wallpaper Auto-Match (`dock/main.ts`, `desktopwidget/main.ts`):** Dùng ngưỡng hysteresis (`> 162` → `frost`, `< 142` → `dark-glass`) theo độ sáng thực tế của hình nền Windows (`system:wallpaper-changed`) và slide ảnh/video Desktop Widget (`desktopwidget:bg-luminance`), không phụ thuộc giờ đồng hồ.
+- **Phục hồi sau `WM_DISPLAYCHANGE` / `WM_POWERBROADCAST` (`shell_guardian.rs`):** Luôn phát `dock:resync-hit-regions` và `desktopwidget:wake` khi phục hồi sau đổi độ phân giải/màn hình hoặc thức giấc từ Sleep.
+- **Cấu trúc module `contextmenu`:** Giữ các hàm dựng HTML popup tách biệt theo nhóm tại `volume-view.ts`, `qs-view.ts`, `media-view.ts`, `calendar-view.ts`; `contextmenu/main.ts` chỉ điều phối state và sự kiện.

@@ -814,11 +814,7 @@ html, body {
   flex: none;
 }
 
-/* v2.6.0 Live Lyrics, Lock Keys & Bluetooth Battery Island HUD */
-.isl-title-sm.lyric {
-  color: #a5f3fc;
-  font-weight: 600;
-}
+/* v2.6.0 Lock Keys & Bluetooth Battery Island HUD */
 .isl-lock-badge {
   font-size: 10px;
   font-weight: 800;
