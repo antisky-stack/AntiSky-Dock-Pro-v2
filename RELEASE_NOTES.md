@@ -1,5 +1,4 @@
-## 🎨 Hoàn thiện bố cục Cài đặt: Sidebar rộng thoáng, cân đáy 2 cột Giao diện & mở rộng danh sách Ứng dụng (v2.5.10)
+## 🛡️ Chặn phím F5/Ctrl+R nhảy Dock & Mở rộng Full khung Widget Studio + Depth Studio (v2.5.11)
 
-- **Cột tab bên trái (`.set-nav`) rộng rãi `236px`:** Khắc phục lỗi `popups.css` nạp sau ghi đè bề rộng `152px` khiến tên tab (*Widget Desktop*, *Hệ thống & Game*) bị xuống dòng và hộp credit đáy bị bóp méo thành 2 cột.
-- **Cân bằng khít 2 cột ở tab Giao diện (`.sp-g2`):** Bỏ `margin-bottom` trùng với `gap` trong `.sp-col` (hết khoảng hở đôi 32px) và kéo giãn thẻ *Nền thanh Dock* thẳng hàng mép dưới với thẻ *Chủ đề (Theme)*.
-- **Danh sách Ứng dụng & Game trải đầy khung:** Gỡ giới hạn `max-height: 210px` từ `popups.css` trên `.set-body .ap-grid`, loại bỏ hoàn toàn khoảng đen trống phía dưới tab Ứng dụng.
+- **Chặn phím reload mặc định của WebView2 trên mọi cửa sổ (`tauri-bridge.ts`):** Khắc phục lỗi bấm nhầm vào thanh Dock/Settings rồi nhấn `F5` / `Ctrl+R` làm trang tải lại và nhảy thanh Dock (đồng thời chặn `Ctrl+P`, `Ctrl+U`, `F3`, `Alt+←/→`).
+- **Mở full 100% cửa sổ cho cả Widget Studio & Depth Studio (`settings-pro.css`):** Trải rộng sát mép bo góc `18px`, đồng bộ nền Ocean-Slate, tăng chiều cao khung Live Preview 16:9 (`max-height: 330px`) và lưới thẻ chọn thoáng hơn.

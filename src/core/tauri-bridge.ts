@@ -23,6 +23,27 @@ export function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+// Block accidental WebView2 browser reload/print/navigation shortcuts (F5, Ctrl+R, Ctrl+P, Alt+Left/Right)
+// across ALL app windows (Dock, Settings, Island, Launcher, Popups) so pressing F5 never reloads/jumps the Dock!
+if (typeof window !== "undefined" && isTauri()) {
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      const key = e.key.toLowerCase();
+      const isReload = e.key === "F5" || ((e.ctrlKey || e.metaKey) && key === "r");
+      const isBrowserJunk =
+        e.key === "F3" ||
+        ((e.ctrlKey || e.metaKey) && (key === "p" || key === "u")) ||
+        (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight"));
+      if (isReload || isBrowserJunk) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+    { capture: true }
+  );
+}
+
 export async function safeInvoke<T = void>(cmd: string, args?: Record<string, unknown>): Promise<T | undefined> {
   if (!isTauri()) return undefined;
   try {

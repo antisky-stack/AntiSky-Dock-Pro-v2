@@ -10,13 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.5.10";
+export const APP_VERSION = "2.5.11";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🎨 Hoàn thiện bố cục Cài đặt: Sidebar rộng thoáng, cân đáy 2 cột Giao diện & mở rộng danh sách Ứng dụng (v2.5.10)",
-  "- **Mở rộng cột Sidebar trái (`236px`) & căn gọn Footer:** Khắc phục lỗi `popups.css` ép sidebar còn `152px` làm gãy chữ *Widget Desktop* / *Hệ thống & Game* và bóp méo dòng credit `AntiSky & Tanaka`.",
-  "- **Xóa khe hở đôi & cân bằng đáy 2 cột Giao diện (`.sp-g2`):** Loại bỏ cộng dồn `gap + margin-bottom` (32px → 14px) và kéo giãn thẻ *Nền thanh Dock* thẳng hàng mép dưới với *Chủ đề (Theme)*.",
-  "- **Mở rộng toàn khung danh sách Ứng dụng & Game (`.ap-grid`):** Gỡ giới hạn `max-height: 210px` kế thừa từ `popups.css`, xóa sạch khoảng đen trống phía dưới tab Ứng dụng.",
+  "### 🛡️ Chặn phím F5/Ctrl+R nhảy Dock & Mở rộng Full khung Widget Studio + Depth Studio (v2.5.11)",
+  "- **Chặn phím tải lại trang WebView2 trên toàn bộ cửa sổ (`tauri-bridge.ts`):** Khi lỡ bấm vào Dock/Settings/Popup rồi nhấn `F5`, `Ctrl+R`, `Ctrl+P`, `Alt+←/→` sẽ không còn bị reload hay nhảy bố cục.",
+  "- **Mở full 100% khung cửa sổ cho Widget Studio & Depth Studio (`settings-pro.css`):** Loại bỏ lề viền thừa, đồng bộ nền Ocean-Slate và phóng rộng khung xem trước 16:9 thoáng mắt hơn.",
 ].join("\n");
 
 export interface NavGroup {

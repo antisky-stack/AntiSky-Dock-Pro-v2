@@ -1176,7 +1176,7 @@ body {
   display: none;
   align-items: center;
   justify-content: center;
-  padding: 12px;
+  padding: 0;
 }
 .ds-root.open {
   display: flex;
@@ -1195,14 +1195,14 @@ body {
   --ds-muted: #a4abc0;
   --ds-acc: #5ee6c8;
   position: relative;
-  width: min(1140px, 100%);
-  height: min(720px, 100%);
+  width: 100%;
+  height: 100%;
   display: flex;
   flex-direction: column;
   background: var(--ds-bg);
   border: 1px solid var(--ds-line);
-  border-radius: 16px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+  border-radius: 18px;
+  box-shadow: none;
   overflow: hidden;
   color: var(--ds-text);
 }
@@ -1924,21 +1924,21 @@ body {
   z-index: 9600;
   background: rgba(5, 8, 16, 0.78);
   backdrop-filter: blur(12px);
-  display: grid;
-  place-items: center;
-  padding: 16px;
+  display: flex;
+  padding: 0;
 }
 .ws-modal {
-  width: min(880px, 96vw);
-  max-height: 92vh;
+  width: 100%;
+  height: 100%;
+  max-height: 100vh;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 14px 16px;
-  border-radius: 16px;
-  background: linear-gradient(180deg, rgba(16, 22, 36, 0.98), rgba(11, 15, 26, 0.99));
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.65);
+  padding: 16px 22px;
+  border-radius: 18px;
+  background: var(--os-bg, #061016);
+  border: 1px solid var(--os-line, #2b4b5a);
+  box-shadow: none;
   color: #e8eef8;
   overflow: hidden;
 }
@@ -2126,12 +2126,12 @@ body {
 .ws-stage {
   position: relative;
   width: 100%;
-  aspect-ratio: 16 / 7.2;
-  min-height: 195px;
-  max-height: 280px;
-  border-radius: 12px;
+  aspect-ratio: 16 / 6.2;
+  min-height: 220px;
+  max-height: 330px;
+  border-radius: 14px;
   overflow: hidden;
-  border: 1px solid rgba(148, 163, 184, 0.22);
+  border: 1px solid var(--os-line, rgba(148, 163, 184, 0.22));
   background: #070b14;
   flex: none;
 }
@@ -2239,8 +2239,8 @@ body {
 }
 .ws-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 10px;
 }
 .ws-card {
   position: relative;
