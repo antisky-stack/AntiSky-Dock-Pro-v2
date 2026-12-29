@@ -112,12 +112,13 @@ body {
 }
 
 .set-nav {
-  width: 234px;
-  flex: none;
-  padding: 12px;
+  width: 236px !important;
+  min-width: 236px !important;
+  flex: none !important;
+  padding: 14px 12px !important;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px !important;
   border-right: 1px solid rgba(255, 255, 255, 0.09);
   background: #08161e;
   overflow-y: auto;
@@ -127,13 +128,14 @@ body {
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: 6px 8px;
+  padding: 7px 10px !important;
   border-radius: 14px;
   border: 0;
   background: transparent;
   color: #b9d3df;
   font-weight: 500;
   font-size: 13.5px;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 0.16s, color 0.16s, box-shadow 0.16s;
   text-align: left;
@@ -354,14 +356,28 @@ body {
 .sp-g2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  align-items: start;
-  margin-top: 16px;
+  gap: 14px;
+  align-items: stretch;
+  margin-top: 14px;
+  margin-bottom: 16px;
 }
 .sp-col {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+  min-width: 0;
+  height: 100%;
+}
+.sp-col > .sp-card {
+  margin-bottom: 0 !important;
+}
+.sp-col > .sp-card:last-child {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.sp-col > .sp-card:last-child > .sp-row {
+  flex: 1;
 }
 
 .sp-card {
@@ -1077,7 +1093,10 @@ body {
   display: grid !important;
   grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   gap: 10px !important;
-  padding: 4px 2px 12px;
+  padding: 4px 2px 18px;
+  max-height: none !important;
+  overflow-y: visible !important;
+  overflow-x: visible !important;
 }
 .set-body .ap-item {
   position: relative;
@@ -2411,14 +2430,19 @@ body {
 }
 
 .sp-ft {
+  display: block !important;
+  text-align: center !important;
   font-size: 11.5px !important;
   color: var(--os-mute) !important;
-  padding: 9px 10px !important;
+  padding: 10px 12px !important;
   border: 1px solid rgba(255, 255, 255, 0.1) !important;
   border-radius: 14px !important;
-  margin-top: 6px !important;
+  margin-top: 8px !important;
   background: rgba(255, 255, 255, 0.03) !important;
-  line-height: 1.45 !important;
+  line-height: 1.55 !important;
+}
+.sp-ft b {
+  color: var(--os-ink);
 }
 
 /* Right Content Column: Sticky Sub-Tab Header + Scrollable Body */

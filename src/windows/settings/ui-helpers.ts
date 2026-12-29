@@ -10,14 +10,13 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.5.9";
+export const APP_VERSION = "2.5.10";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### ✨ Sửa giật hover icon Dock, tìm Antigravity qua Alt+Space & tinh gọn toàn diện giao diện Cài đặt (v2.5.9)",
-  "- **Khắc phục triệt để lỗi giật lên xuống khi rê chuột vào icon Dock (`pro2-bar.ts`):** Bỏ qua reset hover khi con trỏ nằm trên `#p2-center` và tính đúng vùng nhô lên của icon phóng to, mang lại cảm giác hover mượt mà như v2.4.2 mà vẫn giữ click-through vùng trống phía trên Dock.",
-  "- **Tìm Antigravity & ứng dụng ngay lập tức bằng `Alt+Space` (`launcher/main.ts`):** Nạp danh sách app ngay khi khởi tạo, gộp app đang chạy/đã ghim, hỗ trợ fuzzy match cả tiêu đề cửa sổ và ưu tiên hiển thị App/Cửa sổ lên đầu.",
-  "- **Mở rộng cửa sổ Cài đặt (`1240×820`) & sửa triệt để rò rỉ sub-tab (`[hidden]`):** Hết lỗi lưới chọn đồng hồ hiện ở mọi tab Widget, bỏ preview Dock trùng lặp, 3 thẻ Sao lưu/Log/Thông báo full 100% chiều ngang.",
-  "- **Tối ưu bố cục các tab Hệ thống, Ứng dụng, Thanh Dock & Giao diện:** Bỏ khoảng trống thừa cột Taskbar, bỏ thanh cuộn kép ở Ứng dụng và tách gọn từng sub-tab Giao diện không còn hở khoảng trắng.",
+  "### 🎨 Hoàn thiện bố cục Cài đặt: Sidebar rộng thoáng, cân đáy 2 cột Giao diện & mở rộng danh sách Ứng dụng (v2.5.10)",
+  "- **Mở rộng cột Sidebar trái (`236px`) & căn gọn Footer:** Khắc phục lỗi `popups.css` ép sidebar còn `152px` làm gãy chữ *Widget Desktop* / *Hệ thống & Game* và bóp méo dòng credit `AntiSky & Tanaka`.",
+  "- **Xóa khe hở đôi & cân bằng đáy 2 cột Giao diện (`.sp-g2`):** Loại bỏ cộng dồn `gap + margin-bottom` (32px → 14px) và kéo giãn thẻ *Nền thanh Dock* thẳng hàng mép dưới với *Chủ đề (Theme)*.",
+  "- **Mở rộng toàn khung danh sách Ứng dụng & Game (`.ap-grid`):** Gỡ giới hạn `max-height: 210px` kế thừa từ `popups.css`, xóa sạch khoảng đen trống phía dưới tab Ứng dụng.",
 ].join("\n");
 
 export interface NavGroup {
