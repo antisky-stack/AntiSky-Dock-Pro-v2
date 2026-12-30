@@ -15,19 +15,46 @@ fn state_file_path() -> PathBuf {
     app_data_dir().join("state.json")
 }
 
+fn state_backup_path() -> PathBuf {
+    app_data_dir().join("state.json.bak")
+}
+
 pub fn load_app_state() -> Option<serde_json::Value> {
-    let raw = std::fs::read_to_string(state_file_path()).ok()?;
-    serde_json::from_str(&raw).ok()
+    let path = state_file_path();
+    if let Ok(raw) = std::fs::read_to_string(&path) {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+            return Some(val);
+        }
+    }
+    // Auto-recover from rolling backup if primary state.json is missing or corrupted (e.g. power loss)
+    let bak = state_backup_path();
+    if let Ok(raw_bak) = std::fs::read_to_string(&bak) {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw_bak) {
+            let _ = std::fs::copy(&bak, &path);
+            return Some(val);
+        }
+    }
+    None
 }
 
 pub fn save_app_state(val: &serde_json::Value) -> Result<(), String> {
+    use std::io::Write;
     let path = state_file_path();
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let tmp = path.with_extension("json.tmp");
+    let bak = state_backup_path();
     let json = serde_json::to_string_pretty(val).map_err(|e| e.to_string())?;
-    std::fs::write(&tmp, json).map_err(|e| e.to_string())?;
+    {
+        let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
+        f.write_all(json.as_bytes()).map_err(|e| e.to_string())?;
+        let _ = f.sync_all();
+    }
+    // Preserve last known-good state.json as rolling .bak before atomic swap
+    if path.exists() {
+        let _ = std::fs::copy(&path, &bak);
+    }
     std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
     Ok(())
 }

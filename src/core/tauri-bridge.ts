@@ -454,10 +454,6 @@ export function openFilesWithApp(appPath: string, files: string[]): Promise<void
   return safeInvoke("open_files_with_app", { appPath, files });
 }
 
-export function showAppContextMenu(entry: DockAppEntry): Promise<void> {
-  return safeInvoke("show_app_context_menu", { entry });
-}
-
 export function getSystemStatus(): Promise<SystemStatus | undefined> {
   return safeInvoke<SystemStatus>("get_system_status");
 }

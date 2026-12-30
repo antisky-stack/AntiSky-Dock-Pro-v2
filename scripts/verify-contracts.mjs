@@ -219,6 +219,37 @@ console.log("Running antiSky Dock Pro 2 contract verification...\n");
   }
 }
 
+// 10. IPC command contract: every safeInvoke("cmd") in TS must be registered in src-tauri/src/lib.rs
+{
+  const libRs = read("src-tauri/src/lib.rs");
+  const handlerMatch = libRs.match(/tauri::generate_handler!\[([\s\S]*?)\]/);
+  const registered = new Set();
+  if (handlerMatch) {
+    for (const m of handlerMatch[1].matchAll(/([a-z0-9_]+)\s*,/g)) {
+      registered.add(m[1]);
+    }
+  }
+  const tsFiles = walk(path.join(root, "src"), [".ts"]);
+  const invoked = new Set();
+  const missingCmds = [];
+  for (const f of tsFiles) {
+    const content = fs.readFileSync(f, "utf8");
+    const rel = path.relative(root, f).replace(/\\/g, "/");
+    for (const m of content.matchAll(/safeInvoke(?:<[^>]*>)?\(\s*"([a-z0-9_]+)"/g)) {
+      const cmd = m[1];
+      invoked.add(cmd);
+      if (!registered.has(cmd)) {
+        missingCmds.push(`${cmd} (${rel})`);
+      }
+    }
+  }
+  if (missingCmds.length === 0 && invoked.size > 0) {
+    pass(`All ${invoked.size} frontend safeInvoke() IPC commands are registered in src-tauri/src/lib.rs`);
+  } else {
+    fail(`Unregistered safeInvoke() IPC command(s): ${[...new Set(missingCmds)].join(", ")}`);
+  }
+}
+
 console.log("");
 if (failures > 0) {
   console.error(`Contract verification failed with ${failures} error(s).`);

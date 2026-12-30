@@ -432,13 +432,12 @@ pub fn spawn_all_workers(app: AppHandle) {
                 let _ = app.emit("media:sync", &m);
             }
 
-            // When actively playing, tick every 2s for timeline progress; when paused/no session, sleep 25s
-            // (and still wake instantaneously in <5ms whenever GSMTC fires a track/play/pause event!)
+            // When actively playing, tick every 4s (8s in Eco) for timeline drift; GSMTC events wake in <5ms
             let max_wait = if m.playing {
                 if is_eco_mode() && !island_on {
-                    Duration::from_secs(5)
+                    Duration::from_secs(8)
                 } else {
-                    Duration::from_secs(2)
+                    Duration::from_secs(4)
                 }
             } else {
                 Duration::from_secs(25)
@@ -498,6 +497,7 @@ pub fn spawn_all_workers(app: AppHandle) {
         let mut last_overlapped = false;
         let mut last_maximized = false;
         let mut last_mon_sig: (i32, i32, i32, i32, i32) = (0, 0, 0, 0, 0);
+        let mut last_fs_evt_seq: u64 = 0;
         spawn_safe_loop("fullscreen", move || {
             // Built-in Taskbar Eliminator Guard: if user enabled hide taskbar in antiSky Dock,
             // keep Shell_TrayWnd hidden even if Windows Explorer tries to pop it back up!
@@ -717,7 +717,20 @@ pub fn spawn_all_workers(app: AppHandle) {
                 }
             }
 
-            Duration::from_millis(500)
+            // Event-driven wait: wakes in <35ms on any Win32 window/foreground/minimize event,
+            // while cutting idle CPU wakeups by >2.4x (1200ms fallback instead of 500ms polling).
+            let max_wait = if is_eco_mode() {
+                Duration::from_millis(1600)
+            } else {
+                Duration::from_millis(1200)
+            };
+            let next_seq = win::win_event_hook::wait_for_window_event(last_fs_evt_seq, max_wait);
+            if next_seq != last_fs_evt_seq {
+                last_fs_evt_seq = next_seq;
+                Duration::from_millis(35)
+            } else {
+                Duration::from_millis(10)
+            }
         });
     }
 
@@ -812,7 +825,9 @@ pub fn spawn_all_workers(app: AppHandle) {
             }
 
             // Refresh Bluetooth battery % every ~30s (or immediately on first wake)
-            if bt_tick == 0 || bt_tick >= 185 {
+            let eco = is_eco_mode();
+            let bt_period: u32 = if eco { 66 } else { 125 };
+            if bt_tick == 0 || bt_tick >= bt_period {
                 bt_tick = 1;
                 let cur_bt = win::bt_battery::list_bluetooth_batteries();
                 if cur_bt != last_bt {
@@ -823,7 +838,11 @@ pub fn spawn_all_workers(app: AppHandle) {
                 bt_tick = bt_tick.wrapping_add(1);
             }
 
-            Duration::from_millis(160)
+            if eco {
+                Duration::from_millis(450)
+            } else {
+                Duration::from_millis(240)
+            }
         });
     }
 }

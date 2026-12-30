@@ -12,7 +12,9 @@ pub fn spawn_shell_guardian(app: AppHandle) {
         get_replace_cfg, increment_self_heal_count, is_dock_off, reset_last_dock_geo,
         ACTIVE_MONITOR_IDX, AUDIO_VIZ_FORCE_RECONNECT,
     };
-    use crate::core::window_manager::{enforce_z_order, get_monitor_metrics_by_index};
+    use crate::core::window_manager::{
+        enforce_z_order, get_monitor_metrics_by_index, list_monitors,
+    };
     use crate::win;
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::OnceLock;
@@ -51,6 +53,17 @@ pub fn spawn_shell_guardian(app: AppHandle) {
 
         if reconnect_audio {
             AUDIO_VIZ_FORCE_RECONNECT.store(true, Ordering::SeqCst);
+        }
+        // Multi-monitor hotplug guard: if the previously selected secondary monitor was unplugged,
+        // automatically fall back to primary monitor 0 so Dock & Desktop Widget never stay off-screen.
+        let mons = list_monitors(app);
+        let cur_mon = ACTIVE_MONITOR_IDX.load(Ordering::SeqCst);
+        if !mons.is_empty() && cur_mon >= mons.len() {
+            ACTIVE_MONITOR_IDX.store(0, Ordering::SeqCst);
+            log_info(
+                "guardian",
+                &format!("Monitor #{cur_mon} unplugged (remaining: {}) -> fallback to Monitor #0", mons.len()),
+            );
         }
         reset_last_dock_geo();
         let _ = app.emit("dock:reposition", ());

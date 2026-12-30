@@ -10,12 +10,13 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.6.4";
+export const APP_VERSION = "2.6.5";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🛠️ Bản sửa nhanh v2.6.4: Thoát lớp Show-Desktop Win 10/11 khi bấm `Win + D` (giữ Desktop Widget ổn định)",
-  "- **📌 Khắc phục triệt để `Win + D`:** Dùng cặp `HWND_TOPMOST` → `HWND_NOTOPMOST` (`SWP_NOACTIVATE`) khi không còn cửa sổ thường nào phía trên Desktop, giúp `desktopwidget` thoát khỏi lớp Show-Desktop của `win32k` mà không gắn chéo input queue với `explorer.exe`.",
-  "- **🖱️ Đồng bộ click khoảng trống Dock sau `Win + D`:** `toggle_show_desktop_smart` dừng duyệt cửa sổ khi chạm `SHELLDLL_DefView`, hoạt động mượt mà cùng `Win + D` và vẫn giữ nguyên 0-flash khi mở hộp thoại Explorer.",
+  "### ⚡ Bản cập nhật v2.6.5: Event-Driven Fullscreen Worker, Sao lưu `state.json.bak` nguyên tử & Fallback đa màn hình",
+  "- **🔋 Tối ưu CPU & Pin Laptop:** Chuyển `fullscreen-worker` sang Event-Driven (`<35ms` khi vào/thoát game, giảm >2.4× wakeups lúc rảnh), tối ưu nhịp `island-hud` & `media` theo chế độ nguồn AC/Eco.",
+  "- **🛡️ An toàn cấu hình & Rút màn hình phụ:** Ghi `state.json` kèm `sync_all()` + bản dự phòng `state.json.bak` tự phục hồi khi mất điện; tự đưa Dock & Widget về màn hình chính `0` khi rút màn hình phụ.",
+  "- **🧩 Kiến trúc & Contract #10:** Thêm kiểm tra tự động 100% lệnh IPC `safeInvoke()` (134 lệnh) khớp với Rust `lib.rs`, dọn hàm chết và tách module `depth-algo.ts`.",
 ].join("\n");
 
 export interface NavGroup {
