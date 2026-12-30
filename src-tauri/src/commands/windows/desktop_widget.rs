@@ -23,6 +23,158 @@ pub struct WallpaperMediaItem {
 
 static ALLOWED_WALLPAPER_DIRS: OnceLock<Mutex<Vec<PathBuf>>> = OnceLock::new();
 
+#[cfg(target_os = "windows")]
+static CACHED_DW_HWNDS: [std::sync::atomic::AtomicIsize; 6] = [
+    std::sync::atomic::AtomicIsize::new(0),
+    std::sync::atomic::AtomicIsize::new(0),
+    std::sync::atomic::AtomicIsize::new(0),
+    std::sync::atomic::AtomicIsize::new(0),
+    std::sync::atomic::AtomicIsize::new(0),
+    std::sync::atomic::AtomicIsize::new(0),
+];
+
+/// Lock-free instant Win+D re-anchor called directly from `win_event_hook` (<1ms latency)
+/// when `Progman`/`WorkerW` becomes foreground, eliminating the 35–65ms bare-wallpaper flash.
+#[cfg(target_os = "windows")]
+pub fn raise_desktop_widgets_on_desktop_fg(desktop_fg_hwnd: isize) {
+    use windows::Win32::Foundation::{HWND, RECT};
+    use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetClassNameW, GetWindow, GetWindowLongW, GetWindowRect, IsIconic, IsWindow,
+        IsWindowVisible, SetWindowPos, ShowWindow, GWL_EXSTYLE, GW_HWNDPREV, HWND_NOTOPMOST,
+        HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_RESTORE, SW_SHOWNOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    };
+
+    if !crate::core::state::DESKTOP_WIDGET_ON.load(Ordering::Relaxed)
+        || crate::core::state::GAME_FULLSCREEN_ACTIVE.load(Ordering::Relaxed)
+        || crate::core::state::is_dock_off()
+    {
+        return;
+    }
+
+    let mut dw_hwnds: [HWND; 6] = [HWND::default(); 6];
+    let mut dw_len = 0usize;
+    for slot in &CACHED_DW_HWNDS {
+        let raw = slot.load(Ordering::Relaxed);
+        if raw != 0 {
+            let h = HWND(raw as *mut _);
+            if unsafe { IsWindow(h).as_bool() } {
+                dw_hwnds[dw_len] = h;
+                dw_len += 1;
+            }
+        }
+    }
+    if dw_len == 0 {
+        return;
+    }
+    let slice = &dw_hwnds[..dw_len];
+
+    unsafe {
+        // Walk UP from the foreground Desktop host (`Progman`/`WorkerW`):
+        // - If all widgets are already above it before any visible normal app -> 0 work.
+        // - If a visible normal app sits above it (e.g. half-screen Chrome + user clicked Desktop),
+        //   seat widgets strictly BELOW that app (never cover Chrome!).
+        // - If ZERO visible normal apps sit above it (true Win+D Show Desktop!), break out of
+        //   win32k's Show-Desktop band immediately via HWND_TOPMOST -> HWND_NOTOPMOST (<1ms!).
+        let mut cursor = HWND(desktop_fg_hwnd as *mut _);
+        let mut matched = 0usize;
+        let mut first_visible_app: Option<HWND> = None;
+        for _ in 0..128 {
+            let Ok(prev) = GetWindow(cursor, GW_HWNDPREV) else {
+                break;
+            };
+            if prev.0.is_null() {
+                break;
+            }
+            cursor = prev;
+            if slice.contains(&prev) {
+                matched += 1;
+                continue;
+            }
+            if !IsWindowVisible(prev).as_bool() || IsIconic(prev).as_bool() {
+                continue;
+            }
+            let ex = GetWindowLongW(prev, GWL_EXSTYLE) as u32;
+            if (ex & (WS_EX_TOPMOST.0 | WS_EX_TOOLWINDOW.0)) != 0 {
+                continue;
+            }
+            let mut cloaked: u32 = 0;
+            let _ = DwmGetWindowAttribute(
+                prev,
+                DWMWA_CLOAKED,
+                &mut cloaked as *mut u32 as *mut _,
+                std::mem::size_of::<u32>() as u32,
+            );
+            if cloaked != 0 {
+                continue;
+            }
+            let mut rc = RECT::default();
+            if GetWindowRect(prev, &mut rc).is_err()
+                || (rc.right - rc.left) <= 2
+                || (rc.bottom - rc.top) <= 2
+            {
+                continue;
+            }
+            let mut cls_buf = [0u16; 64];
+            let len = GetClassNameW(prev, &mut cls_buf);
+            if len > 0 {
+                let cls = String::from_utf16_lossy(&cls_buf[..len as usize]);
+                if matches!(
+                    cls.as_str(),
+                    "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+                ) {
+                    continue;
+                }
+            }
+            first_visible_app = Some(prev);
+            break;
+        }
+        if matched == slice.len() {
+            return;
+        }
+
+        for &dw in slice {
+            if IsIconic(dw).as_bool() {
+                let _ = ShowWindow(dw, SW_RESTORE);
+                let _ = ShowWindow(dw, SW_SHOWNOACTIVATE);
+            } else if !IsWindowVisible(dw).as_bool() {
+                let _ = ShowWindow(dw, SW_SHOWNOACTIVATE);
+            }
+            if let Some(anchor_app) = first_visible_app {
+                let _ = SetWindowPos(
+                    dw,
+                    anchor_app,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
+            } else {
+                let _ = SetWindowPos(
+                    dw,
+                    HWND_TOPMOST,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
+                let _ = SetWindowPos(
+                    dw,
+                    HWND_NOTOPMOST,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
+            }
+        }
+    }
+}
+
 fn allowed_wallpaper_dirs() -> &'static Mutex<Vec<PathBuf>> {
     ALLOWED_WALLPAPER_DIRS.get_or_init(|| Mutex::new(Vec::new()))
 }
@@ -514,6 +666,9 @@ fn configure_and_show_desktop_widget_on_monitor(
             if !IsWindowVisible(hwnd).as_bool() {
                 let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             }
+            if mon_idx < CACHED_DW_HWNDS.len() {
+                CACHED_DW_HWNDS[mon_idx].store(hwnd.0 as isize, Ordering::Relaxed);
+            }
             // Anchor directly above `Progman`/`WorkerW` (NEVER HWND_BOTTOM which buries it behind wallpaper!)
             anchor_desktop_widgets_above_host(app, &[hwnd]);
         }
@@ -529,6 +684,10 @@ fn all_desktop_widget_labels() -> Vec<String> {
 }
 
 pub fn hide_all_desktop_widgets(app: &AppHandle) {
+    #[cfg(target_os = "windows")]
+    for slot in &CACHED_DW_HWNDS {
+        slot.store(0, Ordering::Relaxed);
+    }
     for lbl in all_desktop_widget_labels() {
         if let Some(w) = app.get_webview_window(&lbl) {
             win::vibrancy::hide_overlay_now(&w);
@@ -699,11 +858,16 @@ pub fn keep_desktop_widget_visible_on_desktop(app: &AppHandle) {
         return;
     }
     let mut dw_hwnds: Vec<HWND> = Vec::new();
-    for lbl in all_desktop_widget_labels() {
+    for (idx, lbl) in all_desktop_widget_labels().into_iter().enumerate() {
+        let mut raw_val: isize = 0;
         if let Some(win) = app.get_webview_window(&lbl) {
             if let Ok(raw) = win.hwnd() {
+                raw_val = raw.0 as isize;
                 dw_hwnds.push(HWND(raw.0));
             }
+        }
+        if idx < CACHED_DW_HWNDS.len() {
+            CACHED_DW_HWNDS[idx].store(raw_val, Ordering::Relaxed);
         }
     }
     if dw_hwnds.is_empty() {

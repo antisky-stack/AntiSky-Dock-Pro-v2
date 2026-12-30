@@ -60,11 +60,11 @@ pub fn start_win_event_hook_once() {
             use windows::Win32::Foundation::HWND;
             use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
             use windows::Win32::UI::WindowsAndMessaging::{
-                DispatchMessageW, GetMessageW, TranslateMessage, EVENT_OBJECT_CREATE,
-                EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_LOCATIONCHANGE,
-                EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_SHOW, EVENT_SYSTEM_FOREGROUND,
-                EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, MSG, OBJID_WINDOW,
-                WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
+                DispatchMessageW, GetClassNameW, GetMessageW, TranslateMessage,
+                EVENT_OBJECT_CREATE, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE,
+                EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_SHOW,
+                EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, MSG,
+                OBJID_WINDOW, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
             };
 
             unsafe extern "system" fn hook_proc(
@@ -84,6 +84,19 @@ pub fn start_win_event_hook_once() {
                     || event == EVENT_SYSTEM_MINIMIZESTART
                     || event == EVENT_SYSTEM_MINIMIZEEND;
                 if is_fg {
+                    // Instant <1ms Win+D Desktop Widget re-anchor (eliminates 35-65ms bare wallpaper flash)
+                    if event == EVENT_SYSTEM_FOREGROUND {
+                        let mut cls_buf = [0u16; 32];
+                        let len = GetClassNameW(hwnd, &mut cls_buf);
+                        if len > 0 {
+                            let cls = String::from_utf16_lossy(&cls_buf[..len as usize]);
+                            if cls == "Progman" || cls == "WorkerW" {
+                                crate::commands::windows::raise_desktop_widgets_on_desktop_fg(
+                                    hwnd.0 as isize,
+                                );
+                            }
+                        }
+                    }
                     notify_window_change(true);
                     return;
                 }

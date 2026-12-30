@@ -541,8 +541,21 @@ function drawS(resetScroll = false): void {
   }
 }
 
+function closeSettingsNow(): void {
+  void toggleSettingsWindow(false);
+  if (isTauri()) {
+    void getCurrentWindow().hide().catch(() => {});
+  }
+}
+
 cd.addEventListener("mousedown", (e) => {
   const target = e.target as HTMLElement | null;
+  if (e.button === 0 && target?.closest("[data-x]")) {
+    e.preventDefault();
+    e.stopPropagation();
+    closeSettingsNow();
+    return;
+  }
   if (target?.closest("[data-x], #set-q, input, button")) {
     return;
   }
@@ -568,10 +581,7 @@ cd.addEventListener("click", (e) => {
   if (target?.closest("[data-x]")) {
     e.preventDefault();
     e.stopPropagation();
-    void toggleSettingsWindow(false);
-    if (isTauri()) {
-      void getCurrentWindow().hide().catch(() => {});
-    }
+    closeSettingsNow();
     return;
   }
 
@@ -1812,7 +1822,7 @@ document.addEventListener("keydown", (e) => {
       closeDepthStudio();
       return;
     }
-    void toggleSettingsWindow(false);
+    closeSettingsNow();
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && activeTab === "apps") {
     e.preventDefault();
     const inp = document.querySelector<HTMLInputElement>("#ap-q");

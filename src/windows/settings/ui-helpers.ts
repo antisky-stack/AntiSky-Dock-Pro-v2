@@ -10,13 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.6.5";
+export const APP_VERSION = "2.6.6";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### ⚡ Bản cập nhật v2.6.5: Event-Driven Fullscreen Worker, Sao lưu `state.json.bak` nguyên tử & Fallback đa màn hình",
-  "- **🔋 Tối ưu CPU & Pin Laptop:** Chuyển `fullscreen-worker` sang Event-Driven (`<35ms` khi vào/thoát game, giảm >2.4× wakeups lúc rảnh), tối ưu nhịp `island-hud` & `media` theo chế độ nguồn AC/Eco.",
-  "- **🛡️ An toàn cấu hình & Rút màn hình phụ:** Ghi `state.json` kèm `sync_all()` + bản dự phòng `state.json.bak` tự phục hồi khi mất điện; tự đưa Dock & Widget về màn hình chính `0` khi rút màn hình phụ.",
-  "- **🧩 Kiến trúc & Contract #10:** Thêm kiểm tra tự động 100% lệnh IPC `safeInvoke()` (134 lệnh) khớp với Rust `lib.rs`, dọn hàm chết và tách module `depth-algo.ts`.",
+  "### ⚡ Bản sửa nhanh v2.6.6: Triệt tiêu nháy màn nền gốc khi bấm `Win + D` (<1ms) & Gia cố nút đóng Cài đặt",
+  "- **🚀 Phản hồi `Win + D` dưới `1ms`:** Lưu sẵn HWND `desktopwidget` (lock-free `AtomicIsize`, tự đồng bộ lại sau khi thoát game Fullscreen) và nâng ngay trong `EVENT_SYSTEM_FOREGROUND` của `win_event_hook` thay vì chờ debounce 35–65ms — hết nháy màn hình nền gốc mà vẫn an toàn tuyệt đối (không gắn chéo input queue, không đè app mở nửa màn hình).",
+  "- **🛡️ Gia cố đóng cửa sổ Cài đặt:** Nút `×` đóng ngay khi `mousedown` (tránh bị re-render `drawS()` ăn mất click) và phím `Esc` dùng chung đường `hide()` dự phòng trực tiếp.",
 ].join("\n");
 
 export interface NavGroup {
