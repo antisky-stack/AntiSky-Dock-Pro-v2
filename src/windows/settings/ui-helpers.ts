@@ -10,13 +10,13 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.6.1";
+export const APP_VERSION = "2.6.2";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### ✨ Bản cập nhật v2.6.1: Thao tác Dock thông minh, Tự đổi Sáng/Tối theo nền & Tối ưu mượt hơn",
-  "- **🖱️ Click & Lăn chuột khoảng trống trên Dock:** Bấm chuột trái vào vùng trống để ẩn nhanh về Desktop / bấm lại để quay về đúng ứng dụng vừa mở; lăn chuột trên vùng trống để chuyển cửa sổ như `Alt+Tab`.",
-  "- **🌓 Tự đổi Sáng / Tối Dock theo nền (Smart Wallpaper Auto-Match):** Tự nhận diện độ sáng thực tế của hình nền Windows & slide ảnh/video Desktop Widget để chuyển `frost` ↔ `dark-glass` (bật trong **Cài đặt → Giao diện**).",
-  "- **⚡ Tối ưu luồng vận hành & Tách module:** Gom nhịp đồng bộ cài đặt 32ms, tự phục hồi vùng click & video khi đổi màn hình / thức giấc từ Sleep, gỡ Live Lyrics gây trễ trên YouTube và tách gọn `contextmenu` thành các module view riêng.",
+  "### 🎨 Bản sửa nhanh v2.6.2: Khóa màu Ocean-Slate cho Cài đặt, sửa icon & rớt dòng Win 10",
+  "- **🛡️ Khóa màu giao diện Cài đặt:** Khi đổi chủ đề Dock (`macOS Frost`, `Kính sáng`, v.v.) hoặc dán Custom CSS, cột sidebar & cửa sổ Cài đặt giữ nguyên tông Ocean-Slate tối sắc nét, không bị xám chữ khó đọc.",
+  "- **✨ Sửa icon ô vuông lỗi (`▯`) trên Windows 10:** Thay emoji `🪟` (chỉ có trên Win 11) ở mục `Chế độ kính (Backdrop)` bằng icon SVG lớp kính sắc nét trên mọi phiên bản Windows.",
+  "- **📐 Sửa rớt dòng trong thẻ 2 cột:** Tự động xếp thanh 3 nút `Live | Wallpaper | Solid` gọn gàng xuống dưới tiêu đề + mô tả để chữ không bị bóp hẹp.",
 ].join("\n");
 
 export interface NavGroup {

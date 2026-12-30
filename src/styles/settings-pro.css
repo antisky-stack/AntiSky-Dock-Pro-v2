@@ -38,8 +38,8 @@ body {
   align-items: center;
   gap: 12px;
   padding: 0 18px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  background: #0c1d27;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+  background: #0c1d27 !important;
   cursor: move;
   user-select: none;
 }
@@ -108,7 +108,7 @@ body {
   display: flex;
   min-height: 0;
   overflow: hidden;
-  background: #0a1820;
+  background: #0a1820 !important;
 }
 
 .set-nav {
@@ -119,8 +119,8 @@ body {
   display: flex;
   flex-direction: column;
   gap: 4px !important;
-  border-right: 1px solid rgba(255, 255, 255, 0.09);
-  background: #08161e;
+  border-right: 1px solid rgba(255, 255, 255, 0.09) !important;
+  background: #08161e !important;
   overflow-y: auto;
 }
 
@@ -129,10 +129,10 @@ body {
   align-items: center;
   gap: 11px;
   padding: 7px 10px !important;
-  border-radius: 14px;
-  border: 0;
-  background: transparent;
-  color: #b9d3df;
+  border-radius: 14px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: #b9d3df !important;
   font-weight: 500;
   font-size: 13.5px;
   white-space: nowrap;
@@ -142,14 +142,14 @@ body {
   width: 100%;
 }
 .set-tab:hover {
-  background: rgba(255, 255, 255, 0.05);
-  color: #fff;
+  background: rgba(255, 255, 255, 0.06) !important;
+  color: #fff !important;
 }
 .set-tab.on {
-  background: color-mix(in srgb, var(--c, var(--ac, #35d0ff)) 22%, transparent);
-  color: #fff;
-  font-weight: 700;
-  box-shadow: inset 4px 0 var(--c, var(--ac, #35d0ff));
+  background: color-mix(in srgb, var(--c, var(--ac, #35d0ff)) 22%, transparent) !important;
+  color: #fff !important;
+  font-weight: 700 !important;
+  box-shadow: inset 4px 0 var(--c, var(--ac, #35d0ff)) !important;
 }
 .set-tab .sp-ic {
   width: 34px;
@@ -504,6 +504,23 @@ body {
   background: linear-gradient(90deg, #2fa8e8, #6d7dff) !important;
   color: #04121c !important;
   font-weight: 700 !important;
+}
+
+/* Prevent narrow 2-column bento cards from squeezing text next to segmented controls */
+.sp-g2 .sp-row:has(.sp-seg) {
+  flex-wrap: wrap;
+  row-gap: 10px;
+}
+.sp-g2 .sp-row:has(.sp-seg) .sp-rt {
+  flex: 1 1 calc(100% - 50px);
+}
+.sp-g2 .sp-row:has(.sp-seg) .sp-seg {
+  width: 100%;
+}
+.sp-g2 .sp-row:has(.sp-seg) .sp-seg .sb {
+  flex: 1;
+  justify-content: center;
+  white-space: nowrap;
 }
 
 /* Buttons */

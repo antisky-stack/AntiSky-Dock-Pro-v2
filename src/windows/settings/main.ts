@@ -79,6 +79,11 @@ import { listUsableGeminiModels, pickPreferredGeminiModel, testGeminiModelConnec
 
 const cd = document.querySelector<HTMLElement>("#cd")!;
 let S: DockSettings = { ...DEFAULT_SETTINGS };
+
+/** Keep Settings locked to Ocean-Slate dark tokens regardless of Dock theme or customCss. */
+function applySettingsTheme(s: DockSettings): void {
+  applyThemeTokens({ ...s, th: "dark-glass", customCss: "" });
+}
 let SC_LIST: ShortcutItem[] = [];
 let monitors: MonitorInfo[] = [];
 let installedApps: InstalledAppEntry[] = [];
@@ -758,7 +763,7 @@ cd.addEventListener("click", (e) => {
   if (t.dataset.cssSave) {
     const cssVal = document.querySelector<HTMLTextAreaElement>("#custom-css-inp")?.value || "";
     S.customCss = cssVal;
-    applyThemeTokens(S);
+    applySettingsTheme(S);
     void safeEmit("settings:update", { customCss: cssVal });
     void pushNotification({ title: "🎨 Đã áp dụng Custom CSS", body: "Giao diện Dock đã cập nhật" }, S.pos);
     return;
@@ -806,7 +811,7 @@ cd.addEventListener("click", (e) => {
           if (typeof parsed.adaptiveGlass === "boolean") patch.adaptiveGlass = parsed.adaptiveGlass;
           if (typeof parsed.customCss === "string") patch.customCss = parsed.customCss;
           Object.assign(S, patch);
-          applyThemeTokens(S);
+          applySettingsTheme(S);
           drawS();
           void safeEmit("settings:update", patch);
           void pushNotification({ title: "📥 Đã nhập gói Theme", body: f.name }, S.pos);
@@ -1016,7 +1021,7 @@ cd.addEventListener("click", (e) => {
       ? { lowEndMode: true, ecoMode: true, audioVisualizer: false, lg: false }
       : { lowEndMode: false, ecoMode: false };
     Object.assign(S, patch);
-    applyThemeTokens(S);
+    applySettingsTheme(S);
     drawS();
     void safeEmit("settings:update", patch);
     void safeEmit("island:alert", {
@@ -1502,7 +1507,7 @@ cd.addEventListener("click", (e) => {
   if (t.dataset.dockCol !== undefined) {
     const next = t.dataset.dockCol;
     S.dockBgColor = next;
-    applyThemeTokens(S);
+    applySettingsTheme(S);
     drawS();
     void safeEmit("settings:update", { dockBgColor: next });
     return;
@@ -1511,7 +1516,7 @@ cd.addEventListener("click", (e) => {
   if (t.dataset.backdropMode) {
     const next = t.dataset.backdropMode as NonNullable<DockSettings["backdropMode"]>;
     S.backdropMode = next;
-    applyThemeTokens(S);
+    applySettingsTheme(S);
     drawS();
     void safeEmit("settings:update", { backdropMode: next });
     return;
@@ -1732,7 +1737,7 @@ cd.addEventListener("click", (e) => {
   }
 
   Object.assign(S, patch);
-  applyThemeTokens(S);
+  applySettingsTheme(S);
   drawS();
   void safeEmit("settings:update", patch);
 });
@@ -1750,7 +1755,7 @@ cd.addEventListener("input", (e) => {
   }
   if (inp.id === "dock-bg-col") {
     S.dockBgColor = inp.value;
-    applyThemeTokens(S);
+    applySettingsTheme(S);
     updateLiveStage();
     void safeEmit("settings:update", { dockBgColor: inp.value });
     return;
@@ -1787,7 +1792,7 @@ cd.addEventListener("input", (e) => {
   }
   const r = applyRangeSliderValue(S, inp.dataset.r, inp.value);
   if (!r) return;
-  applyThemeTokens(S);
+  applySettingsTheme(S);
   updateLiveStage();
   void safeEmit("settings:update", { [r]: S[r] });
 });
@@ -1851,7 +1856,7 @@ const settingsSyncListenerReady = safeListen<DockSettings>("settings:sync", (nex
   const prevFoldersSig = JSON.stringify(S.appFolders || []);
   const nextFoldersSig = JSON.stringify(next.appFolders || []);
   S = { ...next };
-  applyThemeTokens(S);
+  applySettingsTheme(S);
   // Detect first boot after a version update -> show "What's Fixed" banner in the Update tab!
   if (!S.lastSeenVersion) {
     S.lastSeenVersion = APP_VERSION;
@@ -1938,7 +1943,7 @@ async function bootSettingsWindow(): Promise<void> {
     if (persisted?.settings && !hasSyncedSettings) {
       hasHydratedState = true;
       S = migrateSettings(persisted.settings);
-      applyThemeTokens(S);
+      applySettingsTheme(S);
       if (Array.isArray(persisted.shortcuts)) {
         SC_LIST = persisted.shortcuts;
       }

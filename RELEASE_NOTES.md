@@ -1,12 +1,8 @@
-## ✨ Bản cập nhật v2.6.1: Thao tác Dock thông minh, Tự đổi Sáng/Tối theo nền & Tối ưu luồng vận hành
+## 🎨 Bản sửa nhanh v2.6.2: Khóa màu Ocean-Slate cho Cài đặt, sửa icon & rớt dòng Win 10
 
-- **🖱️ Click khoảng trống Dock để về Desktop / quay lại app vừa mở:**
-  - Khi đang dùng trình duyệt hoặc ứng dụng, bấm chuột trái vào khoảng trống trên thanh Dock để thu gọn nhanh về trang chủ Desktop; bấm lại vào khoảng trống sẽ khôi phục đúng ứng dụng vừa thu gọn (`toggle_show_desktop_smart`).
-- **🔄 Lăn chuột trên khoảng trống Dock để chuyển cửa sổ như `Alt+Tab`:**
-  - Cuộn con lăn chuột trên vùng trống thanh Dock để lướt qua lại các cửa sổ ứng dụng đang mở (`cycle_open_windows`), tự khôi phục cửa sổ đang thu nhỏ và bỏ qua khi đang lăn trên nút âm lượng hay icon.
-- **🌓 Smart Wallpaper Auto-Match theo ngữ cảnh nền:**
-  - Bổ sung công tắc **Tự đổi Sáng / Tối Dock theo nền** trong **Cài đặt → Giao diện**: tự phân tích độ sáng thực tế khi đổi hình nền Windows hoặc khi Desktop Widget chuyển ảnh/video slide để tự động chuyển giữa `frost` (nền sáng) và `dark-glass` (nền tối) có khoảng đệm hysteresis chống nhấp nháy.
-- **⚡ Tối ưu & Dọn gọn:**
-  - Gom nhịp `broadcastSettings` (32ms) tránh nghẽn IPC khi kéo slider nhanh; tự phục hồi hit-region & đánh thức video sau `WM_DISPLAYCHANGE` / `WM_POWERBROADCAST`.
-  - Gỡ bỏ tính năng Live Lyrics (vốn dễ trễ nhịp trên YouTube qua GSMTC) giúp Island & Desktop Widget nhẹ hơn.
-  - Tách `src/windows/contextmenu/main.ts` thành các module view độc lập (`volume-view.ts`, `qs-view.ts`, `media-view.ts`).
+- **🛡️ Khóa màu cửa sổ Cài đặt khi đổi Theme Dock:**
+  - Tách biệt token giao diện của cửa sổ Cài đặt (`applySettingsTheme`) và khóa màu sidebar `.set-nav` / `.set-tab` trong `settings-pro.css` — chọn `macOS Frost`, `Kính sáng` hay bất kỳ chủ đề nào cũng không còn làm xám/mờ chữ sidebar Cài đặt.
+- **✨ Sửa icon ô vuông lỗi (`▯`) trên Windows 10:**
+  - Thay emoji `🪟` (`U+1FA9F`) ở mục **Chế độ kính (Backdrop)** bằng icon SVG lớp kính sắc nét, hiển thị chuẩn trên cả Windows 10 & Windows 11.
+- **📐 Sửa rớt dòng trong thẻ 2 cột (Bento):**
+  - Thêm bố cục tự xếp hàng cho `.sp-g2 .sp-row:has(.sp-seg)` giúp tiêu đề + mô tả **Chế độ kính (Backdrop)** hiển thị thoáng trên 1–2 dòng và thanh 3 nút `Live | Wallpaper | Solid` dàn đều full chiều rộng ngay bên dưới.
