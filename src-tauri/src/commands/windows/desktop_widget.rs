@@ -329,19 +329,21 @@ unsafe fn anchor_desktop_widgets_above_host(
     app: &AppHandle,
     dw_hwnds: &[windows::Win32::Foundation::HWND],
 ) {
+    use tauri::Emitter;
+    use windows::Win32::Foundation::RECT;
     use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW, IsWindowVisible,
+        GetClassNameW, GetWindow, GetWindowLongW, GetWindowRect, IsIconic, IsWindowVisible,
         SetWindowPos, GWL_EXSTYLE, GW_HWNDPREV, HWND_BOTTOM, HWND_TOP, SWP_NOACTIVATE,
-        SWP_NOMOVE, SWP_NOSIZE, WS_EX_TOPMOST,
+        SWP_NOMOVE, SWP_NOSIZE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     };
 
     let is_visible_normal = |h: windows::Win32::Foundation::HWND| -> bool {
-        if h.0.is_null() || !IsWindowVisible(h).as_bool() {
+        if h.0.is_null() || !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() {
             return false;
         }
         let ex = GetWindowLongW(h, GWL_EXSTYLE) as u32;
-        if (ex & WS_EX_TOPMOST.0) != 0 {
+        if (ex & (WS_EX_TOPMOST.0 | WS_EX_TOOLWINDOW.0)) != 0 {
             return false;
         }
         let mut cloaked: u32 = 0;
@@ -351,7 +353,25 @@ unsafe fn anchor_desktop_widgets_above_host(
             &mut cloaked as *mut u32 as *mut _,
             std::mem::size_of::<u32>() as u32,
         );
-        cloaked == 0
+        if cloaked != 0 {
+            return false;
+        }
+        let mut rc = RECT::default();
+        if GetWindowRect(h, &mut rc).is_err() || (rc.right - rc.left) <= 2 || (rc.bottom - rc.top) <= 2 {
+            return false;
+        }
+        let mut cls_buf = [0u16; 64];
+        let len = GetClassNameW(h, &mut cls_buf);
+        if len > 0 {
+            let cls = String::from_utf16_lossy(&cls_buf[..len as usize]);
+            if matches!(
+                cls.as_str(),
+                "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+            ) {
+                return false;
+            }
+        }
+        true
     };
 
     let Some(desktop_host) = find_desktop_host_hwnd() else {
@@ -369,14 +389,14 @@ unsafe fn anchor_desktop_widgets_above_host(
         return;
     };
 
-    // Fast path: walk UP from `desktop_host` skipping invisible/cloaked/topmost helper windows
-    // (such as hidden Explorer/COM helpers created when Chrome/apps open a File Open/Save dialog!).
-    // If all desktop widgets are already seated strictly below every visible normal app window
+    // Fast path: walk UP from `desktop_host` skipping invisible/minimized/cloaked/tool/0x0 helper
+    // windows (such as hidden Explorer/COM helpers created when Chrome/apps open a File Open dialog).
+    // If all desktop widgets are already seated strictly below every real visible normal app window
     // and above `desktop_host`, do ZERO SetWindowPos calls (prevents 1-frame flash!).
     let mut cursor = desktop_host;
     let mut matched = 0usize;
     let mut first_visible_app: Option<windows::Win32::Foundation::HWND> = None;
-    for _ in 0..128 {
+    for _ in 0..256 {
         let Ok(prev) = GetWindow(cursor, GW_HWNDPREV) else {
             break;
         };
@@ -397,9 +417,12 @@ unsafe fn anchor_desktop_widgets_above_host(
         return;
     }
 
-    // Place each desktop widget directly below the lowest visible normal app window
+    // Place each desktop widget directly below the lowest real visible normal app window
     // (= strictly above `desktop_host` and strictly below ALL visible normal apps).
-    // NEVER pass an invisible, cloaked, or WS_EX_TOPMOST HWND to SetWindowPos!
+    // When `first_visible_app` is None (e.g. right after Win+D raises `WorkerW` above all windows,
+    // or when all apps are minimized), NO normal app sits above `desktop_host` — raise to non-topmost
+    // `HWND_TOP` unconditionally regardless of `GetForegroundWindow()` (FIXES_LOG #23 invariant!).
+    let mut raised_on_desktop = false;
     for &dw_hwnd in dw_hwnds {
         if let Some(anchor_app) = first_visible_app {
             let _ = SetWindowPos(
@@ -412,32 +435,21 @@ unsafe fn anchor_desktop_widgets_above_host(
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
             );
         } else {
-            // Only place at HWND_TOP if Desktop (`Progman`/`WorkerW`) is actually foreground (e.g. Win+D)
-            let fg = GetForegroundWindow();
-            let mut on_desktop = false;
-            if !fg.0.is_null() {
-                let mut cls_buf = [0u16; 64];
-                let len = GetClassNameW(fg, &mut cls_buf);
-                if len > 0 {
-                    let cls = String::from_utf16_lossy(&cls_buf[..len as usize]);
-                    if cls == "Progman" || cls == "WorkerW" {
-                        on_desktop = true;
-                    }
-                }
-            }
-            if on_desktop {
-                let _ = SetWindowPos(
-                    dw_hwnd,
-                    HWND_TOP,
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                );
-                enforce_z_order(app);
-            }
+            let _ = SetWindowPos(
+                dw_hwnd,
+                HWND_TOP,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+            raised_on_desktop = true;
         }
+    }
+    if raised_on_desktop {
+        enforce_z_order(app);
+        let _ = app.emit("desktopwidget:wake", ());
     }
 }
 

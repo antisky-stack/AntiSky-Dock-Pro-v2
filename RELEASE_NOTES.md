@@ -1,8 +1,6 @@
-## 🎨 Bản sửa nhanh v2.6.2: Khóa màu Ocean-Slate cho Cài đặt, sửa icon & rớt dòng Win 10
+## 🛠️ Bản sửa nhanh v2.6.3: Khắc phục triệt để lỗi bấm `Win + D` bị mất Desktop Widget
 
-- **🛡️ Khóa màu cửa sổ Cài đặt khi đổi Theme Dock:**
-  - Tách biệt token giao diện của cửa sổ Cài đặt (`applySettingsTheme`) và khóa màu sidebar `.set-nav` / `.set-tab` trong `settings-pro.css` — chọn `macOS Frost`, `Kính sáng` hay bất kỳ chủ đề nào cũng không còn làm xám/mờ chữ sidebar Cài đặt.
-- **✨ Sửa icon ô vuông lỗi (`▯`) trên Windows 10:**
-  - Thay emoji `🪟` (`U+1FA9F`) ở mục **Chế độ kính (Backdrop)** bằng icon SVG lớp kính sắc nét, hiển thị chuẩn trên cả Windows 10 & Windows 11.
-- **📐 Sửa rớt dòng trong thẻ 2 cột (Bento):**
-  - Thêm bố cục tự xếp hàng cho `.sp-g2 .sp-row:has(.sp-seg)` giúp tiêu đề + mô tả **Chế độ kính (Backdrop)** hiển thị thoáng trên 1–2 dòng và thanh 3 nút `Live | Wallpaper | Solid` dàn đều full chiều rộng ngay bên dưới.
+- **📌 Giữ Desktop Widget luôn hiện khi bấm `Win + D` (Win 10 & Win 11):**
+  - Sửa `anchor_desktop_widgets_above_host` trong `desktop_widget.rs`: lọc bỏ các cửa sổ đã thu nhỏ (`IsIconic`), `WS_EX_TOOLWINDOW`, cửa sổ ẩn `≤ 2px` và `Progman`/`WorkerW`/`Shell_TrayWnd` khỏi danh sách ứng dụng thường.
+  - Khi không còn cửa sổ ứng dụng thường nào nằm trên `desktop_host` (`SHELLDLL_DefView`), tự động nâng `desktopwidget` lên `HWND_TOP` (non-topmost) + giữ Z-order Dock/Island ở trên cùng bất kể `GetForegroundWindow()` là gì (khôi phục đúng bất biến #23 trong `FIXES_LOG.md`), đồng thời phát `desktopwidget:wake` để video/canvas chạy lại tức thì.
+  - Vẫn giữ nguyên fast-path 0-flash khi mở hộp thoại chọn file từ trình duyệt/app.

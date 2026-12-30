@@ -10,13 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.6.2";
+export const APP_VERSION = "2.6.3";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🎨 Bản sửa nhanh v2.6.2: Khóa màu Ocean-Slate cho Cài đặt, sửa icon & rớt dòng Win 10",
-  "- **🛡️ Khóa màu giao diện Cài đặt:** Khi đổi chủ đề Dock (`macOS Frost`, `Kính sáng`, v.v.) hoặc dán Custom CSS, cột sidebar & cửa sổ Cài đặt giữ nguyên tông Ocean-Slate tối sắc nét, không bị xám chữ khó đọc.",
-  "- **✨ Sửa icon ô vuông lỗi (`▯`) trên Windows 10:** Thay emoji `🪟` (chỉ có trên Win 11) ở mục `Chế độ kính (Backdrop)` bằng icon SVG lớp kính sắc nét trên mọi phiên bản Windows.",
-  "- **📐 Sửa rớt dòng trong thẻ 2 cột:** Tự động xếp thanh 3 nút `Live | Wallpaper | Solid` gọn gàng xuống dưới tiêu đề + mô tả để chữ không bị bóp hẹp.",
+  "### 🛠️ Bản sửa nhanh v2.6.3: Khắc phục triệt để lỗi bấm `Win + D` bị mất Desktop Widget",
+  "- **📌 Neo Z-order ổn định sau `Win + D`:** Gỡ bỏ điều kiện kiểm tra `GetForegroundWindow() == Progman|WorkerW` vốn gây mất Widget khi foreground là `Shell_TrayWnd` / `NULL` / `dock`, đồng thời lọc bỏ cửa sổ thu nhỏ (`IsIconic`), `WS_EX_TOOLWINDOW` và cửa sổ helper `0×0`.",
+  "- **⚡ Đánh thức tức thì:** Tự phát `desktopwidget:wake` ngay khi nâng Widget trở lại mặt Desktop sau `Win + D` mà vẫn giữ nguyên cơ chế chống nháy khi mở hộp thoại Explorer từ trình duyệt/app.",
 ].join("\n");
 
 export interface NavGroup {
