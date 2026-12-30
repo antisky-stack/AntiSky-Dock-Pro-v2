@@ -334,8 +334,8 @@ unsafe fn anchor_desktop_widgets_above_host(
     use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
     use windows::Win32::UI::WindowsAndMessaging::{
         GetClassNameW, GetWindow, GetWindowLongW, GetWindowRect, IsIconic, IsWindowVisible,
-        SetWindowPos, GWL_EXSTYLE, GW_HWNDPREV, HWND_BOTTOM, HWND_TOP, SWP_NOACTIVATE,
-        SWP_NOMOVE, SWP_NOSIZE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+        SetWindowPos, GWL_EXSTYLE, GW_HWNDPREV, HWND_BOTTOM, HWND_NOTOPMOST, HWND_TOPMOST,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     };
 
     let is_visible_normal = |h: windows::Win32::Foundation::HWND| -> bool {
@@ -419,9 +419,12 @@ unsafe fn anchor_desktop_widgets_above_host(
 
     // Place each desktop widget directly below the lowest real visible normal app window
     // (= strictly above `desktop_host` and strictly below ALL visible normal apps).
-    // When `first_visible_app` is None (e.g. right after Win+D raises `WorkerW` above all windows,
-    // or when all apps are minimized), NO normal app sits above `desktop_host` — raise to non-topmost
-    // `HWND_TOP` unconditionally regardless of `GetForegroundWindow()` (FIXES_LOG #23 invariant!).
+    // When `first_visible_app` is None (e.g. right after Win+D raises `WorkerW`/`Progman` into
+    // Windows' Show-Desktop band, or when all apps are minimized), plain `HWND_TOP` on a
+    // `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW` window is silently kept below `WorkerW` by win32k!
+    // Doing `HWND_TOPMOST` -> `HWND_NOTOPMOST` (with `SWP_NOACTIVATE`, NO cross-process owner)
+    // breaks cleanly out of the buried Show-Desktop band directly above `desktop_host` without
+    // ever attaching input queues to `explorer.exe`.
     let mut raised_on_desktop = false;
     for &dw_hwnd in dw_hwnds {
         if let Some(anchor_app) = first_visible_app {
@@ -437,7 +440,16 @@ unsafe fn anchor_desktop_widgets_above_host(
         } else {
             let _ = SetWindowPos(
                 dw_hwnd,
-                HWND_TOP,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+            let _ = SetWindowPos(
+                dw_hwnd,
+                HWND_NOTOPMOST,
                 0,
                 0,
                 0,
@@ -677,7 +689,7 @@ pub fn sync_desktop_widget(
 pub fn keep_desktop_widget_visible_on_desktop(app: &AppHandle) {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
-        IsIconic, IsWindowVisible, ShowWindow, SW_SHOWNOACTIVATE,
+        IsIconic, IsWindowVisible, ShowWindow, SW_RESTORE, SW_SHOWNOACTIVATE,
     };
 
     if !crate::core::state::DESKTOP_WIDGET_ON.load(Ordering::SeqCst)
@@ -700,7 +712,10 @@ pub fn keep_desktop_widget_visible_on_desktop(app: &AppHandle) {
 
     unsafe {
         for &dw_hwnd in &dw_hwnds {
-            if IsIconic(dw_hwnd).as_bool() || !IsWindowVisible(dw_hwnd).as_bool() {
+            if IsIconic(dw_hwnd).as_bool() {
+                let _ = ShowWindow(dw_hwnd, SW_RESTORE);
+                let _ = ShowWindow(dw_hwnd, SW_SHOWNOACTIVATE);
+            } else if !IsWindowVisible(dw_hwnd).as_bool() {
                 let _ = ShowWindow(dw_hwnd, SW_SHOWNOACTIVATE);
             }
         }

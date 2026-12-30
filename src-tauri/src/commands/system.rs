@@ -834,12 +834,14 @@ pub fn toggle_show_desktop_smart(app: AppHandle) -> String {
     {
         use std::sync::{Mutex, OnceLock};
         use tauri::Emitter;
+        use windows::core::w;
         use windows::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
         use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
         use windows::Win32::UI::WindowsAndMessaging::{
-            EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect,
-            GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, SetForegroundWindow,
-            ShowWindow, ShowWindowAsync, GWL_EXSTYLE, SW_MINIMIZE, SW_RESTORE, WS_EX_TOOLWINDOW,
+            EnumWindows, FindWindowExW, GetClassNameW, GetForegroundWindow, GetWindowLongW,
+            GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible,
+            SetForegroundWindow, ShowWindow, ShowWindowAsync, GWL_EXSTYLE, SW_MINIMIZE, SW_RESTORE,
+            WS_EX_TOOLWINDOW,
         };
 
         static SAVED_HWNDS: OnceLock<Mutex<Vec<isize>>> = OnceLock::new();
@@ -879,6 +881,15 @@ pub fn toggle_show_desktop_smart(app: AppHandle) -> String {
             let len = GetClassNameW(hwnd, &mut cls_buf);
             if len > 0 {
                 let cls = String::from_utf16_lossy(&cls_buf[..len as usize]);
+                // Stop once we reach the Desktop host (`SHELLDLL_DefView`) so windows buried
+                // behind Desktop after `Win + D` are not treated as active apps on screen!
+                if (cls == "WorkerW" || cls == "Progman")
+                    && FindWindowExW(hwnd, None, w!("SHELLDLL_DefView"), None)
+                        .map(|dv| !dv.0.is_null())
+                        .unwrap_or(false)
+                {
+                    return BOOL(0);
+                }
                 if matches!(
                     cls.as_str(),
                     "Progman"

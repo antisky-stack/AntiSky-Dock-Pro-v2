@@ -10,12 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.6.3";
+export const APP_VERSION = "2.6.4";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🛠️ Bản sửa nhanh v2.6.3: Khắc phục triệt để lỗi bấm `Win + D` bị mất Desktop Widget",
-  "- **📌 Neo Z-order ổn định sau `Win + D`:** Gỡ bỏ điều kiện kiểm tra `GetForegroundWindow() == Progman|WorkerW` vốn gây mất Widget khi foreground là `Shell_TrayWnd` / `NULL` / `dock`, đồng thời lọc bỏ cửa sổ thu nhỏ (`IsIconic`), `WS_EX_TOOLWINDOW` và cửa sổ helper `0×0`.",
-  "- **⚡ Đánh thức tức thì:** Tự phát `desktopwidget:wake` ngay khi nâng Widget trở lại mặt Desktop sau `Win + D` mà vẫn giữ nguyên cơ chế chống nháy khi mở hộp thoại Explorer từ trình duyệt/app.",
+  "### 🛠️ Bản sửa nhanh v2.6.4: Thoát lớp Show-Desktop Win 10/11 khi bấm `Win + D` (giữ Desktop Widget ổn định)",
+  "- **📌 Khắc phục triệt để `Win + D`:** Dùng cặp `HWND_TOPMOST` → `HWND_NOTOPMOST` (`SWP_NOACTIVATE`) khi không còn cửa sổ thường nào phía trên Desktop, giúp `desktopwidget` thoát khỏi lớp Show-Desktop của `win32k` mà không gắn chéo input queue với `explorer.exe`.",
+  "- **🖱️ Đồng bộ click khoảng trống Dock sau `Win + D`:** `toggle_show_desktop_smart` dừng duyệt cửa sổ khi chạm `SHELLDLL_DefView`, hoạt động mượt mà cùng `Win + D` và vẫn giữ nguyên 0-flash khi mở hộp thoại Explorer.",
 ].join("\n");
 
 export interface NavGroup {
