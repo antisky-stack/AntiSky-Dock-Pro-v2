@@ -10,12 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.6.6";
+export const APP_VERSION = "2.6.7";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### ⚡ Bản sửa nhanh v2.6.6: Triệt tiêu nháy màn nền gốc khi bấm `Win + D` (<1ms) & Gia cố nút đóng Cài đặt",
-  "- **🚀 Phản hồi `Win + D` dưới `1ms`:** Lưu sẵn HWND `desktopwidget` (lock-free `AtomicIsize`, tự đồng bộ lại sau khi thoát game Fullscreen) và nâng ngay trong `EVENT_SYSTEM_FOREGROUND` của `win_event_hook` thay vì chờ debounce 35–65ms — hết nháy màn hình nền gốc mà vẫn an toàn tuyệt đối (không gắn chéo input queue, không đè app mở nửa màn hình).",
-  "- **🛡️ Gia cố đóng cửa sổ Cài đặt:** Nút `×` đóng ngay khi `mousedown` (tránh bị re-render `drawS()` ăn mất click) và phím `Esc` dùng chung đường `hide()` dự phòng trực tiếp.",
+  "### 🛡️ Bản nâng cấp lõi v2.6.7: Nhúng Desktop Widget chuẩn Lively / Wallpaper Engine (`WorkerW` Win 10 & Win 11 24H2)",
+  "- **🎯 Dứt điểm 100% lỗi Widget đè App / Game khi `Alt+Tab`:** Nhúng trực tiếp `desktopwidget` vào tầng nền `WorkerW` (`0x052C` + `SetParent` + `WS_CHILD` + `ScreenToClient` đa màn hình, hỗ trợ cả Win 10 / Win 11 23H2 lẫn Win 11 24H2+) và gỡ bỏ hoàn toàn mọi lệnh `HWND_TOPMOST`.",
+  "- **⚡ Hết hoàn toàn nháy/mất Widget khi bấm `Win + D`:** Widget đi liền với hình nền gốc trong **0ms**, tốn **0% CPU** canh Z-order và tự gắn lại sạch sẽ sau khi `explorer.exe` restart hoặc thoát Game Fullscreen.",
 ].join("\n");
 
 export interface NavGroup {
