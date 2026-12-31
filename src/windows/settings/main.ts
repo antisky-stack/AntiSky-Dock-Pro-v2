@@ -3,6 +3,7 @@ import "../../styles/popups.css";
 import "../../styles/settings-pro.css";
 
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { resolveSettingsIcon, S_ICON } from "./icons";
 import {
   applyThemeTokens,
   DEFAULT_CLOCK_MODULES,
@@ -501,11 +502,11 @@ function drawS(resetScroll = false): void {
         grp.tabs
           .map(
             ([id, ico, label]) =>
-              `<button class="set-tab${activeTab === id ? " on" : ""}" data-tab="${id}" style="--c:${SUB_PAL[TAB_BASE_IDX[id]]}"><span class="sp-ic" style="--c:${SUB_PAL[TAB_BASE_IDX[id]]}">${ico}</span><span>${label}</span>${id === "update" && showUpdateBadge ? `<span class="sp-tab-dot" title="Có thông tin cập nhật mới"></span>` : ""}</button>`
+              `<button class="set-tab${activeTab === id ? " on" : ""}" data-tab="${id}" style="--c:${SUB_PAL[0]}"><span class="sp-ic" style="--c:${SUB_PAL[0]}">${ico}</span><span>${label}</span>${id === "update" && showUpdateBadge ? `<span class="sp-tab-dot" title="Có thông tin cập nhật mới"></span>` : ""}</button>`
           )
           .join("")
     ).join("") +
-    `<button type="button" class="sp-doom-btn" data-doom="1" title="Đóng và tắt hoàn toàn antiSky Dock">☠ Dr. Doom</button>` +
+    `<button type="button" class="sp-doom-btn" data-doom="1" title="Đóng và tắt hoàn toàn antiSky Dock">${S_ICON.power}<span>Dr. Doom</span></button>` +
     `<div class="sp-ft">ⓘ Lưu tự động · Sáng lập:<br><b>AntiSky &amp; Tanaka</b></div>` +
     `</aside>` +
     `<div class="set-col">` +
@@ -516,7 +517,7 @@ function drawS(resetScroll = false): void {
       ? `<div class="sp-subtabs">${subs
           .map(
             (st, i) =>
-              `<button type="button" class="sp-subtab${i === safeSub ? " on" : ""}" data-subtab="${i}" style="--c:${SUB_PAL[0]}"><span>${st.ico}</span><span>${esc(st.label)}</span></button>`
+              `<button type="button" class="sp-subtab${i === safeSub ? " on" : ""}" data-subtab="${i}" style="--c:${SUB_PAL[0]}"><span class="sp-sub-ic">${resolveSettingsIcon(st.ico)}</span><span>${esc(st.label)}</span></button>`
           )
           .join("")}</div>`
       : "") +

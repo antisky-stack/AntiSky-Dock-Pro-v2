@@ -1,5 +1,7 @@
-## ✨ Bản cập nhật v2.6.13: Đồng bộ bộ màu nội dung Cài đặt theo chủ đề Ocean-Cyan dịu mắt
+## Bản cập nhật v2.6.14: Đồng nhất toàn bộ màu Sidebar & bộ icon vector Lucide đơn sắc chuyên nghiệp
 
-- **🎨 Giảm rối màu, đồng nhất giao diện trang Cài đặt:**
-  - **Cột trái (Sidebar):** Giữ nguyên bộ màu phân biệt từng nhóm mục để dễ nhận diện nhanh.
-  - **Nội dung trong tất cả các tab:** Cố định về 1 bộ màu **Ocean-Cyan (`#35d0ff`)** của tab **Chủ đề & nền** (thanh sub-tab, viền header, nút bật/tắt, thanh trượt và khung icon từng dòng), loại bỏ tình trạng mỗi tab/sub-tab đổi sang một tông màu khác nhau.
+- **Đồng nhất màu cột trái (Sidebar) theo cùng tông Ocean-Cyan (`#35d0ff`):**
+  - Toàn bộ sidebar, vạch active bên trái, thanh sub-tab và nội dung bên phải sử dụng chung một bảng màu Ocean-Cyan liền mạch (giữ riêng tông đỏ cảnh báo nhẹ cho nút Dr. Doom).
+- **Chuyển toàn bộ icon Cài đặt sang bộ SVG nét mảnh đơn sắc chuẩn Lucide:**
+  - Thay toàn bộ emoji màu ở 18 thanh sub-tab, hơn 70 dòng cài đặt (`spRow` / `spTg`) và nút Dr. Doom bằng thư viện icon SVG đồng bộ (`src/windows/settings/icons.ts`).
+  - Loại bỏ emoji thừa trước tiêu đề các card cài đặt để giao diện sạch, gọn và chuyên nghiệp hơn.

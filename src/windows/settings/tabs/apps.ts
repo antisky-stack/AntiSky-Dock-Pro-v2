@@ -9,7 +9,7 @@ export function renderAppsTab(
   const folders = S.appFolders || [];
   return (
     `<div class="sp-ph"><span class="sp-ic" style="--c:#4ade80">📦</span><div><h1>Ứng dụng</h1><p>Ghim ứng dụng, game, thư mục Desktop và gom nhóm App Stacks lên Dock</p></div></div>` +
-    `<section class="sp-card" data-sub="folders"><h3>📁 Thư mục ứng dụng (App Stacks)</h3>` +
+    `<section class="sp-card" data-sub="folders"><h3>Thư mục ứng dụng (App Stacks)</h3>` +
     `<div class="sp-frm">` +
     `<input type="text" class="sp-in" id="fld-name" placeholder="Tên thư mục mới (vd: Dev, Office, Game…)" value="${esc(folderDraftName)}" autocomplete="off" spellcheck="false" />` +
     `<button type="button" class="sb on" id="btn-fld-add" data-fld-add="1">＋ Tạo nhóm</button>` +
@@ -33,7 +33,7 @@ export function renderAppsTab(
           .join("")
       : `<div class="sp-row"><span class="th">Tạo thư mục để gom nhiều game / app vào 1 icon lưới 2×2 gọn gàng trên Dock.</span></div>`) +
     `</section>` +
-    `<section class="sp-card" data-sub="pin"><h3>${activeFolderId ? "➕ Thêm ứng dụng / game vào nhóm đang chọn" : "📌 Ghim ứng dụng, game & thư mục"}</h3>` +
+    `<section class="sp-card" data-sub="pin"><h3>${activeFolderId ? "Thêm ứng dụng / game vào nhóm đang chọn" : "Ghim ứng dụng, game & thư mục"}</h3>` +
     `<div class="sp-apps-bar">` +
     `<div class="sp-frm">` +
     `<input id="custom-path-inp" class="sp-in" placeholder="Dán đường dẫn .exe / game / thư mục bất kỳ…" />` +

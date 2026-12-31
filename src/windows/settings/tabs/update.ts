@@ -73,7 +73,7 @@ export function renderUpdateTab(ctx: UpdateTabContext): string {
         `<div class="sp-upd-bs">Xem chi tiết các lỗi đã được khắc phục ở ô ghi chú ngay bên dưới.</div>` +
         `</div>`
       : "") +
-    `<section class="sp-card"><h3>🚀 Cập nhật phần mềm</h3>` +
+    `<section class="sp-card"><h3>Cập nhật phần mềm</h3>` +
     spRow(
       "📦",
       "#2dd4bf",
@@ -104,7 +104,7 @@ export function renderUpdateTab(ctx: UpdateTabContext): string {
     `<div class="sp-acd"><span class="sp-ic" style="--c:#ffb454">📂</span><div><b>Nhật ký & đặt lại</b><small>Xem log lỗi hoặc đặt lại an toàn</small></div><div class="sp-ab"><button class="sb" data-logs="1">📂 Log</button><button class="sb" data-sreset="1">🛡️ Reset</button></div></div>` +
     `<div class="sp-acd"><span class="sp-ic" style="--c:#ff7ab6">🔔</span><div><b>Kiểm tra thông báo</b><small>Gửi thử một thông báo lên Dynamic Island</small></div><div class="sp-ab"><button class="sb" data-nt="1">🔔 Gửi thử</button></div></div>` +
     `</div>` +
-    `<section class="sp-card" style="margin-top:14px"><h3>🩺 Giám sát vận hành & Chẩn đoán nhanh (Win 10 / Win 11)</h3>` +
+    `<section class="sp-card" style="margin-top:14px"><h3>Giám sát vận hành & Chẩn đoán nhanh (Win 10 / Win 11)</h3>` +
     (diagReport
       ? `<div style="padding:4px 18px 10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;font-size:12px;color:#cbd5e1">` +
         `<div>HĐH: <b style="color:#8fd8ff">${esc(diagReport.osLabel)}</b> · v${esc(diagReport.appVersion)}${diagReport.runningAsAdmin ? " (Admin)" : ""}</div>` +

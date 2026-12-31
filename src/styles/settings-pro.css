@@ -2535,6 +2535,32 @@ body {
   box-shadow: 0 6px 22px -6px var(--c, var(--ac));
 }
 
+.sp-sub-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.sp-sub-ic svg,
+.sp-doom-btn svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+.sp-doom-btn {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
 .set-body {
   flex: 1;
   min-height: 0;

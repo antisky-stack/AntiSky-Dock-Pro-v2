@@ -29,7 +29,7 @@ export function renderAiTab(ctx: AiTabContext): string {
 
   return (
     `<div class="sp-ph"><span class="sp-ic" style="--c:#c084fc">🤖</span><div><h1>Gemini AI</h1><p>Trợ lý hỏi đáp & dịch nhanh ngay trong Spotlight (Alt+Space)</p></div></div>` +
-    `<section class="sp-card"><h3>🔑 Kết nối Google Gemini API</h3>` +
+    `<section class="sp-card"><h3>Kết nối Google Gemini API</h3>` +
     spRow(
       "🔑",
       "#ffb454",
@@ -78,7 +78,7 @@ export function renderAiTab(ctx: AiTabContext): string {
         })()
       : `<div class="sp-chipbox"><span class="th" style="font-size:11.5px">Chưa tải danh sách model — dán API Key để tự động quét model dùng được.</span></div>`) +
     `</section>` +
-    `<section class="sp-card"><h3>🧠 Ràng buộc & Kiểm tra</h3>` +
+    `<section class="sp-card"><h3>Ràng buộc & Kiểm tra</h3>` +
     `<div style="padding:2px 18px 0;font-size:12px;color:#8b95a7">System Prompt (mặc định ép trả lời tiếng Việt ngắn gọn)</div>` +
     `<textarea id="gem-sys" class="sp-in sp-ta" rows="3">${esc(geminiSysDraft ?? S.geminiSystemPrompt ?? "Bạn là trợ lý AI trong antiSky Dock. LUÔN trả lời bằng tiếng Việt tự nhiên, ngắn gọn, súc tích và đi thẳng vào trọng tâm.")}</textarea>` +
     `<div class="sp-acts" style="justify-content:space-between;align-items:center"><span class="th" style="font-size:11.5px">Bấm <b>💾 Lưu Gemini</b> sau khi chỉnh Key hoặc Prompt</span><div class="rw-acts"><button class="sb" data-gem-test="1"${geminiTesting ? " disabled" : ""}>${geminiTesting ? "⏳ Đang test…" : "🔌 Kiểm tra API"}</button><button class="sb on" data-gem-save="1">💾 Lưu Gemini</button></div></div>` +
@@ -86,7 +86,7 @@ export function renderAiTab(ctx: AiTabContext): string {
       ? `<div style="margin:0 18px 12px;padding:8px 12px;border-radius:10px;font-size:12px;background:${geminiTestOk ? "rgba(34,197,94,0.14)" : "rgba(239,68,68,0.14)"};border:1px solid ${geminiTestOk ? "rgba(34,197,94,0.35)" : "rgba(239,68,68,0.35)"};color:${geminiTestOk ? "#86efac" : "#fca5a5"}">${esc(geminiTestMsg)}</div>`
       : "") +
     `</section>` +
-    `<section class="sp-card"><h3>⚡ Cách dùng nhanh trong Spotlight</h3>` +
+    `<section class="sp-card"><h3>Cách dùng nhanh trong Spotlight</h3>` +
     spRow("🔍", "#b794ff", "Mở Spotlight & chuyển Chat AI", "Bấm Alt+Space rồi bấm Tab để chat trực tiếp với Gemini", `<button class="sb on" data-ln="1">🚀 Mở thử Alt+Space</button>`) +
     spRow("💬", "#4cc2ff", "Hỏi nhanh hoặc Dịch Anh ↔ Việt", "Gõ ? câu hỏi hoặc dịch <văn bản> ngay trong thanh tìm kiếm", `<span class="val-pill">? · dịch</span>`) +
     `</section>`

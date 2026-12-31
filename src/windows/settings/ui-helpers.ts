@@ -1,4 +1,5 @@
 import { esc, type DockSettings, type RightActionId } from "../../core/state";
+import { resolveSettingsIcon } from "./icons";
 
 export type SettingsTab =
   | "pro2"
@@ -10,11 +11,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.6.13";
+export const APP_VERSION = "2.6.14";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### ✨ Bản cập nhật v2.6.13: Đồng bộ bộ màu nội dung Cài đặt theo chủ đề Ocean-Cyan dịu mắt",
-  "- **🎨 Thống nhất màu sắc nội dung các tab Cài đặt:** Giữ nguyên bộ màu phân biệt từng mục ở cột trái (Sidebar), đồng bộ toàn bộ nội dung bên phải (sub-tab, viền header, nút bật/tắt, thanh trượt và khung icon từng dòng) về 1 bộ màu **Ocean-Cyan (`#35d0ff`)** của tab **Chủ đề & nền** để gọn mắt, không rối màu.",
+  "### Bản cập nhật v2.6.14: Đồng nhất toàn bộ màu Sidebar & bộ icon vector Lucide đơn sắc chuyên nghiệp",
+  "- **Đồng nhất màu cột trái (Sidebar):** Toàn bộ sidebar, thanh sub-tab và nội dung Cài đặt dùng chung 1 bộ màu **Ocean-Cyan (`#35d0ff`)** gọn gàng, đồng bộ (riêng nút Dr. Doom giữ đỏ cảnh báo nhẹ).",
+  "- **Bộ icon vector SVG đơn sắc chuẩn Lucide:** Thay toàn bộ emoji màu kiểu Windows ở thanh sub-tab, hơn 70 dòng cài đặt, nút Dr. Doom và bỏ emoji thừa trước tiêu đề card để giao diện sắc nét, chuyên nghiệp.",
 ].join("\n");
 
 export interface NavGroup {
@@ -111,7 +113,7 @@ export const RIGHT_ACTION_META: Array<{ id: RightActionId; icon: string; color: 
 ];
 
 export const spRow = (icon: string, color: string, title: string, sub: string, right: string) =>
-  `<div class="sp-row"><span class="sp-ic" style="--c:${color}">${icon}</span><div class="sp-rt"><b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</div>${right}</div>`;
+  `<div class="sp-row"><span class="sp-ic" style="--c:${color}">${resolveSettingsIcon(icon)}</span><div class="sp-rt"><b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</div>${right}</div>`;
 
 export const spTg = (S: DockSettings, k: keyof DockSettings, icon: string, color: string, title: string, sub = "") =>
   spRow(

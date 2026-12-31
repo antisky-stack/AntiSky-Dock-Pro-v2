@@ -1,7 +1,7 @@
 {
   "name": "antisky-dock-pro-2",
   "private": true,
-  "version": "2.6.13",
+  "version": "2.6.14",
   "author": "AntiSky & Tanaka",
   "type": "module",
   "scripts": {

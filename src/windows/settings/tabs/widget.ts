@@ -338,7 +338,7 @@ export function renderWidgetTab(
         spRow("☀️", "#2dd4bf", "Độ rõ (Opacity)", "40% – 100%", `<div class="sp-rg"><b class="val-pill" id="l13">${S.desktopWidgetOpacity ?? 100}%</b><input type="range" min="40" max="100" step="5" value="${S.desktopWidgetOpacity ?? 100}" data-r="desktopWidgetOpacity"></div>`) +
         spRow("↺", "#98a2b3", "Đặt lại vị trí & kích thước", "Đưa mọi thanh chỉnh chi tiết về mặc định", `<button type="button" class="sb" data-dw-fine-rst="1">↺ Mặc định</button>`) +
         `</section>` +
-        `<section class="sp-card"><h3>🧩 Widget Studio & Theme tự tạo (không ghi đè 16 bố cục gốc)</h3>` +
+        `<section class="sp-card"><h3>Widget Studio & Theme tự tạo (không ghi đè 16 bố cục gốc)</h3>` +
         (() => {
           const m = { ...DEFAULT_CLOCK_MODULES, ...(S.desktopWidgetModules || {}) };
           const vizLabel = VISUALIZER_PRESETS.find((v) => v.id === m.visualizerStyle)?.name || "Theo mẫu";
