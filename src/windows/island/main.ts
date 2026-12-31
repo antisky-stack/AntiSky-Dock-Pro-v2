@@ -213,13 +213,21 @@ let lastAudioHudSig = "";
 let btDevices: BluetoothBatteryItem[] = [];
 let lastBtNames = new Set<string>();
 
+function syncIslandWindow(exp: boolean, vis: boolean): void {
+  if (!settings.dynamicIsland) {
+    void setDynamicIsland(false, false, false);
+    return;
+  }
+  void setDynamicIsland(true, exp, vis);
+}
+
 function showTimedIslandHud(nextHud: NonNullable<typeof liveHud>, durationMs = 1800): void {
   if (!settings.dynamicIsland || settings.dynamicIslandReportsOnly) return;
   if (activeAlert || isDragHovering) return;
   liveHud = nextHud;
   window.clearTimeout(liveHudTimer);
   if (settings.dynamicIslandAutoHide) {
-    void setDynamicIsland(true, expanded, true);
+    syncIslandWindow(expanded, true);
   }
   render();
   liveHudTimer = window.setTimeout(() => {
@@ -297,7 +305,7 @@ function finishAlertToCompactAndClose(): void {
   // Chờ CSS transition thu gọn xong (380ms) rồi mới thu nhỏ vùng Win32 SetWindowRgn về 218×40
   alertShrinkHitTimer = window.setTimeout(() => {
     if (isHovered || expanded) return;
-    void setDynamicIsland(true, false, true);
+    syncIslandWindow(false, true);
 
     // Bước 3b: Giữ thanh nhỏ 340ms rồi đóng gọn hoặc phát thông báo kế tiếp trong hàng đợi
     alertCloseTimer = window.setTimeout(() => {
@@ -351,7 +359,7 @@ function scheduleAutoHide(ms: number): void {
     }
     expanded = false;
     activeAlert = null;
-    void setDynamicIsland(true, false, false);
+    syncIslandWindow(false, false);
     render();
   }, ms);
 }
@@ -361,6 +369,7 @@ let alertCloseTimer = 0;
 let alertShrinkHitTimer = 0;
 
 function showTransientAlert(alert: IslandAlert): void {
+  if (!settings.dynamicIsland) return;
   activeAlert = alert;
   window.clearTimeout(leaveTimer);
   window.clearTimeout(autoHideTimer);
@@ -370,7 +379,7 @@ function showTransientAlert(alert: IslandAlert): void {
   // Bước 1: Hiện dạng thanh nhỏ gọn (Compact Pill 214×38)
   expanded = false;
   pill.classList.add("isl-out");
-  void setDynamicIsland(true, false, true);
+  syncIslandWindow(false, true);
   render();
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
@@ -380,8 +389,8 @@ function showTransientAlert(alert: IslandAlert): void {
 
   // Bước 2: Sau 450ms, mở rộng vùng Win32 SetWindowRgn TRƯỚC rồi morph mượt sang thẻ thông báo đầy đủ
   alertExpandTimer = window.setTimeout(() => {
-    if (!activeAlert || activeAlert.id !== alert.id) return;
-    void setDynamicIsland(true, true, true);
+    if (!settings.dynamicIsland || !activeAlert || activeAlert.id !== alert.id) return;
+    syncIslandWindow(true, true);
     expanded = true;
     render();
   }, 450);
@@ -712,7 +721,7 @@ wrap.addEventListener("mouseenter", () => {
   pill.classList.remove("closing");
   if (!expanded) {
     expanded = true;
-    void setDynamicIsland(true, true, true);
+    syncIslandWindow(true, true);
     render();
   }
 });
@@ -736,11 +745,11 @@ wrap.addEventListener("mouseleave", () => {
         if (!pill.classList.contains("closing")) return;
         pill.classList.remove("closing");
         expanded = false;
-        void setDynamicIsland(true, false, !isIslandHiddenWhenIdle());
+        syncIslandWindow(false, !isIslandHiddenWhenIdle());
         render();
       }, 140);
     } else if (isIslandHiddenWhenIdle()) {
-      void setDynamicIsland(true, false, false);
+      syncIslandWindow(false, false);
     }
   }, isIslandHiddenWhenIdle() ? 700 : 220);
 });
@@ -765,7 +774,7 @@ pill.addEventListener("click", (e) => {
   if (pomoStart?.dataset.pomoStart) {
     const mins = Math.max(1, Number(pomoStart.dataset.pomoStart) || 25);
     timerState = { label: `Pomodoro ${mins}p`, totalSec: mins * 60, remSec: mins * 60, running: true };
-    void setDynamicIsland(true, expanded, true);
+    syncIslandWindow(expanded, true);
     render();
     return;
   }
@@ -796,7 +805,7 @@ pill.addEventListener("click", (e) => {
     saveShelfToStorage();
     if (isIslandHiddenWhenIdle()) {
       expanded = false;
-      void setDynamicIsland(true, false, false);
+      syncIslandWindow(false, false);
     }
     render();
     return;
@@ -857,7 +866,7 @@ pill.addEventListener("click", (e) => {
     saveShelfToStorage();
     if (shelfItems.length === 0 && isIslandHiddenWhenIdle()) {
       expanded = false;
-      void setDynamicIsland(true, false, false);
+      syncIslandWindow(false, false);
     }
     render();
     return;
@@ -929,27 +938,30 @@ window.setInterval(() => {
 }, 1000);
 
 void safeListen("island:file-drag-over", () => {
+  if (!settings.dynamicIsland) return;
   if (!isDragHovering) {
     isDragHovering = true;
-    void setDynamicIsland(true, true, true);
+    syncIslandWindow(true, true);
     render();
   }
 });
 
 void safeListen("island:file-drag-leave", () => {
+  if (!settings.dynamicIsland) return;
   if (isDragHovering) {
     isDragHovering = false;
     if (isIslandHiddenWhenIdle()) {
       expanded = false;
-      void setDynamicIsland(true, false, false);
+      syncIslandWindow(false, false);
     } else if (!expanded) {
-      void setDynamicIsland(true, false, true);
+      syncIslandWindow(false, true);
     }
     render();
   }
 });
 
 void safeListen<{ paths?: string[] }>("island:file-drop", (payload) => {
+  if (!settings.dynamicIsland) return;
   isDragHovering = false;
   const paths = Array.isArray(payload?.paths) ? payload.paths : [];
   if (!paths.length) {
@@ -957,7 +969,7 @@ void safeListen<{ paths?: string[] }>("island:file-drop", (payload) => {
     return;
   }
   expanded = true;
-  void setDynamicIsland(true, true, true);
+  syncIslandWindow(true, true);
   void hydrateShelfPaths(paths, true);
 });
 

@@ -232,6 +232,7 @@ export interface DockSettings {
   lastUpdateNotes?: string;
   pro2Bar?: boolean;
   pro2UnifiedBar?: boolean;
+  dockShowSys?: boolean;
   rightActions?: RightActionId[];
   dockBgColor?: string;
   dockOpacity?: number;
@@ -559,6 +560,7 @@ export const DEFAULT_SETTINGS: DockSettings = {
   autoCheckUpdate: true,
   pro2Bar: true,
   pro2UnifiedBar: true,
+  dockShowSys: false,
   rightActions: [...DEFAULT_RIGHT_ACTIONS],
   miniWidgets: ["clk", "apps", "np"],
   dynamicIsland: false,
@@ -614,13 +616,19 @@ export function isVerticalEdge(pos: DockPos): boolean {
 }
 
 export const INITIAL_SHORTCUTS: ShortcutItem[] = [
+  { label: "Tìm nhanh (Spotlight)", combo: "Alt+Space", action: "launcher" },
+  { label: "📸 Chụp màn hình (Lightshot + AI)", combo: "Alt+S", action: "snip" },
+  { label: "🎮 Chụp & Dịch Game tức thì", combo: "Alt+T", action: "game_translate" },
+  { label: "🎮 Bật/tắt Chế độ Game", combo: "Alt+G", action: "profile" },
+  { label: "🎨 Chấm mã màu màn hình", combo: "Alt+P", action: "picker" },
+  { label: "🎬 Ẩn/hiện Video Player nổi", combo: "Alt+V", action: "video" },
+  { label: "🖥️ Ẩn/hiện Icon Desktop", combo: "Alt+D", action: "desktop_icons" },
+  { label: "Chuyển cửa sổ (Liquid Glass)", combo: "Alt+W", action: "switcher" },
   { label: "Phát / Dừng nhạc", combo: "Alt+Shift+P", action: "play" },
   { label: "Bài sau", combo: "Alt+ArrowRight", action: "next" },
   { label: "Bài trước", combo: "Alt+ArrowLeft", action: "prev" },
   { label: "Tắt / bật tiếng", combo: "Alt+M", action: "mute" },
   { label: "Mở lịch", combo: "Alt+L", action: "cal" },
-  { label: "Tìm nhanh (Spotlight)", combo: "Alt+Space", action: "launcher" },
-  { label: "Chuyển cửa sổ (Liquid Glass)", combo: "Alt+W", action: "switcher" },
 ];
 
 export function pad(n: number): string {

@@ -212,7 +212,11 @@ pub fn set_fullscreen_auto_hide(enabled: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn set_dock_hit_regions(app: AppHandle, rects: Vec<win::vibrancy::HitRect>) -> Result<(), String> {
+pub fn set_dock_hit_regions(
+    app: AppHandle,
+    rects: Vec<win::vibrancy::HitRect>,
+    viewport_w: Option<f64>,
+) -> Result<(), String> {
     let span = if rects.is_empty() {
         None
     } else {
@@ -222,7 +226,7 @@ pub fn set_dock_hit_regions(app: AppHandle, rects: Vec<win::vibrancy::HitRect>) 
     };
     crate::core::state::set_bar_span_x(span);
     if let Some(dock) = app.get_webview_window("dock") {
-        win::vibrancy::set_window_hit_regions(&dock, &rects);
+        win::vibrancy::set_window_hit_regions_with_viewport(&dock, &rects, viewport_w);
     }
     Ok(())
 }

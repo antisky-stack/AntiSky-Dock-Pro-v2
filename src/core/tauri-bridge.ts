@@ -889,8 +889,11 @@ export interface DockHitRect {
   r: number;
 }
 
-export function setDockHitRegions(rects: DockHitRect[]): Promise<void> {
-  return safeInvoke("set_dock_hit_regions", { rects });
+export function setDockHitRegions(rects: DockHitRect[], viewportW?: number): Promise<void> {
+  return safeInvoke("set_dock_hit_regions", {
+    rects,
+    viewportW: typeof viewportW === "number" && viewportW > 0 ? viewportW : null,
+  });
 }
 
 export interface DesktopRegionColor {

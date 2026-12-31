@@ -104,40 +104,18 @@ pub fn spawn_emergency_hotkey(app: AppHandle) {
 
     std::thread::spawn(move || unsafe {
         const EMERGENCY_ID: i32 = 0x5442; // 'TB'
-        const VIDEO_TOGGLE_ID: i32 = 0x5644; // 'VD'
-        const SNIP_ID: i32 = 0x534E; // 'SN'
-        const PICKER_ID: i32 = 0x504B; // 'PK'
-        const DESKTOP_ICONS_ID: i32 = 0x4449; // 'DI'
-        const PROFILE_TOGGLE_ID: i32 = 0x5052; // 'PR'
-        const GAME_TRANSLATE_ID: i32 = 0x4754; // 'GT'
         const VK_T: u32 = 0x54;
-        const VK_V: u32 = 0x56;
-        const VK_S: u32 = 0x53;
-        const VK_P: u32 = 0x50;
-        const VK_D: u32 = 0x44;
-        const VK_G: u32 = 0x47;
 
         let tid = GetCurrentThreadId();
         HOTKEY_THREAD_ID.store(tid, Ordering::SeqCst);
 
+        // Always keep Ctrl+Alt+Shift+T emergency taskbar recovery registered
         let _ = RegisterHotKey(
             None,
             EMERGENCY_ID,
             MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT,
             VK_T,
         );
-        // Global Alt+V hotkey to show/hide the Video Card
-        let _ = RegisterHotKey(None, VIDEO_TOGGLE_ID, MOD_ALT | MOD_NOREPEAT, VK_V);
-        // Global Alt+S hotkey to launch Lightshot-style Screenshot Snip
-        let _ = RegisterHotKey(None, SNIP_ID, MOD_ALT | MOD_NOREPEAT, VK_S);
-        // Global Alt+P hotkey to launch Color Picker Eyedropper
-        let _ = RegisterHotKey(None, PICKER_ID, MOD_ALT | MOD_NOREPEAT, VK_P);
-        // Global Alt+D hotkey to toggle Desktop Icons visibility
-        let _ = RegisterHotKey(None, DESKTOP_ICONS_ID, MOD_ALT | MOD_NOREPEAT, VK_D);
-        // Global Alt+G hotkey to toggle Work <-> Game profile
-        let _ = RegisterHotKey(None, PROFILE_TOGGLE_ID, MOD_ALT | MOD_NOREPEAT, VK_G);
-        // Global Alt+T hotkey to launch Game Instant-Translate Snip (works in games too!)
-        let _ = RegisterHotKey(None, GAME_TRANSLATE_ID, MOD_ALT | MOD_NOREPEAT, VK_T);
 
         let mut registered: HashMap<i32, String> = HashMap::new();
 
@@ -178,57 +156,66 @@ pub fn spawn_emergency_hotkey(app: AppHandle) {
                     crate::win::appbar::remove_appbar();
                     crate::win::taskbar::restore_windows_taskbar();
                     let _ = app.emit("taskbar:restored", ());
-                } else if id == SNIP_ID {
-                    // Always allow intentional Alt+S screenshot snip (pure user-mode GDI)
-                    let app_c = app.clone();
-                    let _ = app.run_on_main_thread(move || {
-                        let _ = crate::commands::windows::start_screenshot_snip(app_c);
-                    });
-                } else if id == GAME_TRANSLATE_ID {
-                    // Always allow intentional Alt+T Game Instant-Translate (pure user-mode GDI + Gemini Vision)
-                    let app_c = app.clone();
-                    let _ = app.run_on_main_thread(move || {
-                        let _ = crate::commands::windows::start_game_translate(app_c);
-                    });
-                } else if id == PROFILE_TOGGLE_ID {
-                    let _ = app.emit("dock:toggle-profile", ());
-                } else if in_game_fs {
-                    // Ignore accidental focus-stealing hotkeys (Alt+V, Alt+P, Alt+D, Alt+Space, etc.)
-                    // while playing a fullscreen game so players never get kicked out to Desktop.
-                    continue;
-                } else if id == VIDEO_TOGGLE_ID {
-                    let app_c = app.clone();
-                    let _ = app.run_on_main_thread(move || {
-                        let _ = crate::commands::windows::toggle_video_player(app_c, None, None);
-                    });
-                } else if id == PICKER_ID {
-                    let app_c = app.clone();
-                    let _ = app.run_on_main_thread(move || {
-                        let _ = crate::commands::windows::start_color_picker(app_c);
-                    });
-                } else if id == DESKTOP_ICONS_ID {
-                    let visible = crate::commands::system::toggle_desktop_icons(None);
-                    let _ = app.emit("desktop-icons:changed", visible);
-                    let _ = app.emit(
-                        "island:alert",
-                        serde_json::json!({
-                            "id": format!("desk_{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)),
-                            "title": if visible { "🖥️ Đã hiện lại icon Desktop" } else { "🖥️ Đã ẩn icon Desktop" },
-                            "body": "Nhấn Alt+D lần nữa để bật/tắt nhanh",
-                            "urgency": "info"
-                        }),
-                    );
                 } else if let Some(action) = registered.get(&id) {
-                    if action == "launcher" {
-                        let _ = windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(
-                            std::process::id(),
-                        );
-                        let app_c = app.clone();
-                        let _ = app.run_on_main_thread(move || {
-                            let _ = crate::commands::windows::toggle_launcher_window(app_c, None);
-                        });
-                    } else {
-                        let _ = app.emit("hotkey:fired", action.clone());
+                    match action.as_str() {
+                        "snip" => {
+                            // Always allow intentional screenshot snip (pure user-mode GDI)
+                            let app_c = app.clone();
+                            let _ = app.run_on_main_thread(move || {
+                                let _ = crate::commands::windows::start_screenshot_snip(app_c);
+                            });
+                        }
+                        "game_translate" => {
+                            // Always allow intentional Game Instant-Translate (pure user-mode GDI + OCR/Gemini)
+                            let app_c = app.clone();
+                            let _ = app.run_on_main_thread(move || {
+                                let _ = crate::commands::windows::start_game_translate(app_c);
+                            });
+                        }
+                        "profile" => {
+                            let _ = app.emit("dock:toggle-profile", ());
+                        }
+                        _ if in_game_fs => {
+                            // Ignore accidental focus-stealing hotkeys while playing a fullscreen game
+                            continue;
+                        }
+                        "video" => {
+                            let app_c = app.clone();
+                            let _ = app.run_on_main_thread(move || {
+                                let _ = crate::commands::windows::toggle_video_player(app_c, None, None);
+                            });
+                        }
+                        "picker" => {
+                            let app_c = app.clone();
+                            let _ = app.run_on_main_thread(move || {
+                                let _ = crate::commands::windows::start_color_picker(app_c);
+                            });
+                        }
+                        "desktop_icons" => {
+                            let visible = crate::commands::system::toggle_desktop_icons(None);
+                            let _ = app.emit("desktop-icons:changed", visible);
+                            let _ = app.emit(
+                                "island:alert",
+                                serde_json::json!({
+                                    "id": format!("desk_{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)),
+                                    "title": if visible { "🖥️ Đã hiện lại icon Desktop" } else { "🖥️ Đã ẩn icon Desktop" },
+                                    "body": "Nhấn lại phím tắt để bật/tắt nhanh",
+                                    "urgency": "info"
+                                }),
+                            );
+                        }
+                        "launcher" => {
+                            let _ = windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(
+                                std::process::id(),
+                            );
+                            let app_c = app.clone();
+                            let _ = app.run_on_main_thread(move || {
+                                let _ = crate::commands::windows::toggle_launcher_window(app_c, None);
+                            });
+                        }
+                        _ => {
+                            let _ = app.emit("hotkey:fired", action.clone());
+                        }
                     }
                 }
             }
@@ -238,12 +225,6 @@ pub fn spawn_emergency_hotkey(app: AppHandle) {
             let _ = UnregisterHotKey(None, id);
         }
         let _ = UnregisterHotKey(None, EMERGENCY_ID);
-        let _ = UnregisterHotKey(None, VIDEO_TOGGLE_ID);
-        let _ = UnregisterHotKey(None, SNIP_ID);
-        let _ = UnregisterHotKey(None, PICKER_ID);
-        let _ = UnregisterHotKey(None, DESKTOP_ICONS_ID);
-        let _ = UnregisterHotKey(None, PROFILE_TOGGLE_ID);
-        let _ = UnregisterHotKey(None, GAME_TRANSLATE_ID);
     });
 }
 

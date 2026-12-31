@@ -183,7 +183,15 @@ export class AppStore {
               ? { ...s, combo: "Alt+Shift+P" }
               : s
           );
-        this.shortcuts.splice(0, this.shortcuts.length, ...(cleaned.length ? cleaned : INITIAL_SHORTCUTS));
+        const existingActions = new Set(cleaned.map((s) => s.action).filter(Boolean));
+        const missingTools = INITIAL_SHORTCUTS.filter(
+          (def) =>
+            def.action &&
+            ["snip", "game_translate", "profile", "picker", "video", "desktop_icons"].includes(def.action) &&
+            !existingActions.has(def.action)
+        ).map((s) => ({ ...s }));
+        const mergedShortcuts = cleaned.length ? [...missingTools, ...cleaned] : INITIAL_SHORTCUTS.map((s) => ({ ...s }));
+        this.shortcuts.splice(0, this.shortcuts.length, ...mergedShortcuts);
       }
       if (Array.isArray(saved.scenes) && saved.scenes.length) {
         this.scenes.splice(0, this.scenes.length, ...saved.scenes);

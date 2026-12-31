@@ -10,12 +10,13 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.6.8";
+export const APP_VERSION = "2.6.9";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 📐 Bản sửa nhanh v2.6.8: Chống cắt mép phải Dock cho người dùng mới & Sửa cắt Tab/Window Preview",
-  "- **🧭 Mặc định chuẩn cho người dùng cài mới:** Bật sẵn **thanh liền mạch 1 cục** (`pro2UnifiedBar: true`, cỡ icon `42px`) và khóa cột phải (`minmax(max-content, 1fr)` / `flex: 0 0 auto` + responsive `≤ 1380px`) để nút **Cài đặt ⚙️** và cụm sau đồng hồ/lịch không bao giờ bị cắt trên màn `1366px` hay `1080p` scale `125%–150%`.",
-  "- **🖼️ Sửa cắt Tab Preview & Multi-Window Preview:** Khung `.pv-card` / `.pv-multi-card` co giãn theo `flex: 1` khớp 100% chiều cao/rộng cửa sổ và thumbnail DWM tính động `eff_card_w` theo kích thước màn hình thực tế.",
+  "### ✨ Bản cập nhật v2.6.9: Tùy chỉnh toàn bộ phím tắt, CPU·RAM cột trái Dock, sửa triệt để cắt mép phải DPI & hover icon",
+  "- **⌨️ Tùy chỉnh & Bật/Tắt toàn bộ phím tắt mặc định:** Đổi tổ hợp phím hoặc tắt nhả phím cho `Alt+Space`, `Alt+S`, `Alt+T`, `Alt+G`, `Alt+P`, `Alt+V`, `Alt+D` ngay trong **Cài đặt → Phím tắt** để không trùng phím app/game.",
+  "- **📊 CPU · RAM cạnh thời tiết (cột trái Dock) & Dọn gọn cài đặt OSD:** Bật/tắt chip `CPU · RAM` gọn ngay cột trái Dock (trong tab **Thanh Dock**, bấm mở Task Manager) và gom cài đặt OSD Desktop về 1 cụm duy nhất.",
+  "- **📐 Sửa triệt để cắt mép phải DPI/Text-Scale, cắt mép trên hover & lỗi Dynamic Island tự hiện lại khi tắt tổng:** Tính chính xác tỉ lệ `GetClientRect / window.innerWidth` cho `SetWindowRgn`, trả `topY = 0` khi hover icon và chặn mọi đường gọi `setDynamicIsland(true)` khi đã tắt tổng.",
 ].join("\n");
 
 export interface NavGroup {

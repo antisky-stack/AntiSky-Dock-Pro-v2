@@ -1,8 +1,12 @@
-## 📐 Bản sửa nhanh v2.6.8: Chống cắt mép phải Dock cho người dùng cài mới & Sửa cắt Tab/Window Preview
+## ✨ Bản cập nhật v2.6.9: Tùy chỉnh toàn bộ phím tắt, CPU·RAM cột trái Dock, sửa triệt để cắt mép DPI & hover icon
 
-- **🧭 Sửa lỗi người dùng cài mới bị mặc định 3 cục và cắt mất cụm sau đồng hồ / nút Cài đặt ⚙️:**
-  - Đặt mặc định lần đầu cài (`DEFAULT_SETTINGS`) là **thanh liền mạch 1 cục** (`pro2UnifiedBar: true`, icon `42px`); người dùng cũ đã có `state.json` vẫn giữ nguyên cấu hình đang dùng.
-  - Sửa bố cục `pro2.css` cho cả chế độ 1 cục (`grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr)`) lẫn 3 cục (`box-sizing: border-box`, `.pro2-left` co gọn trước, `.pro2-right` khóa `flex: 0 0 auto` + responsive `≤ 1380px` & `≤ 1160px`) — đảm bảo nút **Cài đặt ⚙️** và toàn bộ cụm bên phải không bao giờ bị đẩy ra ngoài màn hình trên laptop `1366px` hay `1080p` scale `125%–150%`.
-- **🖼️ Sửa lỗi cắt giao diện Tab Preview / Window Preview / Multi-Window Preview:**
-  - `popups.css`: chuyển `.pv-card` sang `height: 100%; display: flex; flex-direction: column;` và `.pb` / `.pb.pv-dwm-slot` sang `flex: 1; min-height: 0` (hết tràn đáy trên 125%–150% DPI), `.pv-multi-card` sang `flex: 1 1 0; min-width: 0`.
-  - `preview.rs`: tính động `eff_card_w` theo `pv_size.width` thực tế sau khi clamp để khung thumbnail DWM luôn khớp 100% thẻ preview.
+- **⌨️ Tùy chỉnh & Bật/Tắt toàn bộ phím tắt mặc định (`Cài đặt → Phím tắt`):**
+  - Chuyển toàn bộ phím công cụ (`Alt+Space`, `Alt+S`, `Alt+T`, `Alt+G`, `Alt+P`, `Alt+V`, `Alt+D`) sang hệ thống phím tắt động (chỉ giữ cố định duy nhất phím khẩn cấp `Ctrl+Alt+Shift+T`).
+  - Bấm trực tiếp vào nút phím để ghi tổ hợp phím mới, bấm **Tắt** để giải phóng phím ngay cho app/game khác, hoặc **↺ Đặt lại** về mặc định.
+- **📊 Thêm CPU · RAM ở cột trái Dock & Dọn gọn cài đặt OSD:**
+  - Thêm công tắc **Hiện CPU · RAM cạnh thời tiết (cột trái Dock)** trong **Cài đặt → Thanh Dock** (bấm vào chip `CPU · RAM` để mở Task Manager, 0% CPU khi tắt).
+  - Gom 2 mục cấu hình OSD CPU/GPU/RAM ở tab **Widget Desktop** về 1 cụm duy nhất (chỉ hiện thành phần & góc đặt khi bật OSD Desktop).
+- **📐 Sửa triệt để cắt mép phải trên máy lệch DPI/Text-Scale & sửa cắt mép trên icon khi hover:**
+  - `vibrancy.rs` & `pro2-bar.ts`: tính tỉ lệ pixel thực `GetClientRect.width / window.innerWidth` khi cắt `SetWindowRgn`, bao trọn `rightPill`, thêm `ResizeObserver` cho `root`/`rightPill`, và trả `topY = 0` khi hover icon (đúng bất biến `#9`).
+- **🏝️ Sửa lỗi tắt tổng Dynamic Island nhưng vẫn tự hiện lại:**
+  - `island/main.ts`: bọc toàn bộ đường gọi `setDynamicIsland` bằng `syncIslandWindow()` kiểm tra nghiêm ngặt `settings.dynamicIsland` (chặn alert, file-drag, mouseenter, timer tự bật lại Island khi đã tắt tổng).

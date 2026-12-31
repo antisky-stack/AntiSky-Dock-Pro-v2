@@ -558,10 +558,20 @@ pub fn apply_rounded_rgn_win10(_window: &WebviewWindow, _phys_w: u32, _phys_h: u
 /// click-through on BOTH Windows 10 and Windows 11 — zero hooks, zero polling, Anti-Cheat safe.
 #[cfg(target_os = "windows")]
 pub fn set_window_hit_regions(window: &WebviewWindow, rects: &[HitRect]) {
-    use windows::Win32::Foundation::HWND;
+    set_window_hit_regions_with_viewport(window, rects, None);
+}
+
+#[cfg(target_os = "windows")]
+pub fn set_window_hit_regions_with_viewport(
+    window: &WebviewWindow,
+    rects: &[HitRect],
+    viewport_w: Option<f64>,
+) {
+    use windows::Win32::Foundation::{HWND, RECT};
     use windows::Win32::Graphics::Gdi::{
         CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, SetWindowRgn, HRGN, RGN_OR,
     };
+    use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
 
     let Ok(raw_hwnd) = window.hwnd() else {
         return;
@@ -573,7 +583,24 @@ pub fn set_window_hit_regions(window: &WebviewWindow, rects: &[HitRect]) {
             let _ = SetWindowRgn(hwnd, HRGN::default(), false);
             return;
         }
-        let scale = window.scale_factor().unwrap_or(1.0).max(0.5);
+        // Compute exact CSS-px -> physical-px ratio from actual Win32 client width vs WebView2
+        // `window.innerWidth`. Fixes DPI/Text-Scale/WebView2-zoom mismatches where
+        // `window.scale_factor()` disagrees with CSS pixels and slices off the right edge of Dock!
+        let mut scale = window.scale_factor().unwrap_or(1.0).max(0.5);
+        if let Some(vw) = viewport_w {
+            if vw >= 100.0 {
+                let mut crc = RECT::default();
+                if GetClientRect(hwnd, &mut crc).is_ok() {
+                    let phys_w = (crc.right - crc.left) as f64;
+                    if phys_w >= 100.0 {
+                        let exact = phys_w / vw;
+                        if (0.5..=4.0).contains(&exact) {
+                            scale = exact;
+                        }
+                    }
+                }
+            }
+        }
         let combined = CreateRectRgn(0, 0, 0, 0);
         if combined.is_invalid() {
             return;
@@ -600,3 +627,10 @@ pub fn set_window_hit_regions(window: &WebviewWindow, rects: &[HitRect]) {
 
 #[cfg(not(target_os = "windows"))]
 pub fn set_window_hit_regions(_window: &WebviewWindow, _rects: &[HitRect]) {}
+
+#[cfg(not(target_os = "windows"))]
+pub fn set_window_hit_regions_with_viewport(
+    _window: &WebviewWindow,
+    _rects: &[HitRect],
+    _viewport_w: Option<f64>,
+) {}

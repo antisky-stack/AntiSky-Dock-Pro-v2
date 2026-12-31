@@ -409,34 +409,39 @@ export function renderWidgetTab(
                 `<button type="button" class="sb${m.musicStyle === "compact" ? " on" : ""}" data-dw-mod-val="musicStyle:compact">Gọn</button>` +
                 `<button type="button" class="sb${m.musicStyle === "auto-hide" ? " on" : ""}" data-dw-mod-val="musicStyle:auto-hide">Tự ẩn</button>` +
                 `</div>`
-            ) +
-            spRow(
-              "🌡️",
-              "#ff7070",
-              "Thẻ OSD CPU/GPU (°C & % tải) — Vị trí & Thành phần",
-              "Bật công tắc 'Hiện CPU · RAM · GPU' bên dưới · NVML đọc trực tiếp, 0% CPU khi tắt",
-              `<div class="sp-sws">` +
-                `<div class="sp-seg">` +
-                `<button type="button" class="sb${m.osdShowCpu ? " on" : ""}" data-dw-mod-tg="osdShowCpu">CPU</button>` +
-                `<button type="button" class="sb${m.osdShowGpu ? " on" : ""}" data-dw-mod-tg="osdShowGpu">GPU</button>` +
-                `<button type="button" class="sb${m.osdShowRam ? " on" : ""}" data-dw-mod-tg="osdShowRam">RAM</button>` +
-                `</div>` +
-                `<div class="sp-seg">` +
-                `<button type="button" class="sb${m.osdPosition === "top-right" ? " on" : ""}" data-dw-mod-val="osdPosition:top-right">↗</button>` +
-                `<button type="button" class="sb${m.osdPosition === "top-left" ? " on" : ""}" data-dw-mod-val="osdPosition:top-left">↖</button>` +
-                `<button type="button" class="sb${m.osdPosition === "bottom-right" ? " on" : ""}" data-dw-mod-val="osdPosition:bottom-right">↘</button>` +
-                `<button type="button" class="sb${m.osdPosition === "bottom-left" ? " on" : ""}" data-dw-mod-val="osdPosition:bottom-left">↙</button>` +
-                `</div>` +
-                `</div>`
             )
           );
         })() +
         `</section>` +
-        `<section class="sp-card"><h3>Tùy chọn khác</h3>` +
+        `<section class="sp-card"><h3>Hiển thị & Thông số hệ thống (Desktop)</h3>` +
         spTg(S, "desktopWidgetAvoidDock", "🛡️", "#38bdf8", "Tránh thanh Dock (chữ luôn nằm trên Dock)", "Tự chừa khoảng trống để tên bài hát & đồng hồ không bao giờ bị Dock che") +
         spTg(S, "desktopWidgetThemeBg", "🖼️", "#ff7ab6", "Nền tối mờ của theme", "Tắt để trong suốt, xuyên hình nền Windows") +
         spTg(S, "desktopWidgetShowMusic", "🎵", "#4ade80", "Hiện tên bài hát & thanh tiến độ") +
-        spTg(S, "desktopWidgetShowSys", "📊", "#ff7070", "Hiện thẻ OSD CPU · GPU (°C / % load) · RAM", "Đọc cảm biến thật CPU/GPU qua NVML in-memory, chỉ chạy khi bật") +
+        spTg(S, "desktopWidgetShowSys", "📊", "#ff7070", "Hiện thẻ OSD CPU · GPU · RAM trên Desktop", "Đọc cảm biến thật CPU/GPU qua NVML, 0% CPU khi tắt (muốn hiện trên Dock thì bật ở tab Thanh Dock)") +
+        (S.desktopWidgetShowSys
+          ? (() => {
+              const m = { ...DEFAULT_CLOCK_MODULES, ...(S.desktopWidgetModules || {}) };
+              return spRow(
+                "🌡️",
+                "#ff7070",
+                "Thành phần & Vị trí thẻ OSD",
+                "Chọn hiển thị CPU / GPU / RAM và góc đặt trên Desktop",
+                `<div class="sp-sws">` +
+                  `<div class="sp-seg">` +
+                  `<button type="button" class="sb${m.osdShowCpu ? " on" : ""}" data-dw-mod-tg="osdShowCpu">CPU</button>` +
+                  `<button type="button" class="sb${m.osdShowGpu ? " on" : ""}" data-dw-mod-tg="osdShowGpu">GPU</button>` +
+                  `<button type="button" class="sb${m.osdShowRam ? " on" : ""}" data-dw-mod-tg="osdShowRam">RAM</button>` +
+                  `</div>` +
+                  `<div class="sp-seg">` +
+                  `<button type="button" class="sb${m.osdPosition === "top-right" ? " on" : ""}" data-dw-mod-val="osdPosition:top-right">↗</button>` +
+                  `<button type="button" class="sb${m.osdPosition === "top-left" ? " on" : ""}" data-dw-mod-val="osdPosition:top-left">↖</button>` +
+                  `<button type="button" class="sb${m.osdPosition === "bottom-right" ? " on" : ""}" data-dw-mod-val="osdPosition:bottom-right">↘</button>` +
+                  `<button type="button" class="sb${m.osdPosition === "bottom-left" ? " on" : ""}" data-dw-mod-val="osdPosition:bottom-left">↙</button>` +
+                  `</div>` +
+                  `</div>`
+              );
+            })()
+          : "") +
         `</section>`
       : `<section class="sp-card"><div class="sp-row"><span class="th">Bật công tắc phía trên để cấu hình 16 bố cục đồng hồ & sóng nhạc.</span></div></section>`)
   );

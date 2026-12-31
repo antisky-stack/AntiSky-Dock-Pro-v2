@@ -182,6 +182,7 @@ function applyAll(fromRemote = false): void {
   void hideTabPreview();
   pro2Bar.setUnified(Boolean(S.pro2UnifiedBar));
   pro2Bar.renderRightActions(S.rightActions);
+  pro2Bar.refreshLeftPill();
   pro2Bar.scheduleHitRegionsSync();
 
   const isEco = Boolean(S.off || S.ecoMode || S.lowEndMode);
@@ -267,7 +268,7 @@ function applyAll(fromRemote = false): void {
     void setAudioVisualizer(wantViz);
   }
   void setActiveWidgets({
-    sysinfo: Boolean(S.desktopWidget && S.desktopWidgetShowSys),
+    sysinfo: Boolean(S.dockShowSys || (S.desktopWidget && S.desktopWidgetShowSys)),
     media: true,
     volume: true,
     clipboard: false,
@@ -733,6 +734,12 @@ void safeListen("launcher:opened", () => {
 void safeListen("calendar:request", () => {
   void broadcastSettings(store.settings);
   void safeEmit("calendar:state", store.calendar);
+});
+
+void safeListen<{ cpu?: number; ram?: number }>("sys:stats", (stats) => {
+  if (stats && typeof stats.cpu === "number" && typeof stats.ram === "number") {
+    pro2Bar.setSysStats(stats.cpu, stats.ram);
+  }
 });
 
 // Prevent browser default context menu

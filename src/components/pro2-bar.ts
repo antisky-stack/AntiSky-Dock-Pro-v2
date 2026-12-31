@@ -128,6 +128,8 @@ export class Pro2Bar {
   private rightActionsEl!: HTMLElement;
   private rightActionsSep!: HTMLElement;
   private lastRightActionsSig = "";
+  private sysStats: { cpu: number; ram: number } | null = null;
+  private lastLeftSysOn = false;
   private magRaf = 0;
   private iconSprings = new WeakMap<
     HTMLElement,
@@ -312,6 +314,14 @@ export class Pro2Bar {
       this.lastHitSig = "";
       this.syncHitRegionsNow();
     });
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(() => {
+        this.lastHitSig = "";
+        this.scheduleHitRegionsSync();
+      });
+      ro.observe(this.root);
+      ro.observe(this.rightPill);
+    }
     // Release transparent headroom ONLY when pointer is genuinely outside #p2-center and well above
     // the lifted/magnified icons (never while hovering an icon or sliding horizontally across lifted icons!).
     document.addEventListener("pointermove", (e) => {
@@ -591,10 +601,10 @@ export class Pro2Bar {
             h: barH + 4,
             r: 0,
           };
-      const sig = `MAX:${isTopEdge ? "T" : "B"}:${rect.y},${rect.w},${rect.h}`;
+      const sig = `MAX:${isTopEdge ? "T" : "B"}:${rect.y},${rect.w},${rect.h}@${Math.round(window.innerWidth)}`;
       if (sig === this.lastHitSig) return;
       this.lastHitSig = sig;
-      void setDockHitRegions([rect]);
+      void setDockHitRegions([rect], window.innerWidth);
       return;
     }
 
@@ -608,20 +618,26 @@ export class Pro2Bar {
     if (this.root.classList.contains("pro2-unified")) {
       const br = this.root.getBoundingClientRect();
       if (br.width < 10) return;
+      const lr = this.leftPill.getBoundingClientRect();
+      const cr = this.centerPill.getBoundingClientRect();
+      const rr = this.rightPill.getBoundingClientRect();
+      const leftEdge = Math.min(br.left, lr.width > 0 ? lr.left : br.left);
+      const rightEdge = Math.max(br.right, rr.width > 0 ? rr.right : br.right, cr.width > 0 ? cr.right : br.right);
       // +8px soft shadow padding prevents SetWindowRgn from hard-clipping outer ambient glass shadow
       const pad = 8;
       const capsuleTop = Math.max(0, Math.floor(br.top - pad));
+      const capsuleLeft = Math.max(0, Math.floor(leftEdge - pad));
+      const capsuleRight = Math.min(Math.ceil(window.innerWidth), Math.ceil(rightEdge + pad));
       const capsuleRect = {
-        x: Math.max(0, Math.floor(br.left - pad)),
+        x: capsuleLeft,
         y: capsuleTop,
-        w: Math.ceil(br.width + pad * 2),
+        w: Math.max(10, capsuleRight - capsuleLeft),
         h: Math.ceil(br.bottom - capsuleTop + pad + 4),
         r: 28,
       };
       const rects = [capsuleRect];
       const needHeadroom = this.isCenterHovered || this.isHoverHeldByOverlay();
       if (needHeadroom) {
-        const cr = this.centerPill.getBoundingClientRect();
         if (cr.width >= 10) {
           const sidePad = this.isCenterHovered ? 48 : 18;
           if (isTopEdge) {
@@ -635,7 +651,8 @@ export class Pro2Bar {
               r: 18,
             });
           } else {
-            const topY = Math.max(0, Math.floor(cr.top - hoverHeadroom));
+            // FIXES_LOG #9 invariant: never cap topY below full top headroom when hovered
+            const topY = this.isCenterHovered ? 0 : Math.max(0, Math.floor(cr.top - hoverHeadroom));
             rects.push({
               x: Math.max(0, Math.floor(cr.left - sidePad)),
               y: topY,
@@ -646,10 +663,10 @@ export class Pro2Bar {
           }
         }
       }
-      const sig = `UNI:${rects.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join("|")}`;
+      const sig = `UNI:${rects.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join("|")}@${Math.round(window.innerWidth)}`;
       if (sig === this.lastHitSig) return;
       this.lastHitSig = sig;
-      void setDockHitRegions(rects);
+      void setDockHitRegions(rects, window.innerWidth);
       return;
     }
 
@@ -663,7 +680,9 @@ export class Pro2Bar {
     const extraHead = this.isCenterHovered || heldByOverlay ? hoverHeadroom : 0;
     const centerTop = isTopEdge
       ? Math.max(0, Math.floor(cr.top - shadowPad))
-      : Math.max(0, Math.floor(cr.top - Math.max(shadowPad, extraHead)));
+      : this.isCenterHovered
+        ? 0
+        : Math.max(0, Math.floor(cr.top - Math.max(shadowPad, extraHead)));
     const centerBottom = isTopEdge
       ? Math.min(Math.ceil(window.innerHeight), Math.ceil(cr.bottom + Math.max(shadowPad, extraHead)))
       : Math.ceil(cr.bottom + shadowPad + 4);
@@ -692,10 +711,10 @@ export class Pro2Bar {
         r: 24,
       },
     ];
-    const sig = rects.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join("|");
+    const sig = `${rects.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join("|")}@${Math.round(window.innerWidth)}`;
     if (sig === this.lastHitSig) return;
     this.lastHitSig = sig;
-    void setDockHitRegions(rects);
+    void setDockHitRegions(rects, window.innerWidth);
   }
 
   private resolveMediaCover(m: MediaState): { src: string | null; fallback: string } {
@@ -735,6 +754,31 @@ export class Pro2Bar {
 
   public setSystemStatus(status: SystemStatus): void {
     this.status = status;
+  }
+
+  public setSysStats(cpu: number, ram: number): void {
+    const nextCpu = Math.max(0, Math.min(100, Math.round(cpu)));
+    const nextRam = Math.max(0, Math.min(100, Math.round(ram)));
+    if (this.sysStats && this.sysStats.cpu === nextCpu && this.sysStats.ram === nextRam) return;
+    this.sysStats = { cpu: nextCpu, ram: nextRam };
+    if (this.store.settings.dockShowSys) {
+      const cpuEl = this.leftPill.querySelector<HTMLElement>("#p2-sys-cpu");
+      const ramEl = this.leftPill.querySelector<HTMLElement>("#p2-sys-ram");
+      if (cpuEl && ramEl) {
+        cpuEl.textContent = `${nextCpu}%`;
+        ramEl.textContent = `${nextRam}%`;
+      } else {
+        this.renderLeftPill();
+      }
+    }
+  }
+
+  public refreshLeftPill(): void {
+    const wantSys = Boolean(this.store.settings.dockShowSys);
+    if (wantSys !== this.lastLeftSysOn) {
+      this.lastLeftSysOn = wantSys;
+      this.renderLeftPill();
+    }
   }
 
   public setAudio(audio: AudioState, brightness?: number): void {
@@ -872,8 +916,19 @@ export class Pro2Bar {
       ? `<img class="pro2-media-art" src="${esc(coverSrc)}"${coverFallback ? ` onerror="this.onerror=null;this.src='${esc(coverFallback)}'"` : ""} alt="" />`
       : `<div class="pro2-media-art"></div>`;
 
+    const wantSys = Boolean(this.store.settings.dockShowSys);
+    this.lastLeftSysOn = wantSys;
+    const sysHtml = wantSys
+      ? `<span class="pro2-sep"></span>` +
+        `<button type="button" class="pro2-sys-btn" data-p2="taskmgr" title="CPU / RAM · Bấm để mở Task Manager">` +
+        `<span>CPU <b id="p2-sys-cpu">${this.sysStats ? `${this.sysStats.cpu}%` : "—"}</b></span>` +
+        `<span>RAM <b id="p2-sys-ram">${this.sysStats ? `${this.sysStats.ram}%` : "—"}</b></span>` +
+        `</button>`
+      : "";
+
     this.leftPill.innerHTML =
       wxHtml +
+      sysHtml +
       `<span class="pro2-sep"></span>` +
       `<div class="pro2-media-mini">` +
       `<button type="button" class="pro2-media-info" data-p2="media" title="${esc(m.title)} — ${esc(m.artist)}">` +
@@ -1654,6 +1709,8 @@ export class Pro2Bar {
       if (key === "weather") {
         this.openPopupKey = "weather";
         void showWeatherPopupWindow(this.weather, ax, ay, this.store.settings.pos);
+      } else if (key === "taskmgr") {
+        void openTaskManager();
       } else if (key === "video") {
         void safeInvoke("toggle_video_player", { open: null, payload: null });
       } else if (key === "media" && this.media) {

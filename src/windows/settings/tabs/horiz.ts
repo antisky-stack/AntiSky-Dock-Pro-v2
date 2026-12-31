@@ -1,5 +1,5 @@
 import { esc, normalizeRightActions, type DockSettings } from "../../../core/state";
-import { RIGHT_ACTION_META, spRow } from "../ui-helpers";
+import { RIGHT_ACTION_META, spRow, spTg } from "../ui-helpers";
 
 export function renderHorizTab(S: DockSettings): string {
   const activeRa = normalizeRightActions(S.rightActions);
@@ -37,13 +37,21 @@ export function renderHorizTab(S: DockSettings): string {
 
   return (
     `<div class="sp-ph"><span class="sp-ic" style="--c:#2dd4bf">🧭</span><div><h1>Dock Ngang</h1><p>Vị trí, kích thước icon, khoảng đệm và hiệu ứng rê chuột</p></div></div>` +
-    `<section class="sp-card"><h3>Vị trí</h3>` +
+    `<section class="sp-card"><h3>Vị trí & Cột trái</h3>` +
     spRow(
       "🧭",
       "#2dd4bf",
       "Đặt Dock ngang ở cạnh",
       "Trên hoặc dưới màn hình",
       `<div class="sp-seg"><button class="sb${S.pos === "bottom" ? " on" : ""}" data-pos="bottom">Dưới màn hình</button><button class="sb${S.pos === "top" ? " on" : ""}" data-pos="top">Trên màn hình</button></div>`
+    ) +
+    spTg(
+      S,
+      "dockShowSys",
+      "📊",
+      "#38bdf8",
+      "Hiện CPU · RAM cạnh thời tiết (cột trái Dock)",
+      "Hiển thị gọn % CPU & RAM ngay bên trái thanh Dock; bấm để mở Task Manager"
     ) +
     `</section>` +
     `<section class="sp-card sp-two"><h3>Biểu tượng & hiệu ứng hover</h3>` +
