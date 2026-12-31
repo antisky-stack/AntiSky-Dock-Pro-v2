@@ -476,7 +476,7 @@ function drawS(resetScroll = false): void {
   const subs = SUB_TABS[activeTab] || [];
   const safeSub = Math.min(activeSubTab, Math.max(0, subs.length - 1));
   activeSubTab = safeSub;
-  const accentCol = SUB_PAL[(TAB_BASE_IDX[activeTab] + safeSub) % SUB_PAL.length];
+  const accentCol = SUB_PAL[0];
   cd.style.setProperty("--ac", accentCol);
 
   const rawTabHtml = renderTabBody();
@@ -516,7 +516,7 @@ function drawS(resetScroll = false): void {
       ? `<div class="sp-subtabs">${subs
           .map(
             (st, i) =>
-              `<button type="button" class="sp-subtab${i === safeSub ? " on" : ""}" data-subtab="${i}" style="--c:${SUB_PAL[(TAB_BASE_IDX[activeTab] + i) % SUB_PAL.length]}"><span>${st.ico}</span><span>${esc(st.label)}</span></button>`
+              `<button type="button" class="sp-subtab${i === safeSub ? " on" : ""}" data-subtab="${i}" style="--c:${SUB_PAL[0]}"><span>${st.ico}</span><span>${esc(st.label)}</span></button>`
           )
           .join("")}</div>`
       : "") +

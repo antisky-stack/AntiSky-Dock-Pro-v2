@@ -10,13 +10,11 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.6.12";
+export const APP_VERSION = "2.6.13";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### ✨ Bản cập nhật v2.6.12: Tự nhận `agy.exe` & parse hạn mức thực, bật/tắt thời tiết cột trái và thẻ thời tiết dưới Lịch",
-  "- **✦ Tự động đọc hạn mức Antigravity thực (`5h · Weekly`):** Tự nhận đường dẫn mặc định `%LOCALAPPDATA%\\agy\\bin\\agy.exe` và đọc chuẩn JSON `groups[].buckets[].window` (`5h` / `weekly`) kèm chi tiết từng nhóm Model (Gemini, Claude/GPT) và số ngày/giờ hồi.",
-  "- **⛅ Bật/tắt thời tiết cột trái Dock:** Thêm công tắc trong **Cài đặt → Thanh Dock** để ẩn/hiện nhiệt độ ở cột trái gọn gàng (tự ẩn pill trái khi tắt hết mục lúc không phát nhạc).",
-  "- **📅 Thẻ thời tiết ngay bên dưới bảng Lịch:** Hiển thị nhiệt độ hiện tại, cao/thấp, độ ẩm và dự báo 4 mốc giờ tiếp theo ngay trong khoảng trống dưới lưới lịch.",
+  "### ✨ Bản cập nhật v2.6.13: Đồng bộ bộ màu nội dung Cài đặt theo chủ đề Ocean-Cyan dịu mắt",
+  "- **🎨 Thống nhất màu sắc nội dung các tab Cài đặt:** Giữ nguyên bộ màu phân biệt từng mục ở cột trái (Sidebar), đồng bộ toàn bộ nội dung bên phải (sub-tab, viền header, nút bật/tắt, thanh trượt và khung icon từng dòng) về 1 bộ màu **Ocean-Cyan (`#35d0ff`)** của tab **Chủ đề & nền** để gọn mắt, không rối màu.",
 ].join("\n");
 
 export interface NavGroup {
