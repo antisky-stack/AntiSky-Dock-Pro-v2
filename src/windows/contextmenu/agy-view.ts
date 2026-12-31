@@ -225,10 +225,14 @@ export function buildAgyQuotaPopupHtml(
       `</div>`
     : "";
 
-  const noteHtml =
-    !isLive && q.error
-      ? `<div class="p2-agy-note">${esc(q.error)}</div>`
-      : "";
+  const noteHtml = !isLive
+    ? `<div class="p2-agy-note">` +
+      `<span>${esc(q.error || "Cài agy CLI & chạy agy login để tự động đồng bộ hạn mức thực.")}</span>` +
+      (!q.cliFound
+        ? `<button type="button" class="p2-agy-btn" style="margin-top:6px;width:100%" data-agy-act="copy-install">📋 Copy lệnh cài agy CLI (PowerShell)</button>`
+        : "") +
+      `</div>`
+    : "";
 
   return (
     `<div class="p2-agy-card">` +

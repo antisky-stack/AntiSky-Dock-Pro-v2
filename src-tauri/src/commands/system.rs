@@ -1131,10 +1131,14 @@ fn find_agy_cli_candidates() -> Vec<String> {
     if let Ok(local) = std::env::var("LOCALAPPDATA") {
         out.push(format!(r"{}\Programs\Antigravity\agy.exe", local));
         out.push(format!(r"{}\Antigravity\agy.exe", local));
+        out.push(format!(r"{}\antigravity-cli\agy.exe", local));
+        out.push(format!(r"{}\Google\Antigravity\agy.exe", local));
     }
     if let Ok(profile) = std::env::var("USERPROFILE") {
         out.push(format!(r"{}\.local\bin\agy.exe", profile));
         out.push(format!(r"{}\.antigravity\bin\agy.exe", profile));
+        out.push(format!(r"{}\.gemini\antigravity-cli\agy.exe", profile));
+        out.push(format!(r"{}\.agy\bin\agy.exe", profile));
     }
     if let Ok(appdata) = std::env::var("APPDATA") {
         out.push(format!(r"{}\npm\agy.cmd", appdata));

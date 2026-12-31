@@ -458,7 +458,7 @@ pub fn spawn_all_workers(app: AppHandle) {
         let app = app.clone();
         let mut mon = win::sysinfo::SysMonitor::new();
         spawn_safe_loop("sysinfo", move || {
-            let want_sys = WIDGET_SYSINFO_ON.load(Ordering::Relaxed) && !is_eco_mode() && !is_dock_off();
+            let want_sys = WIDGET_SYSINFO_ON.load(Ordering::Relaxed) && !is_dock_off();
             let want_clk = WIDGET_CLOCK_ON.load(Ordering::Relaxed) && !is_dock_off();
 
             if DOCK_IS_LOCKED.load(Ordering::Relaxed)
@@ -479,7 +479,7 @@ pub fn spawn_all_workers(app: AppHandle) {
             }
 
             if is_eco_mode() {
-                Duration::from_millis(8000)
+                Duration::from_millis(5000)
             } else {
                 Duration::from_millis(2500)
             }

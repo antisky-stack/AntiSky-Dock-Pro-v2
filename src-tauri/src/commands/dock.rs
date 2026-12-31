@@ -246,17 +246,27 @@ pub fn set_audio_visualizer(enabled: bool) -> Result<(), String> {
 /// Syncs active widget visibility flags so background workers achieve 0% CPU when corresponding widgets are hidden.
 #[tauri::command]
 pub fn set_active_widgets(
+    app: AppHandle,
     sysinfo: bool,
     media: bool,
     volume: bool,
     clipboard: bool,
     clock: bool,
 ) -> Result<(), String> {
-    WIDGET_SYSINFO_ON.store(sysinfo, Ordering::Relaxed);
+    let prev_sys = WIDGET_SYSINFO_ON.swap(sysinfo, Ordering::Relaxed);
     WIDGET_MEDIA_ON.store(media, Ordering::Relaxed);
     WIDGET_VOLUME_ON.store(volume, Ordering::Relaxed);
     WIDGET_CLIPBOARD_ON.store(clipboard, Ordering::Relaxed);
     WIDGET_CLOCK_ON.store(clock, Ordering::Relaxed);
+    if sysinfo && !prev_sys {
+        let app_c = app.clone();
+        std::thread::spawn(move || {
+            let mut mon = win::sysinfo::SysMonitor::new();
+            std::thread::sleep(std::time::Duration::from_millis(220));
+            let stats = mon.sample();
+            let _ = app_c.emit("sysinfo:sync", &stats);
+        });
+    }
     Ok(())
 }
 

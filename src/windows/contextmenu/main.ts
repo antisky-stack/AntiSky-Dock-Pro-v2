@@ -813,6 +813,12 @@ ctx.addEventListener("click", (e) => {
         renderAgyQuotaPopup();
         return;
       }
+      if (act === "copy-install") {
+        const cmd = "irm https://antigravity.google/cli/install.ps1 | iex";
+        void navigator.clipboard?.writeText(cmd).catch(() => {});
+        actEl.textContent = "✓ Đã copy! Dán vào PowerShell rồi chạy agy login";
+        return;
+      }
       if (act === "reset-manual") {
         saveManualAgyQuota({
           fiveHourPct: 100,

@@ -10,13 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.6.10";
+export const APP_VERSION = "2.6.11";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### ✨ Bản cập nhật v2.6.10: Hạn mức Antigravity (5h · Weekly) cột trái, sửa CPU·RAM Win 10/11 & hạ Z-index Settings",
-  "- **✦ Hạn mức Antigravity (5h · Weekly) ở cột trái Dock:** Bật trong **Cài đặt → Thanh Dock** để xem nhanh `%` 5h & Weekly ngay cạnh thời tiết; bấm vào mở popup chi tiết đếm ngược số ngày, giờ, phút hồi (tự đồng bộ từ `agy` CLI chính thức hoặc nhập thủ công tự đếm ngược).",
-  "- **📊 Sửa hiển thị CPU · RAM cột trái trên Win 10/11 & chống đè nút media:** Nối đúng kênh `sysinfo:sync` (native Win32 `sysinfo` hỗ trợ mượt cả Win 10 & Win 11), hiển thị kể cả khi không phát nhạc và tự nới rộng pill trái để không đè ảnh bìa media.",
-  "- **🪟 Hạ tầng Z-index cửa sổ Settings:** Bỏ `always_on_top` cho cửa sổ Settings (chỉ giữ topmost cho Dock/Popup/Launcher) để Explorer, trình duyệt và các ứng dụng khác nổi lên trên bình thường khi chuyển cửa sổ.",
+  "### ✨ Bản cập nhật v2.6.11: Sửa CPU·RAM không hiện ở Eco/Low-End Mode & thêm nút cài nhanh agy CLI",
+  "- **📊 Sửa CPU · RAM cột trái trên máy bật Chế độ máy yếu / Eco Mode:** Bỏ điều kiện chặn `!is_eco_mode()` ở worker `sysinfo` (giãn nhịp nhẹ 5s) và bắn mẫu tức thì khi bật công tắc để số CPU/RAM hiện ngay.",
+  "- **✦ Nâng cấp Hạn mức Antigravity (`5h · Weekly`):** Mở rộng đường dẫn tự tìm `agy.exe` trên Windows và thêm nút **📋 Copy lệnh cài `agy` CLI (PowerShell)** ngay trong popup chi tiết.",
 ].join("\n");
 
 export interface NavGroup {
