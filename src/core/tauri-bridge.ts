@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
+  AntigravityQuotaPayload,
   AppFolder,
   AudioOutputDevice,
   AudioState,
@@ -870,6 +871,19 @@ export function showWeatherPopupWindow(
   pos: DockPos
 ): Promise<void> {
   return safeInvoke("show_weather_popup", { weather, anchorX, anchorY, pos });
+}
+
+export function showAgyQuotaPopupWindow(
+  quota: AntigravityQuotaPayload,
+  anchorX: number,
+  anchorY: number,
+  pos: DockPos
+): Promise<void> {
+  return safeInvoke("show_agy_quota_popup", { quota, anchorX, anchorY, pos });
+}
+
+export async function getAntigravityQuota(): Promise<AntigravityQuotaPayload | null> {
+  return (await safeInvoke<AntigravityQuotaPayload>("get_antigravity_quota")) ?? null;
 }
 
 export function showMediaPopupWindow(

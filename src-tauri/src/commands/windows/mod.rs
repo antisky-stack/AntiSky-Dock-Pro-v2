@@ -112,7 +112,7 @@ pub fn toggle_settings_window(app: AppHandle, open: Option<bool>) -> Result<(), 
             .decorations(false)
             .transparent(true)
             .shadow(false)
-            .always_on_top(true)
+            .always_on_top(false)
             .skip_taskbar(true)
             .resizable(false)
             .visible(false)
@@ -141,7 +141,12 @@ pub fn toggle_settings_window(app: AppHandle, open: Option<bool>) -> Result<(), 
 #[tauri::command]
 pub fn focus_window_input(app: AppHandle, label: String) -> Result<(), String> {
     if let Some(win) = app.get_webview_window(&label) {
-        bring_popup_above_dock(&app, &win, true);
+        if label == "settings" {
+            let _ = win.set_focus();
+            crate::core::window_manager::focus_webview_controller(&app, &win);
+        } else {
+            bring_popup_above_dock(&app, &win, true);
+        }
     }
     Ok(())
 }

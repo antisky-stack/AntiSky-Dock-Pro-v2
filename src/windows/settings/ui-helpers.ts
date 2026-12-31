@@ -10,13 +10,13 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.6.9";
+export const APP_VERSION = "2.6.10";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### ✨ Bản cập nhật v2.6.9: Tùy chỉnh toàn bộ phím tắt, CPU·RAM cột trái Dock, sửa triệt để cắt mép phải DPI & hover icon",
-  "- **⌨️ Tùy chỉnh & Bật/Tắt toàn bộ phím tắt mặc định:** Đổi tổ hợp phím hoặc tắt nhả phím cho `Alt+Space`, `Alt+S`, `Alt+T`, `Alt+G`, `Alt+P`, `Alt+V`, `Alt+D` ngay trong **Cài đặt → Phím tắt** để không trùng phím app/game.",
-  "- **📊 CPU · RAM cạnh thời tiết (cột trái Dock) & Dọn gọn cài đặt OSD:** Bật/tắt chip `CPU · RAM` gọn ngay cột trái Dock (trong tab **Thanh Dock**, bấm mở Task Manager) và gom cài đặt OSD Desktop về 1 cụm duy nhất.",
-  "- **📐 Sửa triệt để cắt mép phải DPI/Text-Scale, cắt mép trên hover & lỗi Dynamic Island tự hiện lại khi tắt tổng:** Tính chính xác tỉ lệ `GetClientRect / window.innerWidth` cho `SetWindowRgn`, trả `topY = 0` khi hover icon và chặn mọi đường gọi `setDynamicIsland(true)` khi đã tắt tổng.",
+  "### ✨ Bản cập nhật v2.6.10: Hạn mức Antigravity (5h · Weekly) cột trái, sửa CPU·RAM Win 10/11 & hạ Z-index Settings",
+  "- **✦ Hạn mức Antigravity (5h · Weekly) ở cột trái Dock:** Bật trong **Cài đặt → Thanh Dock** để xem nhanh `%` 5h & Weekly ngay cạnh thời tiết; bấm vào mở popup chi tiết đếm ngược số ngày, giờ, phút hồi (tự đồng bộ từ `agy` CLI chính thức hoặc nhập thủ công tự đếm ngược).",
+  "- **📊 Sửa hiển thị CPU · RAM cột trái trên Win 10/11 & chống đè nút media:** Nối đúng kênh `sysinfo:sync` (native Win32 `sysinfo` hỗ trợ mượt cả Win 10 & Win 11), hiển thị kể cả khi không phát nhạc và tự nới rộng pill trái để không đè ảnh bìa media.",
+  "- **🪟 Hạ tầng Z-index cửa sổ Settings:** Bỏ `always_on_top` cho cửa sổ Settings (chỉ giữ topmost cho Dock/Popup/Launcher) để Explorer, trình duyệt và các ứng dụng khác nổi lên trên bình thường khi chuyển cửa sổ.",
 ].join("\n");
 
 export interface NavGroup {

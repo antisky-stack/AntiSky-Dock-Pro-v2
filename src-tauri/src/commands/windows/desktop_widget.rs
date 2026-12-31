@@ -1,6 +1,6 @@
 use crate::core::state::ACTIVE_MONITOR_IDX;
 use crate::core::window_manager::{
-    bring_popup_above_dock, destroy_window_deferred, enforce_z_order,
+    destroy_window_deferred, enforce_z_order,
     get_monitor_metrics_by_index, list_monitors, set_settings_native_dialog_open,
     trim_hidden_window_memory, try_acquire_settings_native_dialog, wake_webview_visibility,
 };
@@ -102,9 +102,9 @@ pub async fn pick_wallpaper_folder(app: AppHandle) -> Option<String> {
                 let restore_visible = self.was_settings_visible;
                 let _ = self.app.run_on_main_thread(move || {
                     if let Some(w) = app_ui.get_webview_window("settings") {
-                        let _ = w.set_always_on_top(true);
+                        let _ = w.set_always_on_top(false);
                         if restore_visible && w.is_visible().unwrap_or(false) {
-                            bring_popup_above_dock(&app_ui, &w, true);
+                            let _ = w.set_focus();
                         }
                     }
                     enforce_z_order(&app_ui);

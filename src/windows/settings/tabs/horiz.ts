@@ -53,6 +53,14 @@ export function renderHorizTab(S: DockSettings): string {
       "Hiện CPU · RAM cạnh thời tiết (cột trái Dock)",
       "Hiển thị gọn % CPU & RAM ngay bên trái thanh Dock; bấm để mở Task Manager"
     ) +
+    spTg(
+      S,
+      "dockShowAgyQuota",
+      "✦",
+      "#a78bfa",
+      "Hiện hạn mức Antigravity (5h · Weekly) ở cột trái",
+      "Hiển thị % hạn mức 5 giờ & tuần ngay cột trái; bấm vào xem chi tiết số ngày, giờ hồi & đồng bộ agy CLI"
+    ) +
     `</section>` +
     `<section class="sp-card sp-two"><h3>Biểu tượng & hiệu ứng hover</h3>` +
     spRow("🔳", "#4cc2ff", "Kích thước icon", "", `<div class="sp-rg"><b class="val-pill" id="l1">${S.size}px</b><input type="range" min="32" max="60" value="${S.size}" data-r="size"></div>`) +

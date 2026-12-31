@@ -1100,3 +1100,234 @@ pub fn cycle_open_windows(direction: i32) -> bool {
         false
     }
 }
+
+#[derive(serde::Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct AgyQuotaBucket {
+    pub id: String,
+    pub group: String,
+    pub description: String,
+    pub remaining_pct: u8,
+    pub reset_time: String,
+}
+
+#[derive(serde::Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct AntigravityQuotaPayload {
+    pub available: bool,
+    pub cli_found: bool,
+    pub error: Option<String>,
+    pub five_hour_pct: Option<u8>,
+    pub five_hour_reset: Option<String>,
+    pub weekly_pct: Option<u8>,
+    pub weekly_reset: Option<String>,
+    pub buckets: Vec<AgyQuotaBucket>,
+    pub fetched_at: u64,
+}
+
+#[cfg(target_os = "windows")]
+fn find_agy_cli_candidates() -> Vec<String> {
+    let mut out = vec!["agy".to_string()];
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        out.push(format!(r"{}\Programs\Antigravity\agy.exe", local));
+        out.push(format!(r"{}\Antigravity\agy.exe", local));
+    }
+    if let Ok(profile) = std::env::var("USERPROFILE") {
+        out.push(format!(r"{}\.local\bin\agy.exe", profile));
+        out.push(format!(r"{}\.antigravity\bin\agy.exe", profile));
+    }
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        out.push(format!(r"{}\npm\agy.cmd", appdata));
+    }
+    out
+}
+
+fn parse_agy_usage_json(raw: &str, now_ms: u64) -> Option<AntigravityQuotaPayload> {
+    let trimmed = raw.trim();
+    let start = trimmed.find('{')?;
+    let v: serde_json::Value = serde_json::from_str(&trimmed[start..]).ok()?;
+    let groups = v
+        .pointer("/command/data/groups")
+        .or_else(|| v.pointer("/data/groups"))
+        .or_else(|| v.get("groups"))
+        .and_then(|g| g.as_array())?;
+
+    let mut buckets = Vec::new();
+    let mut five_hour_pct: Option<u8> = None;
+    let mut five_hour_reset: Option<String> = None;
+    let mut weekly_pct: Option<u8> = None;
+    let mut weekly_reset: Option<String> = None;
+
+    for g in groups {
+        let g_id = g.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        let g_desc = g
+            .get("description")
+            .and_then(|x| x.as_str())
+            .unwrap_or(&g_id)
+            .to_string();
+        let g_lower = format!("{} {}", g_id, g_desc).to_lowercase();
+        let is_5h = g_lower.contains("5-hour") || g_lower.contains("5h") || g_lower.contains("five");
+        let is_weekly = g_lower.contains("week");
+
+        if let Some(arr) = g.get("buckets").and_then(|b| b.as_array()) {
+            for b in arr {
+                let b_id = b
+                    .get("id")
+                    .or_else(|| b.get("model"))
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("model")
+                    .to_string();
+                let frac = b
+                    .get("remaining_fraction")
+                    .or_else(|| b.get("remainingFraction"))
+                    .and_then(|x| x.as_f64())
+                    .unwrap_or(1.0)
+                    .clamp(0.0, 1.0);
+                let pct = (frac * 100.0).round() as u8;
+                let reset_raw = b
+                    .get("reset_time")
+                    .or_else(|| b.get("resetTime"))
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let reset_clean = if reset_raw.starts_with("1970-01-01") {
+                    String::new()
+                } else {
+                    reset_raw
+                };
+
+                if is_5h {
+                    if five_hour_pct.map_or(true, |cur| pct < cur) {
+                        five_hour_pct = Some(pct);
+                        if !reset_clean.is_empty() {
+                            five_hour_reset = Some(reset_clean.clone());
+                        }
+                    } else if five_hour_reset.is_none() && !reset_clean.is_empty() {
+                        five_hour_reset = Some(reset_clean.clone());
+                    }
+                } else if is_weekly {
+                    if weekly_pct.map_or(true, |cur| pct < cur) {
+                        weekly_pct = Some(pct);
+                        if !reset_clean.is_empty() {
+                            weekly_reset = Some(reset_clean.clone());
+                        }
+                    } else if weekly_reset.is_none() && !reset_clean.is_empty() {
+                        weekly_reset = Some(reset_clean.clone());
+                    }
+                }
+
+                buckets.push(AgyQuotaBucket {
+                    id: b_id,
+                    group: g_id.clone(),
+                    description: g_desc.clone(),
+                    remaining_pct: pct,
+                    reset_time: reset_clean,
+                });
+            }
+        }
+    }
+
+    Some(AntigravityQuotaPayload {
+        available: true,
+        cli_found: true,
+        error: None,
+        five_hour_pct,
+        five_hour_reset,
+        weekly_pct,
+        weekly_reset,
+        buckets,
+        fetched_at: now_ms,
+    })
+}
+
+/// Fetches live 5-hour & weekly Antigravity quota via the official `agy usage --json` CLI command.
+#[tauri::command]
+pub async fn get_antigravity_quota() -> AntigravityQuotaPayload {
+    tauri::async_runtime::spawn_blocking(|| {
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+            let candidates = find_agy_cli_candidates();
+            for c in &candidates {
+                if c == "agy" || std::path::Path::new(c).exists() {
+                    let probe = std::process::Command::new(c)
+                        .args(["usage", "--json"])
+                        .creation_flags(CREATE_NO_WINDOW)
+                        .output();
+                    match probe {
+                        Ok(out) => {
+                            let stdout = String::from_utf8_lossy(&out.stdout);
+                            if let Some(parsed) = parse_agy_usage_json(&stdout, now_ms) {
+                                return parsed;
+                            }
+                            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                            let msg = if !stderr.is_empty() {
+                                stderr.chars().take(180).collect::<String>()
+                            } else {
+                                "Chưa đăng nhập agy CLI (chạy `agy login` trong Terminal)".to_string()
+                            };
+                            return AntigravityQuotaPayload {
+                                available: false,
+                                cli_found: true,
+                                error: Some(msg),
+                                five_hour_pct: None,
+                                five_hour_reset: None,
+                                weekly_pct: None,
+                                weekly_reset: None,
+                                buckets: Vec::new(),
+                                fetched_at: now_ms,
+                            };
+                        }
+                        Err(_) => continue,
+                    }
+                }
+            }
+
+            AntigravityQuotaPayload {
+                available: false,
+                cli_found: false,
+                error: Some("Chưa phát hiện `agy` CLI trên máy. Có thể nhập thủ công bên dưới hoặc cài Antigravity CLI để tự động đồng bộ.".to_string()),
+                five_hour_pct: None,
+                five_hour_reset: None,
+                weekly_pct: None,
+                weekly_reset: None,
+                buckets: Vec::new(),
+                fetched_at: now_ms,
+            }
+        }
+
+        #[cfg(not(target_os = "windows"))]
+        {
+            AntigravityQuotaPayload {
+                available: false,
+                cli_found: false,
+                error: Some("Unsupported platform".to_string()),
+                five_hour_pct: None,
+                five_hour_reset: None,
+                weekly_pct: None,
+                weekly_reset: None,
+                buckets: Vec::new(),
+                fetched_at: now_ms,
+            }
+        }
+    })
+    .await
+    .unwrap_or(AntigravityQuotaPayload {
+        available: false,
+        cli_found: false,
+        error: Some("Lỗi kiểm tra hạn mức".to_string()),
+        five_hour_pct: None,
+        five_hour_reset: None,
+        weekly_pct: None,
+        weekly_reset: None,
+        buckets: Vec::new(),
+        fetched_at: 0,
+    })
+}

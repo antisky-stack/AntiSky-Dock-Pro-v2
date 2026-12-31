@@ -443,6 +443,39 @@ pub fn show_weather_popup(
 }
 
 #[tauri::command]
+pub fn show_agy_quota_popup(
+    app: AppHandle,
+    quota: serde_json::Value,
+    anchor_x: f64,
+    anchor_y: f64,
+    pos: String,
+) -> Result<(), String> {
+    let Some(ctx) = app.get_webview_window("contextmenu") else {
+        return Ok(());
+    };
+    let mon_idx = ACTIVE_MONITOR_IDX.load(Ordering::SeqCst);
+    let m = get_monitor_metrics_by_index(&app, mon_idx);
+    let size = clamp_popup_size(m, 382.0, 396.0);
+
+    let _ = ctx.set_size(size);
+    win::vibrancy::apply_rounded_rgn_win10(&ctx, size.width, size.height, (12.0 * m.scale).round() as i32);
+    if let Some(target_pos) =
+        compute_anchored_popup_pos(&app, size, anchor_x, anchor_y, &pos, PopupAlign::Center)
+    {
+        let _ = ctx.set_position(target_pos);
+    }
+
+    let _ = app.emit("ctxmenu:agy-quota", &quota);
+    wake_webview_visibility(&app, &ctx);
+    win::vibrancy::strip_native_caption_buttons(&ctx, false);
+    let _ = ctx.show();
+    bring_popup_above_dock(&app, &ctx, true);
+    spawn_ctxmenu_outside_click_watcher(&app);
+    let _ = app.emit("popup:visibility", serde_json::json!({ "label": "contextmenu", "open": true }));
+    Ok(())
+}
+
+#[tauri::command]
 pub fn show_media_popup(
     app: AppHandle,
     media: serde_json::Value,

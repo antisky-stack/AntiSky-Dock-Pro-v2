@@ -4,6 +4,7 @@ import "../../styles/popups.css";
 import {
   applyThemeTokens,
   esc,
+  type AntigravityQuotaPayload,
   type AppFolder,
   type AudioOutputDevice,
   type AudioState,
@@ -15,6 +16,11 @@ import {
   type QuickTogglesState,
   type WeatherForecastPayload,
 } from "../../core/state";
+import {
+  buildAgyQuotaPopupHtml,
+  mergeWithManualQuota,
+  saveManualAgyQuota,
+} from "./agy-view";
 import {
   handleCalendarClick,
   handleCalendarKeydown,
@@ -38,6 +44,7 @@ import {
   dismissWindowsNotification,
   executeMacro,
   focusWindowInput,
+  getAntigravityQuota,
   getDockApps,
   getMediaQueue,
   getQuickToggles,
@@ -79,7 +86,7 @@ import {
   type TrayIconEntry,
 } from "../../core/tauri-bridge";
 
-type PopupMode = "menu" | "folder" | "volume" | "systray" | "start" | "quick" | "notifications" | "weather" | "media" | "calendar";
+type PopupMode = "menu" | "folder" | "volume" | "systray" | "start" | "quick" | "notifications" | "weather" | "agy-quota" | "media" | "calendar";
 
 const ctx = document.querySelector<HTMLElement>("#ctx")!;
 let currentPos: DockSettings["pos"] = "bottom";
@@ -97,6 +104,9 @@ let quickToggles: QuickTogglesState = {
   hotspot: false,
 };
 let weatherData: WeatherForecastPayload | null = null;
+let agyQuotaData: AntigravityQuotaPayload | null = null;
+let agyQuotaLoading = false;
+let agyShowManualForm = false;
 let mediaData: MediaState | null = null;
 let mediaQueue: MediaQueuePayload | null = null;
 let mediaSessions: MediaSessionSummary[] = [];
@@ -503,6 +513,14 @@ function renderWeatherPopup(): void {
   ctx.innerHTML = buildWeatherPopupHtml(weatherData);
 }
 
+function renderAgyQuotaPopup(): void {
+  popupMode = "agy-quota";
+  volMode = false;
+  currentFolder = null;
+  ctx.classList.remove("extract-ready");
+  ctx.innerHTML = buildAgyQuotaPopupHtml(agyQuotaData, agyQuotaLoading, agyShowManualForm);
+}
+
 function renderMediaPopup(): void {
   popupMode = "media";
   volMode = false;
@@ -741,6 +759,76 @@ ctx.addEventListener("click", (e) => {
   // Calendar interactions (merged into contextmenu to save 1 persistent WebView2)
   if (popupMode === "calendar") {
     if (handleCalendarClick(ctx, target)) return;
+    return;
+  }
+
+  // Antigravity Quota popup interactions
+  if (popupMode === "agy-quota") {
+    const actEl = target.closest<HTMLElement>("[data-agy-act]");
+    if (actEl) {
+      const act = actEl.dataset.agyAct;
+      if (act === "toggle-manual") {
+        agyShowManualForm = !agyShowManualForm;
+        renderAgyQuotaPopup();
+        return;
+      }
+      if (act === "refresh") {
+        agyQuotaLoading = true;
+        renderAgyQuotaPopup();
+        void getAntigravityQuota().then((fresh) => {
+          agyQuotaLoading = false;
+          if (fresh) agyQuotaData = fresh;
+          const merged = mergeWithManualQuota(agyQuotaData);
+          void safeEmit("agy:quota-updated", merged);
+          if (popupMode === "agy-quota") renderAgyQuotaPopup();
+        });
+        return;
+      }
+      if (act === "save-manual") {
+        const readNum = (id: string, fallback: number, min: number, max: number) => {
+          const el = ctx.querySelector<HTMLInputElement>(`#${id}`);
+          const n = Number(el?.value);
+          return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : fallback;
+        };
+        const now = Date.now();
+        const fhPct = readNum("agy-in-5h", 100, 0, 100);
+        const fhH = readNum("agy-in-5hh", 0, 0, 5);
+        const fhM = readNum("agy-in-5hm", 0, 0, 59);
+        const wkPct = readNum("agy-in-wk", 100, 0, 100);
+        const wkD = readNum("agy-in-wkd", 0, 0, 7);
+        const wkH = readNum("agy-in-wkh", 0, 0, 23);
+        const fhMs = (fhH * 60 + fhM) * 60_000;
+        const wkMs = (wkD * 24 + wkH) * 3_600_000;
+        saveManualAgyQuota({
+          fiveHourPct: fhPct,
+          fiveHourResetAt: fhMs > 0 ? now + fhMs : 0,
+          weeklyPct: wkPct,
+          weeklyResetAt: wkMs > 0 ? now + wkMs : 0,
+          updatedAt: now,
+        });
+        agyShowManualForm = false;
+        const merged = mergeWithManualQuota(agyQuotaData?.available ? agyQuotaData : null);
+        agyQuotaData = merged;
+        void safeEmit("agy:quota-updated", merged);
+        renderAgyQuotaPopup();
+        return;
+      }
+      if (act === "reset-manual") {
+        saveManualAgyQuota({
+          fiveHourPct: 100,
+          fiveHourResetAt: 0,
+          weeklyPct: 100,
+          weeklyResetAt: 0,
+          updatedAt: Date.now(),
+        });
+        const merged = mergeWithManualQuota(null);
+        agyQuotaData = merged;
+        void safeEmit("agy:quota-updated", merged);
+        renderAgyQuotaPopup();
+        return;
+      }
+    }
+    if (target.closest("input, label")) return;
     return;
   }
 
@@ -1580,6 +1668,16 @@ void safeListen<WeatherForecastPayload>("ctxmenu:weather", (w) => {
   window.clearTimeout(blurTimer);
   weatherData = w;
   renderWeatherPopup();
+});
+
+void safeListen<AntigravityQuotaPayload>("ctxmenu:agy-quota", (q) => {
+  ctx.classList.remove("p2-cal-card");
+  openedAt = Date.now();
+  window.clearTimeout(blurTimer);
+  agyQuotaData = q;
+  agyQuotaLoading = false;
+  agyShowManualForm = false;
+  renderAgyQuotaPopup();
 });
 
 void safeListen<MediaState>("ctxmenu:media", (m) => {

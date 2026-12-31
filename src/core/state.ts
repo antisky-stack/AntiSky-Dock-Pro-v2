@@ -233,6 +233,7 @@ export interface DockSettings {
   pro2Bar?: boolean;
   pro2UnifiedBar?: boolean;
   dockShowSys?: boolean;
+  dockShowAgyQuota?: boolean;
   rightActions?: RightActionId[];
   dockBgColor?: string;
   dockOpacity?: number;
@@ -376,6 +377,27 @@ export interface QuickTogglesState {
   batterySaver: boolean;
   nightLight: boolean;
   hotspot: boolean;
+}
+
+export interface AgyQuotaBucket {
+  id: string;
+  group: string;
+  description: string;
+  remainingPct: number;
+  resetTime: string;
+}
+
+export interface AntigravityQuotaPayload {
+  available: boolean;
+  cliFound: boolean;
+  error?: string | null;
+  fiveHourPct?: number | null;
+  fiveHourReset?: string | null;
+  weeklyPct?: number | null;
+  weeklyReset?: string | null;
+  buckets: AgyQuotaBucket[];
+  fetchedAt: number;
+  source?: "agy-cli" | "manual";
 }
 
 export interface WeatherForecastPayload {
@@ -561,6 +583,7 @@ export const DEFAULT_SETTINGS: DockSettings = {
   pro2Bar: true,
   pro2UnifiedBar: true,
   dockShowSys: false,
+  dockShowAgyQuota: false,
   rightActions: [...DEFAULT_RIGHT_ACTIONS],
   miniWidgets: ["clk", "apps", "np"],
   dynamicIsland: false,

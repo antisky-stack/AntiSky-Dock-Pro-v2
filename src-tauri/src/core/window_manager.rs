@@ -20,6 +20,7 @@ pub fn try_acquire_settings_native_dialog() -> bool {
     !SETTINGS_NATIVE_DIALOG_OPEN.swap(true, Ordering::SeqCst)
 }
 
+#[allow(dead_code)]
 pub fn is_settings_native_dialog_open() -> bool {
     SETTINGS_NATIVE_DIALOG_OPEN.load(Ordering::Relaxed)
 }
@@ -186,15 +187,11 @@ pub fn enforce_z_order(app: &AppHandle) {
     }
 
     // Ordered bottom-to-top: each SetWindowPos(HWND_TOPMOST) raises the next tier above the previous,
-    // so `island` ALWAYS stays above `settings`, and `snip` (Alt+S) ALWAYS sits on the very top above
-    // Settings, Dock, Island, and every popup so screenshot drag works everywhere!
-    let higher_tiers = ["settings", "preview", "contextmenu", "launcher", "island", "snip"];
-    let skip_settings = is_settings_native_dialog_open();
+    // Keep Settings as a normal non-topmost window so it NEVER covers Explorer or other apps;
+    // only ephemeral overlays/popups stay in the HWND_TOPMOST tier above Dock.
+    let higher_tiers = ["preview", "contextmenu", "launcher", "island", "snip"];
     let mut visible_higher: Vec<WebviewWindow> = Vec::new();
     for lbl in higher_tiers {
-        if skip_settings && lbl == "settings" {
-            continue;
-        }
         if let Some(w) = app.get_webview_window(lbl) {
             if w.is_visible().unwrap_or(false) {
                 visible_higher.push(w);
@@ -948,12 +945,15 @@ pub fn position_and_show_settings(app: &AppHandle, open: Option<bool>) -> Result
     let px = safe_x + ((safe_w - final_w) / 2).max(pad_outer);
     let py = safe_y + ((safe_h - final_h) / 2).max(pad_outer);
 
+    let _ = win.set_always_on_top(false);
     let _ = win.set_size(PhysicalSize::new(final_w as u32, final_h as u32));
     let _ = win.set_position(PhysicalPosition::new(px, py));
     force_webview_bounds_sync(&win, final_w as u32, final_h as u32);
     win::vibrancy::strip_native_caption_buttons(&win, false);
     let _ = win.show();
-    bring_popup_above_dock(app, &win, true);
+    let _ = win.unminimize();
+    let _ = win.set_focus();
+    focus_webview_controller(app, &win);
     Ok(())
 }
 

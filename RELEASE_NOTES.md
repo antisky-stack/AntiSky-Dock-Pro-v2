@@ -1,12 +1,11 @@
-## ✨ Bản cập nhật v2.6.9: Tùy chỉnh toàn bộ phím tắt, CPU·RAM cột trái Dock, sửa triệt để cắt mép DPI & hover icon
+## ✨ Bản cập nhật v2.6.10: Hạn mức Antigravity (5h · Weekly) cột trái, sửa CPU·RAM Win 10/11 & hạ Z-index Settings
 
-- **⌨️ Tùy chỉnh & Bật/Tắt toàn bộ phím tắt mặc định (`Cài đặt → Phím tắt`):**
-  - Chuyển toàn bộ phím công cụ (`Alt+Space`, `Alt+S`, `Alt+T`, `Alt+G`, `Alt+P`, `Alt+V`, `Alt+D`) sang hệ thống phím tắt động (chỉ giữ cố định duy nhất phím khẩn cấp `Ctrl+Alt+Shift+T`).
-  - Bấm trực tiếp vào nút phím để ghi tổ hợp phím mới, bấm **Tắt** để giải phóng phím ngay cho app/game khác, hoặc **↺ Đặt lại** về mặc định.
-- **📊 Thêm CPU · RAM ở cột trái Dock & Dọn gọn cài đặt OSD:**
-  - Thêm công tắc **Hiện CPU · RAM cạnh thời tiết (cột trái Dock)** trong **Cài đặt → Thanh Dock** (bấm vào chip `CPU · RAM` để mở Task Manager, 0% CPU khi tắt).
-  - Gom 2 mục cấu hình OSD CPU/GPU/RAM ở tab **Widget Desktop** về 1 cụm duy nhất (chỉ hiện thành phần & góc đặt khi bật OSD Desktop).
-- **📐 Sửa triệt để cắt mép phải trên máy lệch DPI/Text-Scale & sửa cắt mép trên icon khi hover:**
-  - `vibrancy.rs` & `pro2-bar.ts`: tính tỉ lệ pixel thực `GetClientRect.width / window.innerWidth` khi cắt `SetWindowRgn`, bao trọn `rightPill`, thêm `ResizeObserver` cho `root`/`rightPill`, và trả `topY = 0` khi hover icon (đúng bất biến `#9`).
-- **🏝️ Sửa lỗi tắt tổng Dynamic Island nhưng vẫn tự hiện lại:**
-  - `island/main.ts`: bọc toàn bộ đường gọi `setDynamicIsland` bằng `syncIslandWindow()` kiểm tra nghiêm ngặt `settings.dynamicIsland` (chặn alert, file-drag, mouseenter, timer tự bật lại Island khi đã tắt tổng).
+- **✦ Hạn mức Antigravity (5h · Weekly) ngay cột trái Dock (`Cài đặt → Thanh Dock`):**
+  - Thêm tùy chọn **Hiện hạn mức Antigravity (5h · Weekly) ở cột trái** hiển thị gọn `✦ 5h XX% · W YY%` kèm đổi màu tự động theo mức còn lại.
+  - Bấm vào chip để mở popup chi tiết hiển thị thanh tiến độ, **đếm ngược số ngày, giờ, phút hồi** và mốc giờ hồi cụ thể cho cả **Chu kỳ 5 giờ** lẫn **Chu kỳ Tuần**.
+  - Tự động đồng bộ dữ liệu thực từ lệnh `agy usage --json` chính thức (chạy ngầm không nháy CMD) khi máy có `agy` CLI, kèm chế độ **Đếm ngược thủ công (✎)** tự hồi 100% khi hết hạn.
+- **📊 Sửa CPU · RAM cột trái trên Win 10/11 & chống đè nút điều khiển nhạc:**
+  - Nối đúng event `sysinfo:sync` từ backend Rust `sysinfo` native Win32 (chạy ổn định trên cả Windows 10 và Windows 11).
+  - Hiển thị cả cụm **CPU · RAM** và **Antigravity 5h/Weekly** kể cả khi không phát nhạc, đồng thời tự nới rộng pill trái để nút `|< || >|` không đè lên ảnh bìa media.
+- **🪟 Hạ Z-index cửa sổ Settings (không còn đè Explorer / app khác):**
+  - Gỡ `always_on_top` và bỏ `"settings"` khỏi `higher_tiers` trong `enforce_z_order` để Explorer, trình duyệt và mọi ứng dụng khác có thể nổi lên trên Settings khi cần thiết.

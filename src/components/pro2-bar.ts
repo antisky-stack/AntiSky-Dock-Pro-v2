@@ -1,6 +1,7 @@
 import {
   esc,
   normalizeRightActions,
+  type AntigravityQuotaPayload,
   type AudioState,
   type DockAppEntry,
   type MediaState,
@@ -15,6 +16,7 @@ import {
   activateApp,
   broadcastSettings,
   cycleOpenWindows,
+  getAntigravityQuota,
   getAudioState,
   hideTabPreview,
   invokeSystrayIcon,
@@ -40,6 +42,7 @@ import {
   showQuickSettingsPopupWindow,
   showSystrayPopupWindow,
   showVolumePopupWindow,
+  showAgyQuotaPopupWindow,
   showWeatherPopupWindow,
   showWindowPreview,
   switchInputLanguage,
@@ -48,6 +51,7 @@ import {
   toggleShowDesktopSmart,
   type TrayIconEntry,
 } from "../core/tauri-bridge";
+import { formatCountdownVi, mergeWithManualQuota } from "../windows/contextmenu/agy-view";
 
 function wmoToEn(code: number): [string, string] {
   if (code === 0) return ["☀️", "clear"];
@@ -130,6 +134,8 @@ export class Pro2Bar {
   private lastRightActionsSig = "";
   private sysStats: { cpu: number; ram: number } | null = null;
   private lastLeftSysOn = false;
+  private agyQuota: AntigravityQuotaPayload | null = null;
+  private lastLeftAgyOn = false;
   private magRaf = 0;
   private iconSprings = new WeakMap<
     HTMLElement,
@@ -181,6 +187,22 @@ export class Pro2Bar {
     window.setInterval(() => {
       if (!this.store.settings.off) void this.refreshInlineTray();
     }, 30_000);
+    window.setInterval(() => {
+      if (!this.store.settings.off && this.store.settings.dockShowAgyQuota) {
+        void this.refreshAgyQuota();
+      }
+    }, 300_000);
+    window.setInterval(() => {
+      if (!this.store.settings.off && this.store.settings.dockShowAgyQuota) {
+        this.renderLeftPill();
+      }
+    }, 60_000);
+    void safeListen<AntigravityQuotaPayload>("agy:quota-updated", (q) => {
+      if (q) {
+        this.agyQuota = q;
+        this.renderLeftPill();
+      }
+    });
     void safeListen<string[]>("systray:pins-changed", () => void this.refreshInlineTray());
     void safeListen("systray:changed", () => void this.refreshInlineTray());
     void safeListen<TabItem[]>("tabs:sync", (list) => {
@@ -775,8 +797,23 @@ export class Pro2Bar {
 
   public refreshLeftPill(): void {
     const wantSys = Boolean(this.store.settings.dockShowSys);
-    if (wantSys !== this.lastLeftSysOn) {
+    const wantAgy = Boolean(this.store.settings.dockShowAgyQuota);
+    const agyTurnedOn = wantAgy && !this.lastLeftAgyOn;
+    if (wantSys !== this.lastLeftSysOn || wantAgy !== this.lastLeftAgyOn) {
       this.lastLeftSysOn = wantSys;
+      this.lastLeftAgyOn = wantAgy;
+      this.renderLeftPill();
+      if (agyTurnedOn) {
+        void this.refreshAgyQuota();
+      }
+    }
+  }
+
+  private async refreshAgyQuota(): Promise<void> {
+    if (!isTauri()) return;
+    const live = await getAntigravityQuota();
+    this.agyQuota = mergeWithManualQuota(live);
+    if (this.store.settings.dockShowAgyQuota) {
       this.renderLeftPill();
     }
   }
@@ -902,10 +939,42 @@ export class Pro2Bar {
       `<span>${this.weather.temp}°C</span>` +
       `</button>`;
 
+    const wantSys = Boolean(this.store.settings.dockShowSys);
+    const wantAgy = Boolean(this.store.settings.dockShowAgyQuota);
+    this.lastLeftSysOn = wantSys;
+    this.lastLeftAgyOn = wantAgy;
+
+    const sysHtml = wantSys
+      ? `<span class="pro2-sep"></span>` +
+        `<button type="button" class="pro2-sys-btn" data-p2="taskmgr" title="CPU / RAM · Bấm để mở Task Manager">` +
+        `<span>CPU <b id="p2-sys-cpu">${this.sysStats ? `${this.sysStats.cpu}%` : "—"}</b></span>` +
+        `<span>RAM <b id="p2-sys-ram">${this.sysStats ? `${this.sysStats.ram}%` : "—"}</b></span>` +
+        `</button>`
+      : "";
+
+    let agyHtml = "";
+    if (wantAgy) {
+      const merged = mergeWithManualQuota(this.agyQuota);
+      const fh = merged.fiveHourPct;
+      const wk = merged.weeklyPct;
+      const tone = (v: number | null | undefined) =>
+        typeof v !== "number" ? "muted" : v <= 20 ? "low" : v <= 50 ? "mid" : "";
+      const fhText = typeof fh === "number" ? `${fh}%` : "—";
+      const wkText = typeof wk === "number" ? `${wk}%` : "—";
+      const tip =
+        `Antigravity · 5h: ${fhText} (${formatCountdownVi(merged.fiveHourReset)}) · Weekly: ${wkText} (${formatCountdownVi(merged.weeklyReset)}) · Bấm xem chi tiết`;
+      agyHtml =
+        `<span class="pro2-sep"></span>` +
+        `<button type="button" class="pro2-agy-pill-btn" data-p2="agy-quota" title="${esc(tip)}">` +
+        `<span class="pro2-agy-ic">✦</span>` +
+        `<span>5h <b class="${tone(fh)}">${fhText}</b></span>` +
+        `<span>W <b class="${tone(wk)}">${wkText}</b></span>` +
+        `</button>`;
+    }
+
     const hasMedia = Boolean(this.media?.hasSession);
     if (!hasMedia || !this.media) {
-      // Keep Left Pill 100% pure & minimal like the reference screenshot (Weather only when idle)
-      this.leftPill.innerHTML = wxHtml;
+      this.leftPill.innerHTML = wxHtml + sysHtml + agyHtml;
       this.scheduleHitRegionsSync();
       return;
     }
@@ -916,19 +985,10 @@ export class Pro2Bar {
       ? `<img class="pro2-media-art" src="${esc(coverSrc)}"${coverFallback ? ` onerror="this.onerror=null;this.src='${esc(coverFallback)}'"` : ""} alt="" />`
       : `<div class="pro2-media-art"></div>`;
 
-    const wantSys = Boolean(this.store.settings.dockShowSys);
-    this.lastLeftSysOn = wantSys;
-    const sysHtml = wantSys
-      ? `<span class="pro2-sep"></span>` +
-        `<button type="button" class="pro2-sys-btn" data-p2="taskmgr" title="CPU / RAM · Bấm để mở Task Manager">` +
-        `<span>CPU <b id="p2-sys-cpu">${this.sysStats ? `${this.sysStats.cpu}%` : "—"}</b></span>` +
-        `<span>RAM <b id="p2-sys-ram">${this.sysStats ? `${this.sysStats.ram}%` : "—"}</b></span>` +
-        `</button>`
-      : "";
-
     this.leftPill.innerHTML =
       wxHtml +
       sysHtml +
+      agyHtml +
       `<span class="pro2-sep"></span>` +
       `<div class="pro2-media-mini">` +
       `<button type="button" class="pro2-media-info" data-p2="media" title="${esc(m.title)} — ${esc(m.artist)}">` +
@@ -1709,6 +1769,10 @@ export class Pro2Bar {
       if (key === "weather") {
         this.openPopupKey = "weather";
         void showWeatherPopupWindow(this.weather, ax, ay, this.store.settings.pos);
+      } else if (key === "agy-quota") {
+        this.openPopupKey = "agy-quota";
+        const payload = mergeWithManualQuota(this.agyQuota);
+        void showAgyQuotaPopupWindow(payload, ax, ay, this.store.settings.pos);
       } else if (key === "taskmgr") {
         void openTaskManager();
       } else if (key === "video") {

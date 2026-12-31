@@ -736,7 +736,7 @@ void safeListen("calendar:request", () => {
   void safeEmit("calendar:state", store.calendar);
 });
 
-void safeListen<{ cpu?: number; ram?: number }>("sys:stats", (stats) => {
+void safeListen<{ cpu?: number; ram?: number }>("sysinfo:sync", (stats) => {
   if (stats && typeof stats.cpu === "number" && typeof stats.ram === "number") {
     pro2Bar.setSysStats(stats.cpu, stats.ram);
   }
