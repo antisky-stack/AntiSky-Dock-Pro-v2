@@ -487,6 +487,13 @@ function drawS(resetScroll = false): void {
   const pageSub = subMatch ? subMatch[1] : "";
 
   cd.innerHTML =
+    `<svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true"><defs>` +
+    `<linearGradient id="agGlow" x1="0%" y1="0%" x2="100%" y2="100%">` +
+    `<stop offset="0%" stop-color="#b8f5ff"/>` +
+    `<stop offset="52%" stop-color="#35d0ff"/>` +
+    `<stop offset="100%" stop-color="#0284c7"/>` +
+    `</linearGradient>` +
+    `</defs></svg>` +
     `<div class="set-head" id="drag-head">` +
     `<span class="sp-logo" style="padding:0;overflow:hidden;background:transparent"><img src="/favicon.png" alt="antiSky" style="width:100%;height:100%;object-fit:contain;display:block" /></span>` +
     `<strong>Cài đặt antiSky Dock</strong><span class="sp-bdg">PRO</span>` +

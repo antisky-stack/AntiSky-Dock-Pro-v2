@@ -1,4 +1,5 @@
 import { esc, type DockSettings } from "../../../core/state";
+import { btnIc } from "../icons";
 import { spRow, spTg, TH } from "../ui-helpers";
 
 export function renderAppearanceTab(S: DockSettings): string {
@@ -22,9 +23,9 @@ export function renderAppearanceTab(S: DockSettings): string {
       "Chế độ kính (Backdrop)",
       "Wallpaper Glass mờ sẵn từ hình nền (~0% GPU, mượt Win 10)",
       `<div class="sp-seg">` +
-        `<button type="button" class="sb${(S.backdropMode || "live") === "live" ? " on" : ""}" data-backdrop-mode="live" title="Kính mờ DWM trực tiếp">✨ Live</button>` +
-        `<button type="button" class="sb${S.backdropMode === "wallpaper" ? " on" : ""}" data-backdrop-mode="wallpaper" title="Dùng ảnh nền làm mờ sẵn (~0% GPU)">🖼️ Wallpaper</button>` +
-        `<button type="button" class="sb${S.backdropMode === "solid" ? " on" : ""}" data-backdrop-mode="solid" title="Nền đặc sắc nét, tiết kiệm pin tối đa">⬛ Solid</button>` +
+        `<button type="button" class="sb${(S.backdropMode || "live") === "live" ? " on" : ""}" data-backdrop-mode="live" title="Kính mờ DWM trực tiếp">${btnIc("sparkles")}<span>Live</span></button>` +
+        `<button type="button" class="sb${S.backdropMode === "wallpaper" ? " on" : ""}" data-backdrop-mode="wallpaper" title="Dùng ảnh nền làm mờ sẵn (~0% GPU)">${btnIc("wallpaper")}<span>Wallpaper</span></button>` +
+        `<button type="button" class="sb${S.backdropMode === "solid" ? " on" : ""}" data-backdrop-mode="solid" title="Nền đặc sắc nét, tiết kiệm pin tối đa">${btnIc("solid")}<span>Solid</span></button>` +
         `</div>`
     ) +
     spRow(
@@ -71,7 +72,7 @@ export function renderAppearanceTab(S: DockSettings): string {
         spTg(S, "islandBtBatteryHud", "🎧", "#38bdf8", "Hiện % pin tai nghe / chuột Bluetooth", "Tự hiện % pin thiết bị Bluetooth đang kết nối") +
         spTg(S, "dynamicIslandReportsOnly", "⏰", "#ffb454", "Chỉ hiện khi có nhắc giờ báo cáo") +
         spTg(S, "nasaniReportAlerts", "📋", "#4ade80", "Nhận lịch nhắc NASANI", "Cổng 21346") +
-        spRow("🔔", "#ff7ab6", "Kiểm tra nhắc giờ báo cáo", "", `<button class="sb" data-isl-test="1">🔔 Báo thử</button>`)
+        spRow("🔔", "#ff7ab6", "Kiểm tra nhắc giờ báo cáo", "", `<button class="sb" data-isl-test="1">${btnIc("bell")}<span>Báo thử</span></button>`)
       : "") +
     `</section>` +
     `<section class="sp-card"><h3>Tùy biến nâng cao (Custom CSS & Theme)</h3>` +

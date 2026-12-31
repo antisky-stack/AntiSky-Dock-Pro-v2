@@ -1,4 +1,5 @@
 import { esc, type DockSettings } from "../../../core/state";
+import { btnIc } from "../icons";
 import { spRow } from "../ui-helpers";
 
 export interface AiTabContext {
@@ -81,7 +82,7 @@ export function renderAiTab(ctx: AiTabContext): string {
     `<section class="sp-card"><h3>Ràng buộc & Kiểm tra</h3>` +
     `<div style="padding:2px 18px 0;font-size:12px;color:#8b95a7">System Prompt (mặc định ép trả lời tiếng Việt ngắn gọn)</div>` +
     `<textarea id="gem-sys" class="sp-in sp-ta" rows="3">${esc(geminiSysDraft ?? S.geminiSystemPrompt ?? "Bạn là trợ lý AI trong antiSky Dock. LUÔN trả lời bằng tiếng Việt tự nhiên, ngắn gọn, súc tích và đi thẳng vào trọng tâm.")}</textarea>` +
-    `<div class="sp-acts" style="justify-content:space-between;align-items:center"><span class="th" style="font-size:11.5px">Bấm <b>💾 Lưu Gemini</b> sau khi chỉnh Key hoặc Prompt</span><div class="rw-acts"><button class="sb" data-gem-test="1"${geminiTesting ? " disabled" : ""}>${geminiTesting ? "⏳ Đang test…" : "🔌 Kiểm tra API"}</button><button class="sb on" data-gem-save="1">💾 Lưu Gemini</button></div></div>` +
+    `<div class="sp-acts" style="justify-content:space-between;align-items:center"><span class="th" style="font-size:11.5px">Bấm <b>Lưu Gemini</b> sau khi chỉnh Key hoặc Prompt</span><div class="rw-acts"><button class="sb" data-gem-test="1"${geminiTesting ? " disabled" : ""}>${geminiTesting ? "Đang test…" : `${btnIc("plug")}<span>Kiểm tra API</span>`}</button><button class="sb on" data-gem-save="1">${btnIc("save")}<span>Lưu Gemini</span></button></div></div>` +
     (geminiTestMsg
       ? `<div style="margin:0 18px 12px;padding:8px 12px;border-radius:10px;font-size:12px;background:${geminiTestOk ? "rgba(34,197,94,0.14)" : "rgba(239,68,68,0.14)"};border:1px solid ${geminiTestOk ? "rgba(34,197,94,0.35)" : "rgba(239,68,68,0.35)"};color:${geminiTestOk ? "#86efac" : "#fca5a5"}">${esc(geminiTestMsg)}</div>`
       : "") +

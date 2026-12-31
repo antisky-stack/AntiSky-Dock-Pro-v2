@@ -1,60 +1,245 @@
-// Crisp monochrome Lucide-style 24x24 stroke SVG icons for Settings UI.
-// Replaces OS color emojis so the entire Settings interface looks unified and professional.
+// Style #7: Gradient Luminous (Liquid Glass Cyan->Sky) SVG icon library for Settings UI.
+// Uses CSS custom properties --ic-s / --ic-f defaulting to url(#agGlow), automatically
+// switching to dark contrast (#05131c) inside bright active Cyan buttons.
 
-const svg = (paths: string) =>
-  `<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
+const S = 'var(--ic-s,url(#agGlow))';
+const F = 'var(--ic-f,url(#agGlow))';
+
+const gsvg = (body: string) =>
+  `<svg class="ag-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true">${body}</svg>`;
 
 export const S_ICON = {
-  palette: svg('<path d="M12 2a10 10 0 1 0 10 10c0-1.1-.9-2-2-2h-1.5a1.5 1.5 0 0 1 0-3H20a2 2 0 0 0 0-4"/><circle cx="7.5" cy="10.5" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16.5" cy="10.5" r="1"/>'),
-  droplet: svg('<path d="M12 2.7l5.7 5.7a8 8 0 1 1-11.4 0z"/>'),
-  sparkles: svg('<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M5 3v4M3 5h4M19 17v4M17 19h4"/>'),
-  code: svg('<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>'),
-  compass: svg('<circle cx="12" cy="12" r="9"/><polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8"/>'),
-  sliders: svg('<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/>'),
-  clock: svg('<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/>'),
-  image: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5L5 20"/>'),
-  scissors: svg('<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/>'),
-  grid: svg('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>'),
-  search: svg('<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>'),
-  folder: svg('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>'),
-  keyboard: svg('<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/>'),
-  zap: svg('<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>'),
-  key: svg('<circle cx="7.5" cy="15.5" r="4.5"/><path d="M21 2l-9.6 9.6"/><path d="M15.5 7.5l3 3L21 8l-3-3"/>'),
-  monitor: svg('<rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>'),
-  refresh: svg('<path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>'),
-  activity: svg('<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>'),
-  bell: svg('<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>'),
-  settings: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'),
-  package: svg('<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>'),
-  sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>'),
-  cloud: svg('<path d="M18 18H7a4.5 4.5 0 0 1-.5-8.97A5.5 5.5 0 0 1 17.2 7.6 4.2 4.2 0 0 1 18 18Z"/>'),
-  cpu: svg('<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4"/>'),
-  music: svg('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'),
-  film: svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 4v16M17 4v16M2 12h20M2 8h5M2 16h5M17 8h5M17 16h5"/>'),
-  gamepad: svg('<rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4"/><circle cx="16.5" cy="10.5" r="0.8" fill="currentColor"/><circle cx="18.5" cy="13.5" r="0.8" fill="currentColor"/>'),
-  shield: svg('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'),
-  layers: svg('<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>'),
-  moveH: svg('<path d="M18 8l4 4-4 4M6 8l-4 4 4 4M2 12h20"/>'),
-  moveV: svg('<path d="M8 6l4-4 4 4M8 18l4 4 4-4M12 2v20"/>'),
-  arrowUp: svg('<path d="M12 19V5M5 12l7-7 7 7"/>'),
-  square: svg('<rect x="4" y="4" width="16" height="16" rx="3"/>'),
-  circle: svg('<circle cx="12" cy="12" r="8"/>'),
-  calendar: svg('<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>'),
-  timer: svg('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M10 2h4"/>'),
-  volumeOff: svg('<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>'),
-  message: svg('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'),
-  shuffle: svg('<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>'),
-  ban: svg('<circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/>'),
-  eye: svg('<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>'),
-  type: svg('<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/>'),
-  thermometer: svg('<path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/>'),
-  power: svg('<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>'),
-  clipboard: svg('<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/>'),
-  barChart: svg('<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>'),
-  star: svg('<polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2"/>'),
-  skipNext: svg('<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/>'),
-  rotateCcw: svg('<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>'),
+  palette: gsvg(
+    `<path d="M12 2.5a9.5 9.5 0 1 0 9.5 9.5c0-1.2-.9-2-2-2h-1.8a1.7 1.7 0 0 1 0-3.4h1.3A2 2 0 0 0 19 2.8 9.5 9.5 0 0 0 12 2.5Z" fill="${F}" fill-opacity=".24" stroke="${S}" stroke-width="1.75"/>` +
+    `<circle cx="8" cy="11" r="1.25" fill="${F}"/><circle cx="12" cy="7.5" r="1.25" fill="${F}"/><circle cx="16" cy="10.5" r="1.25" fill="${F}"/>`
+  ),
+  droplet: gsvg(
+    `<path d="M12 2.6 6.2 9.5a7.5 7.5 0 1 0 11.6 0L12 2.6Z" fill="${F}" fill-opacity=".3" stroke="${S}" stroke-width="1.75" stroke-linejoin="round"/>` +
+    `<path d="M9.6 14.5a2.6 2.6 0 0 0 2.4 2.4" stroke="${S}" stroke-width="1.6" stroke-linecap="round"/>`
+  ),
+  sparkles: gsvg(
+    `<path d="M12 2.2 14.4 9.2 21.4 11.6 14.4 14 12 21l-2.4-7-7-2.4 7-2.4L12 2.2Z" fill="${F}" fill-opacity=".32" stroke="${S}" stroke-width="1.65" stroke-linejoin="round"/>` +
+    `<path d="M18.5 3.5v3M17 5h3" stroke="${S}" stroke-width="1.6" stroke-linecap="round"/>`
+  ),
+  wallpaper: gsvg(
+    `<rect x="3" y="4" width="18" height="16" rx="3.2" fill="${F}" fill-opacity=".22" stroke="${S}" stroke-width="1.7"/>` +
+    `<circle cx="8.5" cy="9.5" r="1.5" fill="${F}"/>` +
+    `<path d="M4.5 19.2 15.5 10.8 20.5 16v1a2.5 2.5 0 0 1-2.5 2.5H4.5Z" fill="${F}" fill-opacity=".48"/>`
+  ),
+  solid: gsvg(
+    `<rect x="3.5" y="3.5" width="17" height="17" rx="4.5" fill="${F}" fill-opacity=".24" stroke="${S}" stroke-width="1.7"/>` +
+    `<rect x="8" y="8" width="8" height="8" rx="2" fill="${F}"/>`
+  ),
+  code: gsvg(
+    `<rect x="2.5" y="4" width="19" height="16" rx="3.2" fill="${F}" fill-opacity=".2" stroke="${S}" stroke-width="1.7"/>` +
+    `<path d="m9.5 9.5-2.5 2.5 2.5 2.5M14.5 9.5 17 12l-2.5 2.5" stroke="${S}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>`
+  ),
+  dock: gsvg(
+    `<rect x="2.5" y="13.5" width="19" height="6.5" rx="2.8" fill="${F}" fill-opacity=".3" stroke="${S}" stroke-width="1.65"/>` +
+    `<rect x="5.5" y="5" width="3.8" height="5.5" rx="1.2" fill="${F}" fill-opacity=".5"/>` +
+    `<rect x="10.1" y="3.8" width="3.8" height="6.7" rx="1.2" fill="${F}"/>` +
+    `<rect x="14.7" y="5" width="3.8" height="5.5" rx="1.2" fill="${F}" fill-opacity=".5"/>`
+  ),
+  widget: gsvg(
+    `<rect x="3" y="4" width="18" height="14" rx="3" fill="${F}" fill-opacity=".22" stroke="${S}" stroke-width="1.7"/>` +
+    `<path d="M8 20.5h8M12 8v3.6l2.4 1.4" stroke="${S}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>`
+  ),
+  compass: gsvg(
+    `<circle cx="12" cy="12" r="9" fill="${F}" fill-opacity=".2" stroke="${S}" stroke-width="1.7"/>` +
+    `<polygon points="16.2 7.8 14 14 7.8 16.2 10 10 16.2 7.8" fill="${F}" fill-opacity=".75" stroke="${S}" stroke-width="1.4" stroke-linejoin="round"/>`
+  ),
+  sliders: gsvg(
+    `<rect x="3" y="3" width="18" height="18" rx="4" fill="${F}" fill-opacity=".16" stroke="${S}" stroke-width="1.6"/>` +
+    `<path d="M7 8h10M7 12h10M7 16h10" stroke="${S}" stroke-width="1.6" stroke-linecap="round"/>` +
+    `<circle cx="10" cy="8" r="1.5" fill="${F}"/><circle cx="15" cy="12" r="1.5" fill="${F}"/><circle cx="11" cy="16" r="1.5" fill="${F}"/>`
+  ),
+  clock: gsvg(
+    `<circle cx="12" cy="12" r="9" fill="${F}" fill-opacity=".22" stroke="${S}" stroke-width="1.7"/>` +
+    `<path d="M12 7v5l3.5 2" stroke="${S}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`
+  ),
+  image: gsvg(
+    `<rect x="3" y="4" width="18" height="16" rx="3" fill="${F}" fill-opacity=".22" stroke="${S}" stroke-width="1.7"/>` +
+    `<circle cx="8.5" cy="9.5" r="1.5" fill="${F}"/>` +
+    `<path d="M21 15.5 16 11l-7.5 9" stroke="${S}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`
+  ),
+  scissors: gsvg(
+    `<circle cx="6.5" cy="6.5" r="2.8" fill="${F}" fill-opacity=".28" stroke="${S}" stroke-width="1.7"/>` +
+    `<circle cx="6.5" cy="17.5" r="2.8" fill="${F}" fill-opacity=".28" stroke="${S}" stroke-width="1.7"/>` +
+    `<path d="M20 4.5 8.5 15.5M14.5 14.5 20 19.5M8.5 8.5 12 12" stroke="${S}" stroke-width="1.75" stroke-linecap="round"/>`
+  ),
+  grid: gsvg(
+    `<rect x="3.5" y="3.5" width="7" height="7" rx="2" fill="${F}" fill-opacity=".35" stroke="${S}" stroke-width="1.6"/>` +
+    `<rect x="13.5" y="3.5" width="7" height="7" rx="2" fill="${F}" fill-opacity=".2" stroke="${S}" stroke-width="1.6"/>` +
+    `<rect x="13.5" y="13.5" width="7" height="7" rx="2" fill="${F}" fill-opacity=".35" stroke="${S}" stroke-width="1.6"/>` +
+    `<rect x="3.5" y="13.5" width="7" height="7" rx="2" fill="${F}" fill-opacity=".2" stroke="${S}" stroke-width="1.6"/>`
+  ),
+  search: gsvg(
+    `<circle cx="11" cy="11" r="6.8" fill="${F}" fill-opacity=".22" stroke="${S}" stroke-width="1.75"/>` +
+    `<path d="m20.5 20.5-4.3-4.3" stroke="${S}" stroke-width="2" stroke-linecap="round"/>`
+  ),
+  folder: gsvg(
+    `<path d="M21.5 18.5a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2h4.8l2 2.8h8.2a2 2 0 0 1 2 2Z" fill="${F}" fill-opacity=".25" stroke="${S}" stroke-width="1.7" stroke-linejoin="round"/>`
+  ),
+  keyboard: gsvg(
+    `<rect x="2.5" y="5.5" width="19" height="13" rx="3" fill="${F}" fill-opacity=".22" stroke="${S}" stroke-width="1.7"/>` +
+    `<path d="M6.5 9.5h1.5M10.8 9.5h1.5M15.2 9.5h1.5M7.5 14h9" stroke="${S}" stroke-width="1.9" stroke-linecap="round"/>`
+  ),
+  zap: gsvg(
+    `<polygon points="13 2 3.5 13.5 11.8 13.5 11 22 20.5 10.5 12.2 10.5 13 2" fill="${F}" fill-opacity=".3" stroke="${S}" stroke-width="1.65" stroke-linejoin="round"/>`
+  ),
+  key: gsvg(
+    `<circle cx="7.8" cy="15.2" r="4.3" fill="${F}" fill-opacity=".26" stroke="${S}" stroke-width="1.75"/>` +
+    `<path d="M20.8 2.8 11 12.6M15.5 8l3 3 2.3-2.3-3-3" stroke="${S}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>`
+  ),
+  monitor: gsvg(
+    `<rect x="2.5" y="3.5" width="19" height="13.5" rx="2.8" fill="${F}" fill-opacity=".22" stroke="${S}" stroke-width="1.7"/>` +
+    `<path d="M8 20.5h8M12 17v3.5" stroke="${S}" stroke-width="1.75" stroke-linecap="round"/>`
+  ),
+  refresh: gsvg(
+    `<circle cx="12" cy="12" r="8.5" fill="${F}" fill-opacity=".16"/>` +
+    `<path d="M20 12a8 8 0 1 1-2.4-5.7L20 8.5M20 4v4.5h-4.5" stroke="${S}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>`
+  ),
+  activity: gsvg(
+    `<rect x="2.5" y="4" width="19" height="16" rx="3" fill="${F}" fill-opacity=".18" stroke="${S}" stroke-width="1.6"/>` +
+    `<polyline points="5.5 12 8.5 12 10.5 7.5 13.5 16.5 15.5 12 18.5 12" stroke="${S}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`
+  ),
+  bell: gsvg(
+    `<path d="M18 8.5a6 6 0 0 0-12 0c0 6.5-2.8 8.5-2.8 8.5h17.6S18 15 18 8.5Z" fill="${F}" fill-opacity=".25" stroke="${S}" stroke-width="1.7" stroke-linejoin="round"/>` +
+    `<path d="M13.7 20.5a2 2 0 0 1-3.4 0" stroke="${S}" stroke-width="1.8" stroke-linecap="round"/>`
+  ),
+  settings: gsvg(
+    `<circle cx="12" cy="12" r="8.2" fill="${F}" fill-opacity=".16" stroke="${S}" stroke-width="1.6" stroke-dasharray="3.5 2.5"/>` +
+    `<circle cx="12" cy="12" r="3.4" fill="${F}" fill-opacity=".35" stroke="${S}" stroke-width="1.7"/>`
+  ),
+  package: gsvg(
+    `<path d="M12 2.8 20 7.2v9.6L12 21.2 4 16.8V7.2L12 2.8Z" fill="${F}" fill-opacity=".24" stroke="${S}" stroke-width="1.7" stroke-linejoin="round"/>` +
+    `<path d="M12 12 20 7.2M12 12v9.2M12 12 4 7.2" stroke="${S}" stroke-width="1.6" stroke-linejoin="round"/>`
+  ),
+  sun: gsvg(
+    `<circle cx="12" cy="12" r="4.2" fill="${F}" fill-opacity=".35" stroke="${S}" stroke-width="1.7"/>` +
+    `<path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6" stroke="${S}" stroke-width="1.7" stroke-linecap="round"/>`
+  ),
+  cloud: gsvg(
+    `<path d="M18.2 18.2H7.2a4.4 4.4 0 0 1-.5-8.8A5.4 5.4 0 0 1 17 7.8a4.2 4.2 0 0 1 1.2 10.4Z" fill="${F}" fill-opacity=".28" stroke="${S}" stroke-width="1.7" stroke-linejoin="round"/>`
+  ),
+  cpu: gsvg(
+    `<rect x="5.5" y="5.5" width="13" height="13" rx="2.8" fill="${F}" fill-opacity=".24" stroke="${S}" stroke-width="1.7"/>` +
+    `<rect x="9.2" y="9.2" width="5.6" height="5.6" rx="1.3" fill="${F}"/>` +
+    `<path d="M9 2.5v3M15 2.5v3M9 18.5v3M15 18.5v3M2.5 9h3M2.5 15h3M18.5 9h3M18.5 15h3" stroke="${S}" stroke-width="1.65" stroke-linecap="round"/>`
+  ),
+  music: gsvg(
+    `<path d="M9 17.5V5.5l11-2v12" stroke="${S}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<circle cx="6.5" cy="17.5" r="2.6" fill="${F}" fill-opacity=".35" stroke="${S}" stroke-width="1.65"/>` +
+    `<circle cx="17.5" cy="15.5" r="2.6" fill="${F}" fill-opacity=".35" stroke="${S}" stroke-width="1.65"/>`
+  ),
+  film: gsvg(
+    `<rect x="2.5" y="4" width="19" height="16" rx="2.8" fill="${F}" fill-opacity=".22" stroke="${S}" stroke-width="1.7"/>` +
+    `<path d="M7 4v16M17 4v16M2.5 12h19M2.5 8h4.5M2.5 16h4.5M17 8h4.5M17 16h4.5" stroke="${S}" stroke-width="1.5"/>`
+  ),
+  gamepad: gsvg(
+    `<rect x="2.5" y="6.5" width="19" height="11" rx="4.5" fill="${F}" fill-opacity=".24" stroke="${S}" stroke-width="1.7"/>` +
+    `<path d="M6.5 12h3.6M8.3 10.2v3.6" stroke="${S}" stroke-width="1.75" stroke-linecap="round"/>` +
+    `<circle cx="16.2" cy="10.8" r="1" fill="${F}"/><circle cx="18" cy="13.2" r="1" fill="${F}"/>`
+  ),
+  shield: gsvg(
+    `<path d="M12 21.5s7.8-3.8 7.8-9.5V5.2L12 2.5 4.2 5.2V12c0 5.7 7.8 9.5 7.8 9.5Z" fill="${F}" fill-opacity=".25" stroke="${S}" stroke-width="1.7" stroke-linejoin="round"/>`
+  ),
+  layers: gsvg(
+    `<polygon points="12 2.8 2.8 7.4 12 12 21.2 7.4 12 2.8" fill="${F}" fill-opacity=".3" stroke="${S}" stroke-width="1.65" stroke-linejoin="round"/>` +
+    `<polyline points="2.8 12.2 12 16.8 21.2 12.2" stroke="${S}" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<polyline points="2.8 16.8 12 21.2 21.2 16.8" stroke="${S}" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>`
+  ),
+  moveH: gsvg(
+    `<path d="M17.5 8 21.5 12l-4 4M6.5 8 2.5 12l4 4M3 12h18" stroke="${S}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>`
+  ),
+  moveV: gsvg(
+    `<path d="M8 6.5 12 2.5l4 4M8 17.5 12 21.5l4-4M12 3v18" stroke="${S}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>`
+  ),
+  arrowUp: gsvg(
+    `<circle cx="12" cy="12" r="9" fill="${F}" fill-opacity=".18" stroke="${S}" stroke-width="1.6"/>` +
+    `<path d="M12 16.5V7.5M8 11.2 12 7.2l4 4" stroke="${S}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>`
+  ),
+  square: gsvg(
+    `<rect x="4" y="4" width="16" height="16" rx="3.5" fill="${F}" fill-opacity=".22" stroke="${S}" stroke-width="1.7"/>` +
+    `<rect x="8.5" y="8.5" width="7" height="7" rx="1.5" stroke="${S}" stroke-width="1.5"/>`
+  ),
+  circle: gsvg(
+    `<circle cx="12" cy="12" r="8.2" fill="${F}" fill-opacity=".22" stroke="${S}" stroke-width="1.75"/>` +
+    `<circle cx="12" cy="12" r="3" fill="${F}"/>`
+  ),
+  calendar: gsvg(
+    `<rect x="3" y="4.5" width="18" height="16.5" rx="3" fill="${F}" fill-opacity=".22" stroke="${S}" stroke-width="1.7"/>` +
+    `<path d="M3 9.5h18M8 2.5v3.5M16 2.5v3.5" stroke="${S}" stroke-width="1.75" stroke-linecap="round"/>`
+  ),
+  timer: gsvg(
+    `<circle cx="12" cy="13" r="7.8" fill="${F}" fill-opacity=".22" stroke="${S}" stroke-width="1.7"/>` +
+    `<path d="M12 9.2V13l2.5 1.8M9.5 2.5h5" stroke="${S}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>`
+  ),
+  volumeOff: gsvg(
+    `<polygon points="11 5.5 6.2 9.2 2.8 9.2 2.8 14.8 6.2 14.8 11 18.5 11 5.5" fill="${F}" fill-opacity=".28" stroke="${S}" stroke-width="1.7" stroke-linejoin="round"/>` +
+    `<path d="m21.5 9.2-5.5 5.6M16 9.2l5.5 5.6" stroke="${S}" stroke-width="1.8" stroke-linecap="round"/>`
+  ),
+  message: gsvg(
+    `<path d="M20.5 14.5a2.5 2.5 0 0 1-2.5 2.5H7.5l-4 3.5V6a2.5 2.5 0 0 1 2.5-2.5h12A2.5 2.5 0 0 1 20.5 6Z" fill="${F}" fill-opacity=".24" stroke="${S}" stroke-width="1.7" stroke-linejoin="round"/>`
+  ),
+  shuffle: gsvg(
+    `<path d="M16 3.5h4.5V8M4 19.5 20.5 3.5M20.5 16v4.5H16M14.5 14.5l6 6M4 4.5l5.2 5.2" stroke="${S}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`
+  ),
+  ban: gsvg(
+    `<circle cx="12" cy="12" r="8.8" fill="${F}" fill-opacity=".18" stroke="${S}" stroke-width="1.75"/>` +
+    `<path d="M5.8 5.8 18.2 18.2" stroke="${S}" stroke-width="1.85" stroke-linecap="round"/>`
+  ),
+  eye: gsvg(
+    `<path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Z" fill="${F}" fill-opacity=".22" stroke="${S}" stroke-width="1.7"/>` +
+    `<circle cx="12" cy="12" r="2.8" fill="${F}"/>`
+  ),
+  type: gsvg(
+    `<path d="M4.5 7V4.5h15V7M9.2 19.5h5.6M12 4.5v15" stroke="${S}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>`
+  ),
+  thermometer: gsvg(
+    `<path d="M14 14.6V4a2 2 0 0 0-4 0v10.6a4.2 4.2 0 1 0 4 0Z" fill="${F}" fill-opacity=".26" stroke="${S}" stroke-width="1.7"/>` +
+    `<circle cx="12" cy="17.2" r="1.8" fill="${F}"/>`
+  ),
+  power: gsvg(
+    `<path d="M18.2 6.8a8.5 8.5 0 1 1-12.4 0M12 2.5v9" stroke="${S}" stroke-width="1.9" stroke-linecap="round"/>`
+  ),
+  clipboard: gsvg(
+    `<path d="M15.8 4.2h2A2.2 2.2 0 0 1 20 6.4v13.4a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 19.8V6.4a2.2 2.2 0 0 1 2.2-2.2h2" fill="${F}" fill-opacity=".2" stroke="${S}" stroke-width="1.7"/>` +
+    `<rect x="8.2" y="2.2" width="7.6" height="3.8" rx="1.2" fill="${F}" fill-opacity=".4" stroke="${S}" stroke-width="1.5"/>`
+  ),
+  barChart: gsvg(
+    `<rect x="4" y="13" width="4" height="7.5" rx="1.2" fill="${F}" fill-opacity=".35" stroke="${S}" stroke-width="1.5"/>` +
+    `<rect x="10" y="5" width="4" height="15.5" rx="1.2" fill="${F}" fill-opacity=".5" stroke="${S}" stroke-width="1.5"/>` +
+    `<rect x="16" y="9.5" width="4" height="11" rx="1.2" fill="${F}" fill-opacity=".35" stroke="${S}" stroke-width="1.5"/>`
+  ),
+  star: gsvg(
+    `<polygon points="12 2.4 15 8.5 21.6 9.5 16.8 14.2 17.9 20.8 12 17.7 6.1 20.8 7.2 14.2 2.4 9.5 9 8.5 12 2.4" fill="${F}" fill-opacity=".3" stroke="${S}" stroke-width="1.65" stroke-linejoin="round"/>`
+  ),
+  skipNext: gsvg(
+    `<polygon points="5 4.5 15 12 5 19.5 5 4.5" fill="${F}" fill-opacity=".32" stroke="${S}" stroke-width="1.7" stroke-linejoin="round"/>` +
+    `<path d="M19 5v14" stroke="${S}" stroke-width="2" stroke-linecap="round"/>`
+  ),
+  rotateCcw: gsvg(
+    `<path d="M2.5 4.5v5.2h5.2M4.4 14.8a8.2 8.2 0 1 0 1.8-8.7L2.5 9.7" stroke="${S}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`
+  ),
+  globe: gsvg(
+    `<circle cx="12" cy="12" r="9" fill="${F}" fill-opacity=".2" stroke="${S}" stroke-width="1.7"/>` +
+    `<ellipse cx="12" cy="12" rx="4" ry="9" stroke="${S}" stroke-width="1.5"/><path d="M3.5 12h17" stroke="${S}" stroke-width="1.5"/>`
+  ),
+  save: gsvg(
+    `<path d="M18.5 20.5h-13a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2h10l5 5v10a2 2 0 0 1-2 2Z" fill="${F}" fill-opacity=".22" stroke="${S}" stroke-width="1.7" stroke-linejoin="round"/>` +
+    `<rect x="7.5" y="13.5" width="9" height="7" rx="1" fill="${F}" fill-opacity=".35" stroke="${S}" stroke-width="1.5"/>` +
+    `<path d="M8 3.5v4.5h6.5" stroke="${S}" stroke-width="1.6" stroke-linecap="round"/>`
+  ),
+  plug: gsvg(
+    `<path d="M12 22v-5M9 7V2.5M15 7V2.5M7 7h10v4a5 5 0 0 1-10 0V7Z" fill="${F}" fill-opacity=".25" stroke="${S}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`
+  ),
 } as const;
+
+export type SIconKey = keyof typeof S_ICON;
+
+export const btnIc = (key: SIconKey): string =>
+  `<span class="sp-bic">${S_ICON[key]}</span>`;
 
 const EMOJI_TO_SVG: Record<string, string> = {
   "🎨": S_ICON.palette,
@@ -73,8 +258,8 @@ const EMOJI_TO_SVG: Record<string, string> = {
   "⏰": S_ICON.timer,
   "⏱️": S_ICON.timer,
   "⏱": S_ICON.timer,
-  "🖼️": S_ICON.image,
-  "🖼": S_ICON.image,
+  "🖼️": S_ICON.wallpaper,
+  "🖼": S_ICON.wallpaper,
   "✂️": S_ICON.scissors,
   "✂": S_ICON.scissors,
   "🧩": S_ICON.grid,
@@ -137,6 +322,9 @@ const EMOJI_TO_SVG: Record<string, string> = {
   "🏃": S_ICON.zap,
   "🚀": S_ICON.zap,
   "☠": S_ICON.power,
+  "🌐": S_ICON.globe,
+  "💾": S_ICON.save,
+  "🔌": S_ICON.plug,
 };
 
 export function resolveSettingsIcon(raw: string): string {

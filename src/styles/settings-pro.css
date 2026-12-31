@@ -2543,22 +2543,51 @@ body {
 }
 
 .sp-sub-ic svg,
-.sp-doom-btn svg {
+.sp-doom-btn svg,
+.sp-bic svg {
   width: 15px;
   height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.9;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  display: block;
   flex: none;
 }
 
+.sp-bic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.sb:has(.sp-bic) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* Style #7 Gradient Luminous: override SVG stroke/fill to dark ink on bright Cyan active buttons */
+.set-tab.on .sp-ic,
+.sp-subtab.on,
+.sb.on {
+  --ic-s: #05131c;
+  --ic-f: #05131c;
+}
+
 .sp-doom-btn {
+  --ic-s: currentColor;
+  --ic-f: currentColor;
   display: inline-flex !important;
   align-items: center;
   justify-content: center;
   gap: 7px;
+}
+
+/* Prevent generic .sp-ic svg fill:none/stroke:currentColor from overriding Gradient Luminous paths */
+.sp-ic svg.ag-svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: none;
 }
 
 .set-body {

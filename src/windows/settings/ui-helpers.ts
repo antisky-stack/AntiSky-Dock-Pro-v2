@@ -1,5 +1,5 @@
 import { esc, type DockSettings, type RightActionId } from "../../core/state";
-import { resolveSettingsIcon } from "./icons";
+import { resolveSettingsIcon, S_ICON } from "./icons";
 
 export type SettingsTab =
   | "pro2"
@@ -11,12 +11,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.6.14";
+export const APP_VERSION = "2.6.15";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### Bản cập nhật v2.6.14: Đồng nhất toàn bộ màu Sidebar & bộ icon vector Lucide đơn sắc chuyên nghiệp",
-  "- **Đồng nhất màu cột trái (Sidebar):** Toàn bộ sidebar, thanh sub-tab và nội dung Cài đặt dùng chung 1 bộ màu **Ocean-Cyan (`#35d0ff`)** gọn gàng, đồng bộ (riêng nút Dr. Doom giữ đỏ cảnh báo nhẹ).",
-  "- **Bộ icon vector SVG đơn sắc chuẩn Lucide:** Thay toàn bộ emoji màu kiểu Windows ở thanh sub-tab, hơn 70 dòng cài đặt, nút Dr. Doom và bỏ emoji thừa trước tiêu đề card để giao diện sắc nét, chuyên nghiệp.",
+  "### Bản cập nhật v2.6.15: Bộ icon Gradient Luminous (#7) chuẩn Liquid Glass cho toàn bộ Cài đặt",
+  "- **Bộ icon SVG Gradient Luminous:** Nâng cấp toàn bộ icon Sidebar, sub-tab và các dòng cài đặt sang phong cách chuyển sắc ánh kính Cyan→Sky (`#agGlow`) với nền mờ translucent, tự động đảo tương phản tối trên nút đang chọn.",
+  "- **Thay sạch emoji thô trong các nút bấm:** Thay đồng bộ cho `Live · Wallpaper · Solid`, `Kiểm tra`, `Cập nhật`, `GitHub`, `Xuất/Nhập file`, `Log`, `Reset`, `Gửi thử`, `Kiểm tra API` và `Lưu Gemini`.",
 ].join("\n");
 
 export interface NavGroup {
@@ -28,56 +28,24 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: "Hiển thị",
     tabs: [
-      [
-        "pro2",
-        '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10c0-1.1-.9-2-2-2h-1.5a1.5 1.5 0 0 1 0-3H20a2 2 0 0 0 0-4"/><circle cx="7.5" cy="10.5" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16.5" cy="10.5" r="1"/></svg>',
-        "Giao diện",
-      ],
-      [
-        "horiz",
-        '<svg viewBox="0 0 24 24"><rect x="2" y="14" width="20" height="6" rx="2"/><path d="M6 10h12M9 6h6"/></svg>',
-        "Thanh Dock",
-      ],
-      [
-        "widget",
-        '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2.5"/><path d="M8 20h8M12 8v4l2.5 1.5"/></svg>',
-        "Widget Desktop",
-      ],
+      ["pro2", S_ICON.palette, "Giao diện"],
+      ["horiz", S_ICON.dock, "Thanh Dock"],
+      ["widget", S_ICON.widget, "Widget Desktop"],
     ],
   },
   {
     label: "Công cụ",
     tabs: [
-      [
-        "apps",
-        '<svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>',
-        "Ứng dụng",
-      ],
-      [
-        "shortcuts",
-        '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>',
-        "Phím tắt",
-      ],
-      [
-        "ai",
-        '<svg viewBox="0 0 24 24"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>',
-        "Gemini AI",
-      ],
+      ["apps", S_ICON.package, "Ứng dụng"],
+      ["shortcuts", S_ICON.keyboard, "Phím tắt"],
+      ["ai", S_ICON.sparkles, "Gemini AI"],
     ],
   },
   {
     label: "Hệ thống",
     tabs: [
-      [
-        "system",
-        '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
-        "Hệ thống & Game",
-      ],
-      [
-        "update",
-        '<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>',
-        "Cập nhật",
-      ],
+      ["system", S_ICON.monitor, "Hệ thống & Game"],
+      ["update", S_ICON.refresh, "Cập nhật"],
     ],
   },
 ];

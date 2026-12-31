@@ -1,5 +1,6 @@
 import { esc, type DockSettings } from "../../../core/state";
 import type { DiagnosticsReport, UpdateCheckResult } from "../../../core/tauri-bridge";
+import { btnIc, S_ICON } from "../icons";
 import { APP_VERSION, CURRENT_RELEASE_HIGHLIGHTS, spRow, spTg } from "../ui-helpers";
 
 export interface UpdateTabContext {
@@ -80,11 +81,11 @@ export function renderUpdateTab(ctx: UpdateTabContext): string {
       `Phiên bản hiện tại: v${esc(curVer)}`,
       `Sáng lập: AntiSky & Tanaka · Kho: ${esc(S.githubRepo || "antisky-stack/AntiSky-Dock-Pro-v2")}`,
       `<div class="rw-acts">` +
-        `<button class="sb${updateChecking ? "" : " on"}" data-upd-chk="1"${updateChecking ? " disabled" : ""}>${updateChecking ? "⏳ Đang kiểm tra…" : "🔍 Kiểm tra"}</button>` +
+        `<button class="sb${updateChecking ? "" : " on"}" data-upd-chk="1"${updateChecking ? " disabled" : ""}>${updateChecking ? "Đang kiểm tra…" : `${btnIc("search")}<span>Kiểm tra</span>`}</button>` +
         (hasNewUpdate && updateResult?.downloadUrl && updateResult?.assetName
-          ? `<button class="sb on" data-upd-go="1"${updateInstalling ? " disabled" : ""}>${updateInstalling ? esc(updateProgressText) : `⬇️ Cập nhật v${esc(updateResult.latestVersion)}`}</button>`
+          ? `<button class="sb on" data-upd-go="1"${updateInstalling ? " disabled" : ""}>${updateInstalling ? esc(updateProgressText) : `${btnIc("refresh")}<span>Cập nhật v${esc(updateResult.latestVersion)}</span>`}</button>`
           : "") +
-        `<button class="sb" data-upd-open="1">🌐 GitHub</button>` +
+        `<button class="sb" data-upd-open="1">${btnIc("globe")}<span>GitHub</span></button>` +
         `</div>`
     ) +
     (updateError
@@ -100,9 +101,9 @@ export function renderUpdateTab(ctx: UpdateTabContext): string {
     `</div>` +
     `</section>` +
     `<h3 class="sp-sec">Sao lưu, Nhật ký & Kiểm tra</h3><div class="sp-acds">` +
-    `<div class="sp-acd"><span class="sp-ic" style="--c:#b794ff">💾</span><div><b>Sao lưu cấu hình</b><small>Xuất / nhập toàn bộ cài đặt (JSON)</small></div><div class="sp-ab"><button class="sb" data-exp="1">📤 Xuất file</button><button class="sb" data-imp="1">📥 Nhập file</button></div></div>` +
-    `<div class="sp-acd"><span class="sp-ic" style="--c:#ffb454">📂</span><div><b>Nhật ký & đặt lại</b><small>Xem log lỗi hoặc đặt lại an toàn</small></div><div class="sp-ab"><button class="sb" data-logs="1">📂 Log</button><button class="sb" data-sreset="1">🛡️ Reset</button></div></div>` +
-    `<div class="sp-acd"><span class="sp-ic" style="--c:#ff7ab6">🔔</span><div><b>Kiểm tra thông báo</b><small>Gửi thử một thông báo lên Dynamic Island</small></div><div class="sp-ab"><button class="sb" data-nt="1">🔔 Gửi thử</button></div></div>` +
+    `<div class="sp-acd"><span class="sp-ic" style="--c:#b794ff">${S_ICON.save}</span><div><b>Sao lưu cấu hình</b><small>Xuất / nhập toàn bộ cài đặt (JSON)</small></div><div class="sp-ab"><button class="sb" data-exp="1">${btnIc("save")}<span>Xuất file</span></button><button class="sb" data-imp="1">${btnIc("folder")}<span>Nhập file</span></button></div></div>` +
+    `<div class="sp-acd"><span class="sp-ic" style="--c:#ffb454">${S_ICON.folder}</span><div><b>Nhật ký & đặt lại</b><small>Xem log lỗi hoặc đặt lại an toàn</small></div><div class="sp-ab"><button class="sb" data-logs="1">${btnIc("folder")}<span>Log</span></button><button class="sb" data-sreset="1">${btnIc("shield")}<span>Reset</span></button></div></div>` +
+    `<div class="sp-acd"><span class="sp-ic" style="--c:#ff7ab6">${S_ICON.bell}</span><div><b>Kiểm tra thông báo</b><small>Gửi thử một thông báo lên Dynamic Island</small></div><div class="sp-ab"><button class="sb" data-nt="1">${btnIc("bell")}<span>Gửi thử</span></button></div></div>` +
     `</div>` +
     `<section class="sp-card" style="margin-top:14px"><h3>Giám sát vận hành & Chẩn đoán nhanh (Win 10 / Win 11)</h3>` +
     (diagReport
