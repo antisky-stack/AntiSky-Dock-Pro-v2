@@ -255,6 +255,8 @@ pub fn show_multi_window_preview(
     let logical_h = 204.0;
     let pv_size = clamp_popup_size(m, logical_w, logical_h);
     let pv_h = pv_size.height;
+    let actual_logical_w = pv_size.width as f64 / m.scale;
+    let eff_card_w = ((actual_logical_w - outer - (count - 1.0) * gap) / count).max(80.0);
     let target_pos =
         compute_anchored_popup_pos(&app, pv_size, anchor_x, anchor_y.unwrap_or(0.0), &pos, PopupAlign::Center);
     position_preview_atomic(&pv, target_pos, pv_size, (8.0 * m.scale).round() as i32);
@@ -264,8 +266,8 @@ pub fn show_multi_window_preview(
         let top = (40.0 * m.scale).round() as i32;
         let bottom = (pv_h as i32 - (14.0 * m.scale).round() as i32).max(top + 1);
         for (idx, it) in items.iter().enumerate() {
-            let x0 = ((8.0 + idx as f64 * (card_w + gap) + 6.0) * m.scale).round() as i32;
-            let x1 = ((8.0 + idx as f64 * (card_w + gap) + card_w - 6.0) * m.scale).round() as i32;
+            let x0 = ((8.0 + idx as f64 * (eff_card_w + gap) + 6.0) * m.scale).round() as i32;
+            let x1 = ((8.0 + idx as f64 * (eff_card_w + gap) + eff_card_w - 6.0) * m.scale).round() as i32;
             slots.push((it.hwnd, x0, top, x1.max(x0 + 1), bottom));
         }
         let _ = win::dwm_preview::attach_thumbnails(dst_raw.0 as isize, &slots);

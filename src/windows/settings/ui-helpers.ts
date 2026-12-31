@@ -10,12 +10,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.6.7";
+export const APP_VERSION = "2.6.8";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### 🛡️ Bản nâng cấp lõi v2.6.7: Nhúng Desktop Widget chuẩn Lively / Wallpaper Engine (`WorkerW` Win 10 & Win 11 24H2)",
-  "- **🎯 Dứt điểm 100% lỗi Widget đè App / Game khi `Alt+Tab`:** Nhúng trực tiếp `desktopwidget` vào tầng nền `WorkerW` (`0x052C` + `SetParent` + `WS_CHILD` + `ScreenToClient` đa màn hình, hỗ trợ cả Win 10 / Win 11 23H2 lẫn Win 11 24H2+) và gỡ bỏ hoàn toàn mọi lệnh `HWND_TOPMOST`.",
-  "- **⚡ Hết hoàn toàn nháy/mất Widget khi bấm `Win + D`:** Widget đi liền với hình nền gốc trong **0ms**, tốn **0% CPU** canh Z-order và tự gắn lại sạch sẽ sau khi `explorer.exe` restart hoặc thoát Game Fullscreen.",
+  "### 📐 Bản sửa nhanh v2.6.8: Chống cắt mép phải Dock cho người dùng mới & Sửa cắt Tab/Window Preview",
+  "- **🧭 Mặc định chuẩn cho người dùng cài mới:** Bật sẵn **thanh liền mạch 1 cục** (`pro2UnifiedBar: true`, cỡ icon `42px`) và khóa cột phải (`minmax(max-content, 1fr)` / `flex: 0 0 auto` + responsive `≤ 1380px`) để nút **Cài đặt ⚙️** và cụm sau đồng hồ/lịch không bao giờ bị cắt trên màn `1366px` hay `1080p` scale `125%–150%`.",
+  "- **🖼️ Sửa cắt Tab Preview & Multi-Window Preview:** Khung `.pv-card` / `.pv-multi-card` co giãn theo `flex: 1` khớp 100% chiều cao/rộng cửa sổ và thumbnail DWM tính động `eff_card_w` theo kích thước màn hình thực tế.",
 ].join("\n");
 
 export interface NavGroup {

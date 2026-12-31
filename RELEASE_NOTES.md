@@ -1,9 +1,8 @@
-## 🛡️ Bản nâng cấp lõi v2.6.7: Nhúng Desktop Widget chuẩn Lively / Wallpaper Engine (`WorkerW` Win 10 & Win 11 24H2)
+## 📐 Bản sửa nhanh v2.6.8: Chống cắt mép phải Dock cho người dùng cài mới & Sửa cắt Tab/Window Preview
 
-- **🎯 Giải quyết triệt để đồng thời cả 2 lỗi `Alt+Tab` đè App/Game & `Win + D` mất/nháy màn nền gốc:**
-  - Chuyển kiến trúc `desktopwidget` trong `desktop_widget.rs` sang nhúng trực tiếp vào lớp nền **`WorkerW`** (`SendMessageTimeout(Progman, 0x052C)` + `SetParent` + `WS_CHILD` + quy đổi tọa độ đa màn hình bằng `ScreenToClient`).
-  - Hỗ trợ đầy đủ cả **Windows 10 / Win 11 23H2** (sibling `WorkerW` sau `SHELLDLL_DefView`) lẫn **Windows 11 24H2+** (`Progman` chứa `SHELLDLL_DefView` + child `WorkerW`).
-  - Gỡ hoàn toàn mọi lệnh `HWND_TOPMOST` và hook Z-order trong `win_event_hook.rs`:
-    - **0% khả năng đè lên App/Game** khi `Alt+Tab` hay chơi Game Fullscreen/Borderless.
-    - **0ms mất/nháy màn nền gốc** khi bấm `Win + D`, **0% CPU** canh Z-order lúc đứng yên.
-    - Tự động detach về `WS_POPUP` khi ẩn/tắt và tự gắn lại sạch sẽ sau khi `explorer.exe` restart hoặc thoát Game Fullscreen; giữ nhánh fallback Rainmeter không `HWND_TOPMOST` nếu máy dùng shell bên thứ ba.
+- **🧭 Sửa lỗi người dùng cài mới bị mặc định 3 cục và cắt mất cụm sau đồng hồ / nút Cài đặt ⚙️:**
+  - Đặt mặc định lần đầu cài (`DEFAULT_SETTINGS`) là **thanh liền mạch 1 cục** (`pro2UnifiedBar: true`, icon `42px`); người dùng cũ đã có `state.json` vẫn giữ nguyên cấu hình đang dùng.
+  - Sửa bố cục `pro2.css` cho cả chế độ 1 cục (`grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr)`) lẫn 3 cục (`box-sizing: border-box`, `.pro2-left` co gọn trước, `.pro2-right` khóa `flex: 0 0 auto` + responsive `≤ 1380px` & `≤ 1160px`) — đảm bảo nút **Cài đặt ⚙️** và toàn bộ cụm bên phải không bao giờ bị đẩy ra ngoài màn hình trên laptop `1366px` hay `1080p` scale `125%–150%`.
+- **🖼️ Sửa lỗi cắt giao diện Tab Preview / Window Preview / Multi-Window Preview:**
+  - `popups.css`: chuyển `.pv-card` sang `height: 100%; display: flex; flex-direction: column;` và `.pb` / `.pb.pv-dwm-slot` sang `flex: 1; min-height: 0` (hết tràn đáy trên 125%–150% DPI), `.pv-multi-card` sang `flex: 1 1 0; min-width: 0`.
+  - `preview.rs`: tính động `eff_card_w` theo `pv_size.width` thực tế sau khi clamp để khung thumbnail DWM luôn khớp 100% thẻ preview.
