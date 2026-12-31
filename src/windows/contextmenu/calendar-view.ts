@@ -1,5 +1,5 @@
 import { daysUntilLunarNewYear, solarToLunar } from "../../core/lunar";
-import { esc, pad, ymd, type CalendarState, type TodoItem } from "../../core/state";
+import { esc, pad, ymd, type CalendarState, type TodoItem, type WeatherForecastPayload } from "../../core/state";
 import {
   getDevToolsStatus,
   getScreenTimeToday,
@@ -18,6 +18,62 @@ let activeTab: CalTab = "calendar";
 let screenTimeCache: ScreenTimeReport | null = null;
 let devStatusCache: DevStatusReport | null = null;
 let homeLoading = false;
+
+function readCachedWeather(): WeatherForecastPayload {
+  try {
+    const raw = localStorage.getItem("antisky_pro2_wx_hcm_v2");
+    if (raw) {
+      const parsed = JSON.parse(raw) as { data?: WeatherForecastPayload };
+      if (parsed?.data && typeof parsed.data.temp === "number") {
+        return parsed.data;
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return {
+    city: "TP. Hồ Chí Minh",
+    temp: 30,
+    condition: "partly cloudy",
+    icon: "⛅",
+    high: 33,
+    low: 25,
+    humidity: 72,
+    wind: 11,
+    hourly: [
+      { label: "Now", icon: "⛅", temp: 30 },
+      { label: "+1h", icon: "⛅", temp: 31 },
+      { label: "+2h", icon: "🌦️", temp: 29 },
+      { label: "+3h", icon: "☁️", temp: 28 },
+    ],
+  };
+}
+
+function buildCalendarWeatherStrip(): string {
+  const w = readCachedWeather();
+  const hours = (w.hourly || []).slice(0, 4);
+  return (
+    `<div class="p2-cal-wx">` +
+    `<div class="p2-cal-wx-main">` +
+    `<span class="p2-cal-wx-ico">${w.icon}</span>` +
+    `<div class="p2-cal-wx-info">` +
+    `<div class="p2-cal-wx-row"><b>${w.temp}°C</b><span>${esc(w.city)}</span></div>` +
+    `<div class="p2-cal-wx-sub">${esc(w.condition)} · C:${w.high}° T:${w.low}° · 💧${w.humidity}%</div>` +
+    `</div>` +
+    `</div>` +
+    (hours.length
+      ? `<div class="p2-cal-wx-hrs">` +
+        hours
+          .map(
+            (h) =>
+              `<div class="p2-cal-wx-h"><span>${esc(h.label)}</span><b>${h.icon}</b><em>${h.temp}°</em></div>`
+          )
+          .join("") +
+        `</div>`
+      : "") +
+    `</div>`
+  );
+}
 
 function formatDuration(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
@@ -164,7 +220,7 @@ export function renderCalendarInto(container: HTMLElement): void {
           `<div class="il">${noteItems || '<div class="em">No notes for this day</div>'}</div>` +
           `<div class="fm"><input id="ci" placeholder="Add a quick note…"><button type="button" data-a="note">+</button></div>` +
           `</div>`
-        : "");
+        : buildCalendarWeatherStrip());
   } else if (activeTab === "todo") {
     const doneCount = todos.length - pendingTodos;
     rightBodyHtml =

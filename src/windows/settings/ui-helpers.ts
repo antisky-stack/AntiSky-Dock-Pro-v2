@@ -10,12 +10,13 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.6.11";
+export const APP_VERSION = "2.6.12";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### ✨ Bản cập nhật v2.6.11: Sửa CPU·RAM không hiện ở Eco/Low-End Mode & thêm nút cài nhanh agy CLI",
-  "- **📊 Sửa CPU · RAM cột trái trên máy bật Chế độ máy yếu / Eco Mode:** Bỏ điều kiện chặn `!is_eco_mode()` ở worker `sysinfo` (giãn nhịp nhẹ 5s) và bắn mẫu tức thì khi bật công tắc để số CPU/RAM hiện ngay.",
-  "- **✦ Nâng cấp Hạn mức Antigravity (`5h · Weekly`):** Mở rộng đường dẫn tự tìm `agy.exe` trên Windows và thêm nút **📋 Copy lệnh cài `agy` CLI (PowerShell)** ngay trong popup chi tiết.",
+  "### ✨ Bản cập nhật v2.6.12: Tự nhận `agy.exe` & parse hạn mức thực, bật/tắt thời tiết cột trái và thẻ thời tiết dưới Lịch",
+  "- **✦ Tự động đọc hạn mức Antigravity thực (`5h · Weekly`):** Tự nhận đường dẫn mặc định `%LOCALAPPDATA%\\agy\\bin\\agy.exe` và đọc chuẩn JSON `groups[].buckets[].window` (`5h` / `weekly`) kèm chi tiết từng nhóm Model (Gemini, Claude/GPT) và số ngày/giờ hồi.",
+  "- **⛅ Bật/tắt thời tiết cột trái Dock:** Thêm công tắc trong **Cài đặt → Thanh Dock** để ẩn/hiện nhiệt độ ở cột trái gọn gàng (tự ẩn pill trái khi tắt hết mục lúc không phát nhạc).",
+  "- **📅 Thẻ thời tiết ngay bên dưới bảng Lịch:** Hiển thị nhiệt độ hiện tại, cao/thấp, độ ẩm và dự báo 4 mốc giờ tiếp theo ngay trong khoảng trống dưới lưới lịch.",
 ].join("\n");
 
 export interface NavGroup {

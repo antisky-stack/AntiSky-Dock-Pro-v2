@@ -232,6 +232,7 @@ export interface DockSettings {
   lastUpdateNotes?: string;
   pro2Bar?: boolean;
   pro2UnifiedBar?: boolean;
+  dockShowWeather?: boolean;
   dockShowSys?: boolean;
   dockShowAgyQuota?: boolean;
   rightActions?: RightActionId[];
@@ -582,6 +583,7 @@ export const DEFAULT_SETTINGS: DockSettings = {
   autoCheckUpdate: true,
   pro2Bar: true,
   pro2UnifiedBar: true,
+  dockShowWeather: true,
   dockShowSys: false,
   dockShowAgyQuota: false,
   rightActions: [...DEFAULT_RIGHT_ACTIONS],

@@ -1129,6 +1129,7 @@ pub struct AntigravityQuotaPayload {
 fn find_agy_cli_candidates() -> Vec<String> {
     let mut out = vec!["agy".to_string()];
     if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        out.push(format!(r"{}\agy\bin\agy.exe", local));
         out.push(format!(r"{}\Programs\Antigravity\agy.exe", local));
         out.push(format!(r"{}\Antigravity\agy.exe", local));
         out.push(format!(r"{}\antigravity-cli\agy.exe", local));
@@ -1163,15 +1164,18 @@ fn parse_agy_usage_json(raw: &str, now_ms: u64) -> Option<AntigravityQuotaPayloa
     let mut weekly_reset: Option<String> = None;
 
     for g in groups {
-        let g_id = g.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        let g_name = g
+            .get("name")
+            .or_else(|| g.get("id"))
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string();
         let g_desc = g
             .get("description")
             .and_then(|x| x.as_str())
-            .unwrap_or(&g_id)
+            .unwrap_or(&g_name)
             .to_string();
-        let g_lower = format!("{} {}", g_id, g_desc).to_lowercase();
-        let is_5h = g_lower.contains("5-hour") || g_lower.contains("5h") || g_lower.contains("five");
-        let is_weekly = g_lower.contains("week");
+        let g_lower = format!("{} {}", g_name, g_desc).to_lowercase();
 
         if let Some(arr) = g.get("buckets").and_then(|b| b.as_array()) {
             for b in arr {
@@ -1181,6 +1185,23 @@ fn parse_agy_usage_json(raw: &str, now_ms: u64) -> Option<AntigravityQuotaPayloa
                     .and_then(|x| x.as_str())
                     .unwrap_or("model")
                     .to_string();
+                let b_name = b
+                    .get("name")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let b_win = b
+                    .get("window")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let combined = format!("{} {} {} {}", b_win, b_id, b_name, g_lower).to_lowercase();
+                let is_5h = b_win.eq_ignore_ascii_case("5h")
+                    || combined.contains("5-hour")
+                    || combined.contains("5h")
+                    || combined.contains("five hour");
+                let is_weekly = b_win.eq_ignore_ascii_case("weekly") || combined.contains("week");
+
                 let frac = b
                     .get("remaining_fraction")
                     .or_else(|| b.get("remainingFraction"))
@@ -1220,9 +1241,24 @@ fn parse_agy_usage_json(raw: &str, now_ms: u64) -> Option<AntigravityQuotaPayloa
                     }
                 }
 
+                let win_tag = if !b_win.is_empty() {
+                    b_win.clone()
+                } else if is_5h {
+                    "5h".to_string()
+                } else if is_weekly {
+                    "weekly".to_string()
+                } else {
+                    String::new()
+                };
+                let display_id = if !g_name.is_empty() {
+                    g_name.clone()
+                } else {
+                    b_id.clone()
+                };
+
                 buckets.push(AgyQuotaBucket {
-                    id: b_id,
-                    group: g_id.clone(),
+                    id: display_id,
+                    group: win_tag,
                     description: g_desc.clone(),
                     remaining_pct: pct,
                     reset_time: reset_clean,

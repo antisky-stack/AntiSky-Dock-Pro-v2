@@ -47,6 +47,14 @@ export function renderHorizTab(S: DockSettings): string {
     ) +
     spTg(
       S,
+      "dockShowWeather",
+      "⛅",
+      "#fbbf24",
+      "Hiện thời tiết ở cột trái Dock",
+      "Bật/tắt nhiệt độ ở cột trái thanh Dock (thời tiết vẫn luôn xem được bên dưới bảng Lịch)"
+    ) +
+    spTg(
+      S,
       "dockShowSys",
       "📊",
       "#38bdf8",

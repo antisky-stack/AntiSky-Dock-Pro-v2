@@ -4281,3 +4281,98 @@
   color: #94a3b8;
   padding: 2px 2px 0;
 }
+
+/* Weather Strip below Calendar Grid */
+.p2-cal-wx {
+  margin-top: auto;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.p2-cal-wx-main {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.p2-cal-wx-ico {
+  font-size: 24px;
+  line-height: 1;
+  flex: none;
+}
+
+.p2-cal-wx-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.p2-cal-wx-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.p2-cal-wx-row b {
+  font-size: 15px;
+  font-weight: 700;
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+}
+
+.p2-cal-wx-row span {
+  font-size: 11px;
+  color: #cbd5e1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.p2-cal-wx-sub {
+  font-size: 10px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.p2-cal-wx-hrs {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+}
+
+.p2-cal-wx-h {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 28px;
+}
+
+.p2-cal-wx-h span {
+  font-size: 9.5px;
+  color: #94a3b8;
+}
+
+.p2-cal-wx-h b {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.p2-cal-wx-h em {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #e2e8f0;
+  font-variant-numeric: tabular-nums;
+}

@@ -133,6 +133,7 @@ export class Pro2Bar {
   private rightActionsSep!: HTMLElement;
   private lastRightActionsSig = "";
   private sysStats: { cpu: number; ram: number } | null = null;
+  private lastLeftWxOn = true;
   private lastLeftSysOn = false;
   private agyQuota: AntigravityQuotaPayload | null = null;
   private lastLeftAgyOn = false;
@@ -796,10 +797,16 @@ export class Pro2Bar {
   }
 
   public refreshLeftPill(): void {
+    const wantWx = this.store.settings.dockShowWeather !== false;
     const wantSys = Boolean(this.store.settings.dockShowSys);
     const wantAgy = Boolean(this.store.settings.dockShowAgyQuota);
     const agyTurnedOn = wantAgy && !this.lastLeftAgyOn;
-    if (wantSys !== this.lastLeftSysOn || wantAgy !== this.lastLeftAgyOn) {
+    if (
+      wantWx !== this.lastLeftWxOn ||
+      wantSys !== this.lastLeftSysOn ||
+      wantAgy !== this.lastLeftAgyOn
+    ) {
+      this.lastLeftWxOn = wantWx;
       this.lastLeftSysOn = wantSys;
       this.lastLeftAgyOn = wantAgy;
       this.renderLeftPill();
@@ -930,29 +937,36 @@ export class Pro2Bar {
   }
 
   private renderLeftPill(): void {
-    const cloudSvg =
-      `<svg class="pro2-wx-svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor">` +
-      `<path d="M18.5 18H7a4.5 4.5 0 0 1-.5-8.97A5.5 5.5 0 0 1 17.2 7.6 4.2 4.2 0 0 1 18.5 18Z"/></svg>`;
-    const wxHtml =
-      `<button type="button" class="pro2-wx-btn" data-p2="weather" title="${esc(this.weather.city)} · ${this.weather.temp}°C ${esc(this.weather.condition)}">` +
-      `${cloudSvg}` +
-      `<span>${this.weather.temp}°C</span>` +
-      `</button>`;
-
+    const wantWx = this.store.settings.dockShowWeather !== false;
     const wantSys = Boolean(this.store.settings.dockShowSys);
     const wantAgy = Boolean(this.store.settings.dockShowAgyQuota);
+    this.lastLeftWxOn = wantWx;
     this.lastLeftSysOn = wantSys;
     this.lastLeftAgyOn = wantAgy;
 
-    const sysHtml = wantSys
-      ? `<span class="pro2-sep"></span>` +
-        `<button type="button" class="pro2-sys-btn" data-p2="taskmgr" title="CPU / RAM · Bấm để mở Task Manager">` +
-        `<span>CPU <b id="p2-sys-cpu">${this.sysStats ? `${this.sysStats.cpu}%` : "—"}</b></span>` +
-        `<span>RAM <b id="p2-sys-ram">${this.sysStats ? `${this.sysStats.ram}%` : "—"}</b></span>` +
-        `</button>`
-      : "";
+    const parts: string[] = [];
 
-    let agyHtml = "";
+    if (wantWx) {
+      const cloudSvg =
+        `<svg class="pro2-wx-svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor">` +
+        `<path d="M18.5 18H7a4.5 4.5 0 0 1-.5-8.97A5.5 5.5 0 0 1 17.2 7.6 4.2 4.2 0 0 1 18.5 18Z"/></svg>`;
+      parts.push(
+        `<button type="button" class="pro2-wx-btn" data-p2="weather" title="${esc(this.weather.city)} · ${this.weather.temp}°C ${esc(this.weather.condition)}">` +
+          `${cloudSvg}` +
+          `<span>${this.weather.temp}°C</span>` +
+          `</button>`
+      );
+    }
+
+    if (wantSys) {
+      parts.push(
+        `<button type="button" class="pro2-sys-btn" data-p2="taskmgr" title="CPU / RAM · Bấm để mở Task Manager">` +
+          `<span>CPU <b id="p2-sys-cpu">${this.sysStats ? `${this.sysStats.cpu}%` : "—"}</b></span>` +
+          `<span>RAM <b id="p2-sys-ram">${this.sysStats ? `${this.sysStats.ram}%` : "—"}</b></span>` +
+          `</button>`
+      );
+    }
+
     if (wantAgy) {
       const merged = mergeWithManualQuota(this.agyQuota);
       const fh = merged.fiveHourPct;
@@ -963,43 +977,45 @@ export class Pro2Bar {
       const wkText = typeof wk === "number" ? `${wk}%` : "—";
       const tip =
         `Antigravity · 5h: ${fhText} (${formatCountdownVi(merged.fiveHourReset)}) · Weekly: ${wkText} (${formatCountdownVi(merged.weeklyReset)}) · Bấm xem chi tiết`;
-      agyHtml =
-        `<span class="pro2-sep"></span>` +
+      parts.push(
         `<button type="button" class="pro2-agy-pill-btn" data-p2="agy-quota" title="${esc(tip)}">` +
-        `<span class="pro2-agy-ic">✦</span>` +
-        `<span>5h <b class="${tone(fh)}">${fhText}</b></span>` +
-        `<span>W <b class="${tone(wk)}">${wkText}</b></span>` +
-        `</button>`;
+          `<span class="pro2-agy-ic">✦</span>` +
+          `<span>5h <b class="${tone(fh)}">${fhText}</b></span>` +
+          `<span>W <b class="${tone(wk)}">${wkText}</b></span>` +
+          `</button>`
+      );
     }
 
     const hasMedia = Boolean(this.media?.hasSession);
-    if (!hasMedia || !this.media) {
-      this.leftPill.innerHTML = wxHtml + sysHtml + agyHtml;
-      this.scheduleHitRegionsSync();
-      return;
+    if (hasMedia && this.media) {
+      const m = this.media;
+      const { src: coverSrc, fallback: coverFallback } = this.resolveMediaCover(m);
+      const artHtml = coverSrc
+        ? `<img class="pro2-media-art" src="${esc(coverSrc)}"${coverFallback ? ` onerror="this.onerror=null;this.src='${esc(coverFallback)}'"` : ""} alt="" />`
+        : `<div class="pro2-media-art"></div>`;
+      parts.push(
+        `<div class="pro2-media-mini">` +
+          `<button type="button" class="pro2-media-info" data-p2="media" title="${esc(m.title)} — ${esc(m.artist)}">` +
+          artHtml +
+          `<div class="pro2-media-txt"><b>${esc(m.title || "Now Playing")}</b><span>${esc(m.artist || m.sourceApp || "Media")}</span></div>` +
+          `</button>` +
+          `<div class="pro2-media-ctl">` +
+          `<button type="button" class="pro2-mbtn" data-p2-media="prev" title="Previous">${MEDIA_SVG.prev}</button>` +
+          `<button type="button" class="pro2-mbtn" data-p2-media="toggle" title="Play / Pause">${m.playing ? MEDIA_SVG.pause : MEDIA_SVG.play}</button>` +
+          `<button type="button" class="pro2-mbtn" data-p2-media="next" title="Next">${MEDIA_SVG.next}</button>` +
+          `</div></div>`
+      );
     }
 
-    const m = this.media;
-    const { src: coverSrc, fallback: coverFallback } = this.resolveMediaCover(m);
-    const artHtml = coverSrc
-      ? `<img class="pro2-media-art" src="${esc(coverSrc)}"${coverFallback ? ` onerror="this.onerror=null;this.src='${esc(coverFallback)}'"` : ""} alt="" />`
-      : `<div class="pro2-media-art"></div>`;
-
-    this.leftPill.innerHTML =
-      wxHtml +
-      sysHtml +
-      agyHtml +
-      `<span class="pro2-sep"></span>` +
-      `<div class="pro2-media-mini">` +
-      `<button type="button" class="pro2-media-info" data-p2="media" title="${esc(m.title)} — ${esc(m.artist)}">` +
-      artHtml +
-      `<div class="pro2-media-txt"><b>${esc(m.title || "Now Playing")}</b><span>${esc(m.artist || m.sourceApp || "Media")}</span></div>` +
-      `</button>` +
-      `<div class="pro2-media-ctl">` +
-      `<button type="button" class="pro2-mbtn" data-p2-media="prev" title="Previous">${MEDIA_SVG.prev}</button>` +
-      `<button type="button" class="pro2-mbtn" data-p2-media="toggle" title="Play / Pause">${m.playing ? MEDIA_SVG.pause : MEDIA_SVG.play}</button>` +
-      `<button type="button" class="pro2-mbtn" data-p2-media="next" title="Next">${MEDIA_SVG.next}</button>` +
-      `</div></div>`;
+    if (parts.length === 0) {
+      this.leftPill.innerHTML = "";
+      this.leftPill.style.visibility = "hidden";
+      this.leftPill.style.pointerEvents = "none";
+    } else {
+      this.leftPill.style.visibility = "";
+      this.leftPill.style.pointerEvents = "";
+      this.leftPill.innerHTML = parts.join(`<span class="pro2-sep"></span>`);
+    }
     this.scheduleHitRegionsSync();
   }
 

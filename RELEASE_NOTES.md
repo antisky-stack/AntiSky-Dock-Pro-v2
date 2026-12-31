@@ -1,8 +1,9 @@
-## ✨ Bản cập nhật v2.6.11: Sửa CPU·RAM không hiện ở Eco/Low-End Mode & thêm nút cài nhanh agy CLI
+## ✨ Bản cập nhật v2.6.12: Tự nhận `agy.exe` & parse hạn mức thực, bật/tắt thời tiết cột trái và thẻ thời tiết dưới Lịch
 
-- **📊 Sửa lỗi `CPU — RAM —` không hiện số trên máy bật Chế độ máy yếu / Eco Mode:**
-  - `workers/mod.rs`: gỡ điều kiện chặn `!is_eco_mode()` ở worker `sysinfo` khi người dùng chủ động bật CPU/RAM (giãn nhịp nhẹ 5s thay vì tắt hẳn).
-  - `commands/dock.rs`: bắn ngay 1 mẫu `sysinfo:sync` tức thì lúc bật công tắc để không phải chờ chu kỳ đầu.
-- **✦ Nâng cấp Hạn mức Antigravity (`5h · Weekly`):**
-  - Mở rộng danh sách đường dẫn tự phát hiện `agy.exe` trên Windows (`%LOCALAPPDATA%`, `%USERPROFILE%\.gemini\antigravity-cli`, `%USERPROFILE%\.agy\bin`, ...).
-  - Thêm nút **📋 Copy lệnh cài `agy` CLI (PowerShell)** ngay trong popup chi tiết khi máy chưa cài `agy` CLI.
+- **✦ Tự động đọc hạn mức Antigravity thực (`5h · Weekly`):**
+  - Tự tìm đúng đường dẫn cài đặt mặc định `%LOCALAPPDATA%\agy\bin\agy.exe` (không cần tự thêm vào PATH Windows).
+  - Cập nhật parser khớp chuẩn JSON thực tế từ `agy usage --json` (`groups[].buckets[].window` là `"5h"` / `"weekly"`) để hiển thị chính xác `%` 5h, Weekly, thời gian hồi và chi tiết từng nhóm Model (Gemini Models, Claude & GPT).
+- **⛅ Bật/tắt thời tiết cột trái Dock (`Cài đặt → Thanh Dock`):**
+  - Thêm công tắc **Hiện thời tiết ở cột trái Dock** (mặc định bật); tự ghép dấu ngăn cách động và tự ẩn pill trái nếu tắt hết các mục khi không phát nhạc.
+- **📅 Thẻ thời tiết ngay bên dưới bảng Lịch:**
+  - Bổ sung thẻ thời tiết kính mờ nằm gọn dưới lưới lịch hiển thị icon, nhiệt độ hiện tại, cao/thấp, độ ẩm và dự báo 4 mốc giờ tiếp theo (tự ẩn nhường chỗ khi mở `+ Quick note`).
