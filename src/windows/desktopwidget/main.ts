@@ -310,7 +310,7 @@ let wakeOverrideUntil = 0;
 
 function isOccludedPaused(): boolean {
   if (gameFullscreen || workstationLocked) return true;
-  if (smartPauseEnabled && hasMaximizedWindow) return true;
+  if (smartPauseEnabled && hasMaximizedWindow && Date.now() >= wakeOverrideUntil) return true;
   // Bypass WebView2's slow 5-10s CalculateNativeWinOcclusion delay right after Settings/maximized apps close
   if (document.hidden && Date.now() >= wakeOverrideUntil) return true;
   return false;
@@ -481,6 +481,7 @@ function showSlideAt(idx: number): void {
       bgVideoEl.muted = videoMuted;
       bgVideoEl.loop = videoLoopsTarget === 0 || playlist.length === 1;
       bgVideoEl.src = item.url;
+      bgVideoEl.load();
       bgVideoEl.classList.add("on");
       if (!isOccludedPaused()) {
         void bgVideoEl.play().catch(() => {});
@@ -677,6 +678,34 @@ async function syncFolderPlaylist(
   syncThemeAutoRotateTimer();
 }
 
+function resolveEffectiveFolderParams(targetTheme: WallTheme): {
+  folder: string;
+  selectedMedia?: string[];
+  excludedMedia?: string[];
+  onlyMappedPaths?: string[];
+} {
+  const s = latestSettings;
+  if (!s) return { folder: "" };
+  const preset = s.desktopWidgetThemePresets?.[targetTheme];
+  const baseFolder =
+    (s.desktopWidgetMediaFolders && s.desktopWidgetMediaFolders[resolvedMonIdx]) ||
+    s.desktopWidgetMediaFolder ||
+    "";
+  const onlyMappedPaths = s.desktopWidgetOnlyMappedMedia
+    ? Object.keys(s.desktopWidgetMediaThemeMap || {})
+    : undefined;
+  // When "Only Mapped Media ★" is enabled, always scan the base folder so no single-theme preset folder hijacks the list
+  const effectiveFolder = onlyMappedPaths?.length
+    ? baseFolder
+    : (preset?.mediaFolder || "").trim() || baseFolder;
+  return {
+    folder: effectiveFolder,
+    selectedMedia: onlyMappedPaths?.length ? undefined : preset?.selectedMedia,
+    excludedMedia: s.desktopWidgetExcludedMedia,
+    onlyMappedPaths,
+  };
+}
+
 function applyEffectiveThemeParams(targetTheme: WallTheme, syncPlaylist = true): void {
   const s = latestSettings;
   if (!s) return;
@@ -705,24 +734,8 @@ function applyEffectiveThemeParams(targetTheme: WallTheme, syncPlaylist = true):
   root.style.setProperty("--dw-off-y", `${(widgetPosOffY * 100).toFixed(1)}vh`);
 
   if (syncPlaylist) {
-    const baseFolder =
-      (s.desktopWidgetMediaFolders && s.desktopWidgetMediaFolders[resolvedMonIdx]) ||
-      s.desktopWidgetMediaFolder ||
-      "";
-    const onlyMappedPaths = s.desktopWidgetOnlyMappedMedia
-      ? Object.keys(s.desktopWidgetMediaThemeMap || {})
-      : undefined;
-    // When "Only Mapped Media ★" is enabled, always scan the base folder so no single-theme preset folder hijacks the list
-    const effectiveFolder = onlyMappedPaths?.length
-      ? baseFolder
-      : (preset?.mediaFolder || "").trim() || baseFolder;
-    void syncFolderPlaylist(
-      effectiveFolder,
-      false,
-      onlyMappedPaths?.length ? undefined : preset?.selectedMedia,
-      s.desktopWidgetExcludedMedia,
-      onlyMappedPaths
-    );
+    const fp = resolveEffectiveFolderParams(targetTheme);
+    void syncFolderPlaylist(fp.folder, false, fp.selectedMedia, fp.excludedMedia, fp.onlyMappedPaths);
   }
 }
 let lastFrameAt = 0;
@@ -1432,10 +1445,20 @@ void listenAudioSpectrum((bars) => {
   rawAudioLevel = Math.min(1, avg * 1.45);
 });
 
-void safeListen("desktopwidget:refresh-wallpaper", () => {
+void safeListen<{ folder?: string; monIdx?: number }>("desktopwidget:refresh-wallpaper", (payload) => {
+  wakeOverrideUntil = Date.now() + 8_000;
+  updatePauseState();
   ensureWallpaperLoaded(true);
-  if (mediaMode === "folder" && activeFolderPath) {
-    void syncFolderPlaylist(activeFolderPath, true);
+  if (mediaMode === "folder") {
+    const fp = resolveEffectiveFolderParams(theme);
+    const overrideFolder =
+      payload?.folder && (payload.monIdx === undefined || payload.monIdx === resolvedMonIdx)
+        ? payload.folder.trim()
+        : "";
+    const targetFolder = overrideFolder || fp.folder || activeFolderPath;
+    if (targetFolder) {
+      void syncFolderPlaylist(targetFolder, true, fp.selectedMedia, fp.excludedMedia, fp.onlyMappedPaths);
+    }
   }
   window.setTimeout(() => void refreshWallpaperContrast(), 300);
 });
@@ -1446,6 +1469,16 @@ void safeListen("system:wallpaper-changed", () => {
 });
 
 void safeListen("desktopwidget:next-slide", () => {
+  wakeOverrideUntil = Date.now() + 8_000;
+  updatePauseState();
+  if (mediaMode === "folder" && playlist.length === 0) {
+    const fp = resolveEffectiveFolderParams(theme);
+    const targetFolder = fp.folder || activeFolderPath;
+    if (targetFolder) {
+      void syncFolderPlaylist(targetFolder, true, fp.selectedMedia, fp.excludedMedia, fp.onlyMappedPaths);
+      return;
+    }
+  }
   advanceSlide(true);
 });
 

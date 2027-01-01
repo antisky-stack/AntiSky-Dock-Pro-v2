@@ -1,7 +1,8 @@
-## ✨ Bản cập nhật v2.6.16: Tùy chọn chỉ thu màn hình chứa Dock khi dùng đa màn hình
+## ✨ Bản cập nhật v2.6.17: Sửa cập nhật thư mục ảnh nền Widget & điều khiển Slider
 
-- **Bấm khoảng trống Dock chỉ thu màn hình chứa Dock (`showDesktopDockMonitorOnly`):**
-  - Thêm công tắc mới trong **Cài đặt → Hệ thống & Game → Thanh Taskbar Windows**.
-  - Khi bật, bấm vào khoảng trống trên thanh Dock sẽ chỉ thu gọn và mở lại các cửa sổ nằm trên màn hình chứa Dock (màn 1), giữ nguyên 100% các cửa sổ đang mở ở màn hình 2 / màn hình phụ.
-- **Lọc cửa sổ theo `HMONITOR` native (`system.rs`):**
-  - Sử dụng `MonitorFromPoint` kết hợp `MonitorFromWindow` ở tầng Win32, đảm bảo nhận diện chính xác màn hình chứa Dock ngay cả khi hai màn hình khác độ phân giải hoặc khác mức scaling DPI.
+- **Chọn thư mục Ảnh + Video mới có hiệu lực ngay lập tức:**
+  - Tự động xóa `mediaFolder` và `selectedMedia` cũ trong preset của mẫu đồng hồ hiện tại khi người dùng bấm **Chọn** thư mục mới, tránh bị preset cũ giữ lại thư mục trước đó.
+  - Gửi kèm đường dẫn thư mục mới và lệnh làm mới trực tiếp sang cửa sổ `desktopwidget`.
+- **Sửa nút `⏭️ Chuyển tiếp` & `🔄 Quét lại` trong Điều khiển Slider:**
+  - `🔄 Quét lại` nay đọc lại đúng thư mục mới nhất từ cấu hình hiện tại (thay vì đường dẫn cũ lưu trong bộ nhớ) và áp dụng đầy đủ bộ lọc.
+  - Tạm đánh thức Smart Pause 8 giây + gọi `bgVideoEl.load()` khi chuyển slide thủ công để ảnh/video nền cập nhật ngay lập tức kể cả khi có cửa sổ phóng to phía sau Cài đặt, đồng thời hiển thị toast xác nhận.

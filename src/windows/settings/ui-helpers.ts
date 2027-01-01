@@ -11,12 +11,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.6.16";
+export const APP_VERSION = "2.6.17";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### Bản cập nhật v2.6.16: Tùy chọn bấm khoảng trống Dock chỉ thu màn hình chứa Dock (hỗ trợ đa màn hình)",
-  "- **Thu gọn riêng màn hình chứa Dock (`showDesktopDockMonitorOnly`):** Thêm công tắc trong **Cài đặt → Hệ thống & Game → Thanh Taskbar Windows** cho phép bấm khoảng trống trên thanh Dock chỉ thu/mở lại các cửa sổ ở màn hình 1 (màn chứa Dock), giữ nguyên toàn bộ cửa sổ đang mở ở màn hình phụ.",
-  "- **Lọc cửa sổ chuẩn theo `HMONITOR` Win32 (`system.rs`):** Dùng `MonitorFromPoint` + `MonitorFromWindow` đảm bảo hoạt động chính xác mọi bố cục đa màn hình và tỷ lệ DPI khác nhau.",
+  "### Bản cập nhật v2.6.17: Sửa đổi thư mục ảnh nền Widget & nút Chuyển tiếp / Quét lại Slider",
+  "- **Cập nhật thư mục Ảnh + Video ăn ngay (`settings/main.ts` & `desktopwidget/main.ts`):** Tự xóa `preset.mediaFolder`/`selectedMedia` cũ của mẫu đồng hồ đang chọn khi bạn chọn thư mục mới, tránh bị thư mục cũ ghi đè.",
+  "- **Sửa nút `⏭️ Chuyển tiếp` & `🔄 Quét lại` Slider:** Lấy lại đúng thư mục mới nhất từ cài đặt, tạm đánh thức Smart Pause 8 giây kèm `bgVideoEl.load()` để ảnh/video nền chuyển ngay cả khi đang mở cửa sổ phóng to phía sau Cài đặt, kèm thông báo xác nhận.",
 ].join("\n");
 
 export interface NavGroup {

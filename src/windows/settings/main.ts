@@ -1228,14 +1228,30 @@ cd.addEventListener("click", (e) => {
     void pickWallpaperFolder().then((folder) => {
       if (!folder) return;
       const nextMap: Record<number, string> = { ...(S.desktopWidgetMediaFolders || {}), [monIdx]: folder };
+      // Clear stale per-theme preset mediaFolder/selectedMedia on the active theme so the newly chosen
+      // folder takes effect immediately instead of being hijacked by an old preset folder!
+      const curTh = S.desktopWidgetTheme || "aurora";
+      let nextPresets = S.desktopWidgetThemePresets;
+      if (nextPresets && nextPresets[curTh]) {
+        const cleaned = { ...nextPresets[curTh] };
+        delete cleaned.mediaFolder;
+        delete cleaned.selectedMedia;
+        nextPresets = { ...nextPresets, [curTh]: cleaned };
+      }
       const patch: Partial<DockSettings> = {
         desktopWidgetMediaMode: "folder",
         desktopWidgetMediaFolders: nextMap,
         ...(monIdx === 0 || !S.desktopWidgetMediaFolder ? { desktopWidgetMediaFolder: folder } : {}),
+        ...(nextPresets ? { desktopWidgetThemePresets: nextPresets } : {}),
       };
       Object.assign(S, patch);
       drawS();
       void safeEmit("settings:update", patch);
+      window.setTimeout(() => {
+        void safeEmit("desktopwidget:wake", {});
+        void safeEmit("desktopwidget:refresh-wallpaper", { folder, monIdx });
+      }, 120);
+      showSettingsToast("📂 Đã cập nhật thư mục nền", folder.length > 44 ? `…${folder.slice(-42)}` : folder);
     });
     return;
   }
@@ -1279,7 +1295,9 @@ cd.addEventListener("click", (e) => {
       );
       return;
     }
+    void safeEmit("desktopwidget:wake", {});
     void safeEmit("desktopwidget:next-slide", {});
+    showSettingsToast("⏭️ Đã chuyển sang ảnh / video tiếp theo", "Widget Desktop đang cập nhật nền mới");
     return;
   }
   if (t.dataset.dwSpause) {
@@ -1343,7 +1361,9 @@ cd.addEventListener("click", (e) => {
     return;
   }
   if (t.dataset.dwRefreshWp) {
+    void safeEmit("desktopwidget:wake", {});
     void safeEmit("desktopwidget:refresh-wallpaper", {});
+    showSettingsToast("🔄 Đang quét lại nền & thư mục", "Đã gửi lệnh làm mới tới Widget Desktop");
     return;
   }
   if (t.dataset.dwOpenWstudio) {
