@@ -828,15 +828,19 @@ pub async fn get_bluetooth_batteries() -> Vec<win::bt_battery::BluetoothBatteryI
 /// - If any normal visible app/browser is open: minimizes them cleanly (without Win+D flashing Desktop Widget!)
 ///   and remembers them with the foreground app on top.
 /// - If already on Desktop: restores the exact previously minimized app(s) and focuses the last active one!
+/// - When `dock_monitor_only` is true, only minimizes/restores windows on the Dock's monitor (leaving other monitors untouched).
 #[tauri::command]
-pub fn toggle_show_desktop_smart(app: AppHandle) -> String {
+pub fn toggle_show_desktop_smart(app: AppHandle, dock_monitor_only: Option<bool>) -> String {
     #[cfg(target_os = "windows")]
     {
         use std::sync::{Mutex, OnceLock};
         use tauri::Emitter;
         use windows::core::w;
-        use windows::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
+        use windows::Win32::Foundation::{BOOL, HWND, LPARAM, POINT, RECT};
         use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+        use windows::Win32::Graphics::Gdi::{
+            MonitorFromPoint, MonitorFromWindow, HMONITOR, MONITOR_DEFAULTTONEAREST,
+        };
         use windows::Win32::UI::WindowsAndMessaging::{
             EnumWindows, FindWindowExW, GetClassNameW, GetForegroundWindow, GetWindowLongW,
             GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible,
@@ -847,9 +851,28 @@ pub fn toggle_show_desktop_smart(app: AppHandle) -> String {
         static SAVED_HWNDS: OnceLock<Mutex<Vec<isize>>> = OnceLock::new();
         let store = SAVED_HWNDS.get_or_init(|| Mutex::new(Vec::new()));
 
+        let target_monitor: Option<HMONITOR> = if dock_monitor_only.unwrap_or(false) {
+            let mon_idx = crate::core::state::ACTIVE_MONITOR_IDX
+                .load(std::sync::atomic::Ordering::SeqCst);
+            let m = crate::core::window_manager::get_monitor_metrics_by_index(&app, mon_idx);
+            let hmon = unsafe {
+                MonitorFromPoint(
+                    POINT {
+                        x: m.x + m.w / 2,
+                        y: m.y + m.h / 2,
+                    },
+                    MONITOR_DEFAULTTONEAREST,
+                )
+            };
+            if hmon.0.is_null() { None } else { Some(hmon) }
+        } else {
+            None
+        };
+
         struct Ctx {
             self_pid: u32,
             fg_hwnd: isize,
+            target_monitor: Option<HMONITOR>,
             list: Vec<isize>,
         }
 
@@ -907,6 +930,12 @@ pub fn toggle_show_desktop_smart(app: AppHandle) -> String {
                 && (rc.right - rc.left) > 120
                 && (rc.bottom - rc.top) > 80
             {
+                if let Some(target_hmon) = ctx.target_monitor {
+                    let win_hmon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+                    if win_hmon != target_hmon {
+                        return BOOL(1);
+                    }
+                }
                 ctx.list.push(hwnd.0 as isize);
             }
             BOOL(1)
@@ -916,6 +945,7 @@ pub fn toggle_show_desktop_smart(app: AppHandle) -> String {
         let mut ctx = Ctx {
             self_pid: std::process::id(),
             fg_hwnd: fg,
+            target_monitor,
             list: Vec::new(),
         };
         unsafe {
@@ -971,7 +1001,7 @@ pub fn toggle_show_desktop_smart(app: AppHandle) -> String {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = app;
+        let _ = (app, dock_monitor_only);
         "noop".to_string()
     }
 }

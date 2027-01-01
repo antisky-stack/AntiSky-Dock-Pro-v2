@@ -1499,7 +1499,7 @@ export class Pro2Bar {
         this.closeActivePopup();
         return;
       }
-      void toggleShowDesktopSmart();
+      void toggleShowDesktopSmart(Boolean(this.store.settings.showDesktopDockMonitorOnly));
     });
 
     // Scroll wheel on empty Dock bar space cycles through open windows like Alt+Tab!

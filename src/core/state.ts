@@ -226,6 +226,7 @@ export interface DockSettings {
   replaceTaskbar: boolean;
   pinnedBar: boolean;
   autoHideFullscreen: boolean;
+  showDesktopDockMonitorOnly?: boolean;
   autoHideOnSwitch: boolean;
   autoCheckUpdate: boolean;
   lastSeenVersion?: string;
@@ -579,6 +580,7 @@ export const DEFAULT_SETTINGS: DockSettings = {
   replaceTaskbar: false,
   pinnedBar: false,
   autoHideFullscreen: true,
+  showDesktopDockMonitorOnly: false,
   autoHideOnSwitch: false,
   autoCheckUpdate: true,
   pro2Bar: true,

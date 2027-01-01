@@ -737,8 +737,8 @@ export function getBluetoothBatteries(): Promise<BluetoothBatteryItem[]> {
   return safeInvoke<BluetoothBatteryItem[]>("get_bluetooth_batteries").then((v) => v ?? []);
 }
 
-export function toggleShowDesktopSmart(): Promise<string> {
-  return safeInvoke<string>("toggle_show_desktop_smart").then((v) => v ?? "noop");
+export function toggleShowDesktopSmart(dockMonitorOnly = false): Promise<string> {
+  return safeInvoke<string>("toggle_show_desktop_smart", { dockMonitorOnly }).then((v) => v ?? "noop");
 }
 
 export function cycleOpenWindows(direction: number): Promise<boolean> {

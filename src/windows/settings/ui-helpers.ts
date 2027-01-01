@@ -11,12 +11,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.6.15";
+export const APP_VERSION = "2.6.16";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### Bản cập nhật v2.6.15: Bộ icon Gradient Luminous (#7) chuẩn Liquid Glass cho toàn bộ Cài đặt",
-  "- **Bộ icon SVG Gradient Luminous:** Nâng cấp toàn bộ icon Sidebar, sub-tab và các dòng cài đặt sang phong cách chuyển sắc ánh kính Cyan→Sky (`#agGlow`) với nền mờ translucent, tự động đảo tương phản tối trên nút đang chọn.",
-  "- **Thay sạch emoji thô trong các nút bấm:** Thay đồng bộ cho `Live · Wallpaper · Solid`, `Kiểm tra`, `Cập nhật`, `GitHub`, `Xuất/Nhập file`, `Log`, `Reset`, `Gửi thử`, `Kiểm tra API` và `Lưu Gemini`.",
+  "### Bản cập nhật v2.6.16: Tùy chọn bấm khoảng trống Dock chỉ thu màn hình chứa Dock (hỗ trợ đa màn hình)",
+  "- **Thu gọn riêng màn hình chứa Dock (`showDesktopDockMonitorOnly`):** Thêm công tắc trong **Cài đặt → Hệ thống & Game → Thanh Taskbar Windows** cho phép bấm khoảng trống trên thanh Dock chỉ thu/mở lại các cửa sổ ở màn hình 1 (màn chứa Dock), giữ nguyên toàn bộ cửa sổ đang mở ở màn hình phụ.",
+  "- **Lọc cửa sổ chuẩn theo `HMONITOR` Win32 (`system.rs`):** Dùng `MonitorFromPoint` + `MonitorFromWindow` đảm bảo hoạt động chính xác mọi bố cục đa màn hình và tỷ lệ DPI khác nhau.",
 ].join("\n");
 
 export interface NavGroup {

@@ -17,6 +17,14 @@ export function renderSystemTab(ctx: SystemTabContext): string {
     `<section class="sp-card"><h3>Thanh Taskbar Windows</h3>` +
     spTg(S, "replaceTaskbar", "🖥️", "#4cc2ff", "Thay thế hoàn toàn", "Ẩn Taskbar + giữ chỗ AppBar") +
     spTg(S, "autoHideFullscreen", "🎮", "#4ade80", "Tự ẩn dock khi chơi game / xem phim") +
+    spTg(
+      S,
+      "showDesktopDockMonitorOnly",
+      "🖥️",
+      "#38bdf8",
+      "Bấm khoảng trống Dock chỉ thu màn hình chứa Dock",
+      "Khi dùng 2 màn hình, giữ nguyên cửa sổ đang mở ở màn hình phụ"
+    ) +
     spRow("🛡️", "#ff7070", "Phím cứu hộ", `<kbd>Ctrl+Alt+Shift+T</kbd>`, `<button class="sb" data-rtb="1">↻ Khôi phục Taskbar</button>`) +
     `</section>` +
     `<section class="sp-card"><h3>1-Click & tiện ích nhanh</h3><div class="sp-qts sp-qts-4">` +
