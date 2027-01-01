@@ -858,9 +858,12 @@ pub fn sync_desktop_widget(
 /// - Fallback: if `WorkerW` is unavailable, uses strict NO-`HWND_TOPMOST` Rainmeter anchoring.
 #[cfg(target_os = "windows")]
 pub fn keep_desktop_widget_visible_on_desktop(app: &AppHandle) {
+    use windows::core::w;
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetParent, IsIconic, IsWindow, IsWindowVisible, ShowWindow, SW_RESTORE, SW_SHOWNOACTIVATE,
+        FindWindowExW, GetClassNameW, GetParent, GetWindow, IsIconic, IsWindow, IsWindowVisible,
+        SetWindowPos, ShowWindow, GW_HWNDPREV, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_RESTORE,
+        SW_SHOWNOACTIVATE,
     };
 
     if !crate::core::state::DESKTOP_WIDGET_ON.load(Ordering::SeqCst)
@@ -882,12 +885,47 @@ pub fn keep_desktop_widget_visible_on_desktop(app: &AppHandle) {
         };
         let dw_hwnd = HWND(raw.0);
         unsafe {
-            // Fast path: already embedded inside a live WorkerW/Progman and visible -> 0 work!
+            // Fast path: already embedded inside a live WorkerW/Progman and visible.
+            // CRITICAL (Win11 24H2+ Slideshow fix): When Windows Desktop Slideshow switches
+            // wallpapers, Explorer raises its child `WorkerW` directly below `SHELLDLL_DefView`,
+            // burying our widget behind `WorkerW` (making it 100% invisible!). Check if any
+            // `WorkerW` sibling jumped above `dw_hwnd` and re-anchor right below `SHELLDLL_DefView`.
             if let Ok(parent) = GetParent(dw_hwnd) {
                 if !parent.0.is_null()
                     && IsWindow(parent).as_bool()
                     && IsWindowVisible(dw_hwnd).as_bool()
                 {
+                    if let Ok(def_view) = FindWindowExW(parent, None, w!("SHELLDLL_DefView"), None)
+                    {
+                        if !def_view.0.is_null() {
+                            let mut buried_under_workerw = false;
+                            let mut prev = GetWindow(dw_hwnd, GW_HWNDPREV).unwrap_or_default();
+                            let mut hops = 0;
+                            while !prev.0.is_null() && prev != def_view && hops < 16 {
+                                let mut cls_buf = [0u16; 64];
+                                let len = GetClassNameW(prev, &mut cls_buf);
+                                if len > 0
+                                    && String::from_utf16_lossy(&cls_buf[..len as usize]) == "WorkerW"
+                                {
+                                    buried_under_workerw = true;
+                                    break;
+                                }
+                                prev = GetWindow(prev, GW_HWNDPREV).unwrap_or_default();
+                                hops += 1;
+                            }
+                            if buried_under_workerw {
+                                let _ = SetWindowPos(
+                                    dw_hwnd,
+                                    def_view,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                                );
+                            }
+                        }
+                    }
                     continue;
                 }
             }

@@ -11,12 +11,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.6.17";
+export const APP_VERSION = "2.6.18";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### Bản cập nhật v2.6.17: Sửa đổi thư mục ảnh nền Widget & nút Chuyển tiếp / Quét lại Slider",
-  "- **Cập nhật thư mục Ảnh + Video ăn ngay (`settings/main.ts` & `desktopwidget/main.ts`):** Tự xóa `preset.mediaFolder`/`selectedMedia` cũ của mẫu đồng hồ đang chọn khi bạn chọn thư mục mới, tránh bị thư mục cũ ghi đè.",
-  "- **Sửa nút `⏭️ Chuyển tiếp` & `🔄 Quét lại` Slider:** Lấy lại đúng thư mục mới nhất từ cài đặt, tạm đánh thức Smart Pause 8 giây kèm `bgVideoEl.load()` để ảnh/video nền chuyển ngay cả khi đang mở cửa sổ phóng to phía sau Cài đặt, kèm thông báo xác nhận.",
+  "### Bản cập nhật v2.6.18: Sửa lỗi Windows Slideshow (WorkerW) đè che mất Widget Desktop trên Win 11 24H2+",
+  "- **Chống `WorkerW` đè lên Widget Desktop (`desktop_widget.rs`):** Tự động phát hiện mỗi khi Windows Desktop Slideshow nâng lớp `WorkerW` lên trên `antiSky Desktop Widget` bên trong `Progman` và kéo Widget trở lại ngay dưới `SHELLDLL_DefView`, giúp thư mục ảnh/video & các nút Slider luôn hiển thị đúng.",
+  "- **Bổ sung quyền đa màn hình (`capabilities/default.json`):** Cấp đủ quyền capability cho các cửa sổ `desktopwidget-1` → `desktopwidget-5` khi bật Widget trên nhiều màn hình.",
 ].join("\n");
 
 export interface NavGroup {
