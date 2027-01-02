@@ -11,13 +11,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.6.19";
+export const APP_VERSION = "2.6.20";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### Bản cập nhật v2.6.19: Sửa triệt để lỗi không load được thư mục hình nền mới",
-  "- **URL media theo ID (`antiskymedia.localhost/item/<id>`):** Loại bỏ hoàn toàn lỗi mã hóa đường dẫn tiếng Việt/dấu cách và lỗi `403` khi đổi sang thư mục hình nền mới.",
-  "- **Chọn thư mục STA thuần & quét đệ quy thư mục con:** Chạy `IFileOpenDialog` trên luồng STA riêng, quét cả thư mục con (tối đa 3 cấp, 500 file), thêm `.jfif`, `.avif`, `.mkv` và đầy đủ MIME type.",
-  "- **Nạp ngay lập tức khi đổi thư mục:** Xóa preset cũ trên mọi theme, tự bật chế độ thư mục (`forceFolderMode: true`) và báo toast số lượng ảnh/video tìm thấy.",
+  "### Bản cập nhật v2.6.20: Sửa lỗi Widget Desktop bị tàng hình (alpha=0) trên Windows 11 24H2+",
+  "- **Khởi tạo `SetLayeredWindowAttributes(..., 255, LWA_ALPHA)` cho `Progman` 24H2+ (`desktop_widget.rs`):** Trên Windows 11 24H2+ (`Progman` dùng `WS_EX_NOREDIRECTIONBITMAP`), cửa sổ con có `WS_EX_LAYERED` chưa gọi `LWA_ALPHA` sẽ bị DWM vẽ ở `alpha = 0` (tàng hình 100%). Nay khởi tạo chuẩn y hệt `SHELLDLL_DefView` và tự phục hồi nếu bị reset.",
+  "- **An toàn 100% cho Windows 10 / Win 11 23H2:** Chỉ áp dụng khi nhúng vào `Progman` có `WS_EX_NOREDIRECTIONBITMAP`, giữ nguyên cơ chế `ClassicWorkerW` trên Win 10.",
 ].join("\n");
 
 export interface NavGroup {

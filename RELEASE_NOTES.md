@@ -1,9 +1,7 @@
-## Bản cập nhật v2.6.19: Sửa triệt để lỗi không load được thư mục hình nền mới
+## ✨ Bản cập nhật v2.6.20: Sửa lỗi Widget Desktop tàng hình trên Windows 11 24H2+
 
-- **Chuyển protocol `antiskymedia` sang URL theo ID (`http://antiskymedia.localhost/item/<id>`):**
-  - Loại bỏ hoàn toàn lỗi mã hóa đường dẫn Windows (dấu cách, tiếng Việt, ký tự đặc biệt) và lỗi `403 Forbidden` do lệch `canonicalize` trên symlink / OneDrive khi đổi sang thư mục mới.
-- **Sửa luồng chọn thư mục `pick_wallpaper_folder` & quét thư mục đệ quy:**
-  - Chạy `IFileOpenDialog` trên `std::thread` STA riêng biệt để không bao giờ xung đột COM MTA/STA với luồng nền.
-  - Quét đệ quy cả thư mục con (tối đa 3 cấp, 500 file), bổ sung định dạng `.jfif`, `.avif`, `.mkv` và đầy đủ MIME type (`bmp`, `jfif`, `avif`, `m4v`, `mkv`).
-- **Đồng bộ ngay lập tức khi chọn thư mục mới:**
-  - Tự động xóa `mediaFolder`/`selectedMedia` cũ trên toàn bộ các theme preset, tự bật `desktopWidget` + chế độ `folder`, hiện toast báo chính xác số ảnh/video quét được và ép `desktopwidget` nạp ngay lập tức (`forceFolderMode: true`).
+- **Sửa lỗi `WS_EX_LAYERED` có `alpha = 0` khi nhúng Widget vào `Progman` trên Windows 11 24H2+ (`desktop_widget.rs`):**
+  - Trên Windows 11 24H2+, `Progman` mang cờ `WS_EX_NOREDIRECTIONBITMAP`. Khi `antiSky Desktop Widget` (có `WS_EX_LAYERED`) được `SetParent` làm cửa sổ con của `Progman` mà chưa khởi tạo `SetLayeredWindowAttributes(..., 255, LWA_ALPHA)`, DWM giữ độ mờ ở `0` khiến Widget bật lên nhưng hoàn toàn tàng hình.
+  - Đã bổ sung khởi tạo `LWA_ALPHA = 255` (đồng bộ chuẩn với `SHELLDLL_DefView`) và tự động phục hồi trong `keep_desktop_widget_visible_on_desktop`.
+- **Không xung đột với Windows 10 / Win 11 23H2:**
+  - Chỉ áp dụng cho chế độ `Progman24H2` (`WS_EX_NOREDIRECTIONBITMAP`), giữ nguyên cơ chế `ClassicWorkerW` trên các bản Windows cũ hơn.

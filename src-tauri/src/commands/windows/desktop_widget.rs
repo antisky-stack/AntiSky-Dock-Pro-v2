@@ -480,24 +480,30 @@ unsafe fn embed_desktop_widget_in_wallpaper(
     mon_w: i32,
     mon_h: i32,
 ) -> bool {
-    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Foundation::{COLORREF, POINT};
     use windows::Win32::Graphics::Gdi::ScreenToClient;
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetParent, GetWindowLongW, SetParent, SetWindowLongW, SetWindowPos, GWL_EXSTYLE, GWL_STYLE,
-        HWND_NOTOPMOST, HWND_TOP, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SWP_SHOWWINDOW, WS_CHILD, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-        WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+        GetParent, GetWindowLongW, SetLayeredWindowAttributes, SetParent, SetWindowLongW,
+        SetWindowPos, GWL_EXSTYLE, GWL_STYLE, HWND_NOTOPMOST, HWND_TOP, LWA_ALPHA,
+        SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, WS_CHILD,
+        WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+        WS_EX_TRANSPARENT, WS_POPUP,
     };
 
     let Some(host) = find_or_spawn_wallpaper_host() else {
         return false;
     };
+    let is_progman_24h2 = matches!(host, WallpaperHost::Progman24H2 { .. });
     let (target_parent, insert_after) = match host {
         WallpaperHost::ClassicWorkerW(ww) => (ww, HWND_TOP),
         WallpaperHost::Progman24H2 { progman, def_view } => (progman, def_view),
     };
 
-    // Never allow WS_EX_TOPMOST or WS_EX_APPWINDOW on a desktop wallpaper child
+    // Never allow WS_EX_TOPMOST or WS_EX_APPWINDOW on a desktop wallpaper child.
+    // On Win11 24H2+ (Progman has WS_EX_NOREDIRECTIONBITMAP), a WS_CHILD window with
+    // WS_EX_LAYERED MUST have SetLayeredWindowAttributes(..., 255, LWA_ALPHA) initialized
+    // (matching SHELLDLL_DefView), otherwise DWM composites it at alpha=0 (100% invisible!).
+    // Leave Win10 / 23H2 ClassicWorkerW untouched to avoid altering classic DWM transparency.
     let ex = GetWindowLongW(dw_hwnd, GWL_EXSTYLE) as u32;
     if (ex & WS_EX_TOPMOST.0) != 0 {
         let _ = SetWindowPos(
@@ -510,10 +516,17 @@ unsafe fn embed_desktop_widget_in_wallpaper(
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
         );
     }
-    let want_ex = (ex | WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TRANSPARENT.0)
+    let want_ex = (ex
+        | WS_EX_NOACTIVATE.0
+        | WS_EX_TOOLWINDOW.0
+        | WS_EX_TRANSPARENT.0
+        | if is_progman_24h2 { WS_EX_LAYERED.0 } else { 0 })
         & !(WS_EX_APPWINDOW.0 | WS_EX_TOPMOST.0);
     if want_ex != ex {
         let _ = SetWindowLongW(dw_hwnd, GWL_EXSTYLE, want_ex as i32);
+    }
+    if is_progman_24h2 {
+        let _ = SetLayeredWindowAttributes(dw_hwnd, COLORREF(0), 255, LWA_ALPHA);
     }
 
     // Per MSDN SetParent docs: clear WS_POPUP and set WS_CHILD before calling SetParent
@@ -544,6 +557,9 @@ unsafe fn embed_desktop_widget_in_wallpaper(
         mon_h,
         SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW,
     );
+    if is_progman_24h2 {
+        let _ = SetLayeredWindowAttributes(dw_hwnd, COLORREF(0), 255, LWA_ALPHA);
+    }
     true
 }
 
@@ -921,11 +937,13 @@ pub fn sync_desktop_widget(
 #[cfg(target_os = "windows")]
 pub fn keep_desktop_widget_visible_on_desktop(app: &AppHandle) {
     use windows::core::w;
-    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Foundation::{COLORREF, HWND};
     use windows::Win32::UI::WindowsAndMessaging::{
-        FindWindowExW, GetClassNameW, GetParent, GetWindow, IsIconic, IsWindow, IsWindowVisible,
-        SetWindowPos, ShowWindow, GW_HWNDPREV, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_RESTORE,
-        SW_SHOWNOACTIVATE,
+        FindWindowExW, GetClassNameW, GetLayeredWindowAttributes, GetParent, GetWindow,
+        GetWindowLongW, IsIconic, IsWindow, IsWindowVisible, SetLayeredWindowAttributes,
+        SetWindowPos, ShowWindow, GWL_EXSTYLE, GW_HWNDPREV, LAYERED_WINDOW_ATTRIBUTES_FLAGS,
+        LWA_ALPHA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_RESTORE, SW_SHOWNOACTIVATE,
+        WS_EX_LAYERED,
     };
 
     if !crate::core::state::DESKTOP_WIDGET_ON.load(Ordering::SeqCst)
@@ -957,6 +975,23 @@ pub fn keep_desktop_widget_visible_on_desktop(app: &AppHandle) {
                     && IsWindow(parent).as_bool()
                     && IsWindowVisible(dw_hwnd).as_bool()
                 {
+                    let parent_ex = GetWindowLongW(parent, GWL_EXSTYLE) as u32;
+                    let ex = GetWindowLongW(dw_hwnd, GWL_EXSTYLE) as u32;
+                    // Only initialize LWA_ALPHA on Win11 24H2+ (parent has WS_EX_NOREDIRECTIONBITMAP = 0x00200000)
+                    if (parent_ex & 0x0020_0000) != 0 && (ex & WS_EX_LAYERED.0) != 0 {
+                        let mut alpha: u8 = 0;
+                        let mut flags = LAYERED_WINDOW_ATTRIBUTES_FLAGS(0);
+                        let ok = GetLayeredWindowAttributes(
+                            dw_hwnd,
+                            None,
+                            Some(&mut alpha),
+                            Some(&mut flags),
+                        )
+                        .is_ok();
+                        if !ok || alpha != 255 || (flags.0 & LWA_ALPHA.0) == 0 {
+                            let _ = SetLayeredWindowAttributes(dw_hwnd, COLORREF(0), 255, LWA_ALPHA);
+                        }
+                    }
                     if let Ok(def_view) = FindWindowExW(parent, None, w!("SHELLDLL_DefView"), None)
                     {
                         if !def_view.0.is_null() {
