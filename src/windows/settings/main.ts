@@ -36,6 +36,7 @@ import {
   isTauri,
   listInstalledApps,
   listMonitors,
+  listWallpaperFolderMedia,
   loadAppState,
   openLogsFolder,
   pickWallpaperFolder,
@@ -1225,20 +1226,25 @@ cd.addEventListener("click", (e) => {
   }
   if (t.dataset.dwPickDir !== undefined) {
     const monIdx = Number(t.dataset.dwPickDir) || 0;
-    void pickWallpaperFolder().then((folder) => {
+    void pickWallpaperFolder().then(async (folder) => {
       if (!folder) return;
       const nextMap: Record<number, string> = { ...(S.desktopWidgetMediaFolders || {}), [monIdx]: folder };
-      // Clear stale per-theme preset mediaFolder/selectedMedia on the active theme so the newly chosen
-      // folder takes effect immediately instead of being hijacked by an old preset folder!
-      const curTh = S.desktopWidgetTheme || "aurora";
+      // Clear stale per-theme preset mediaFolder/selectedMedia across ALL themes so auto-rotate
+      // or another theme's old preset NEVER hijacks the newly chosen folder!
       let nextPresets = S.desktopWidgetThemePresets;
-      if (nextPresets && nextPresets[curTh]) {
-        const cleaned = { ...nextPresets[curTh] };
-        delete cleaned.mediaFolder;
-        delete cleaned.selectedMedia;
-        nextPresets = { ...nextPresets, [curTh]: cleaned };
+      if (nextPresets) {
+        const rebuilt: NonNullable<DockSettings["desktopWidgetThemePresets"]> = {};
+        for (const [k, v] of Object.entries(nextPresets)) {
+          if (!v) continue;
+          const cleaned = { ...v };
+          delete cleaned.mediaFolder;
+          delete cleaned.selectedMedia;
+          rebuilt[k as keyof typeof rebuilt] = cleaned;
+        }
+        nextPresets = rebuilt;
       }
       const patch: Partial<DockSettings> = {
+        desktopWidget: true,
         desktopWidgetMediaMode: "folder",
         desktopWidgetMediaFolders: nextMap,
         ...(monIdx === 0 || !S.desktopWidgetMediaFolder ? { desktopWidgetMediaFolder: folder } : {}),
@@ -1247,11 +1253,15 @@ cd.addEventListener("click", (e) => {
       Object.assign(S, patch);
       drawS();
       void safeEmit("settings:update", patch);
+      const found = await listWallpaperFolderMedia(folder);
       window.setTimeout(() => {
         void safeEmit("desktopwidget:wake", {});
-        void safeEmit("desktopwidget:refresh-wallpaper", { folder, monIdx });
-      }, 120);
-      showSettingsToast("📂 Đã cập nhật thư mục nền", folder.length > 44 ? `…${folder.slice(-42)}` : folder);
+        void safeEmit("desktopwidget:refresh-wallpaper", { folder, monIdx, forceFolderMode: true });
+      }, 90);
+      showSettingsToast(
+        found.length > 0 ? `Đã tải ${found.length} ảnh/video từ thư mục mới` : "Thư mục chưa có ảnh/video hỗ trợ",
+        folder.length > 44 ? `…${folder.slice(-42)}` : folder
+      );
     });
     return;
   }

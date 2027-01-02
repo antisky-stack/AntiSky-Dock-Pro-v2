@@ -6,8 +6,9 @@ use crate::core::window_manager::{
 };
 use crate::win;
 use serde::Serialize;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
@@ -22,9 +23,38 @@ pub struct WallpaperMediaItem {
 }
 
 static ALLOWED_WALLPAPER_DIRS: OnceLock<Mutex<Vec<PathBuf>>> = OnceLock::new();
+static WALLPAPER_MEDIA_MAP: OnceLock<Mutex<HashMap<u64, PathBuf>>> = OnceLock::new();
+static WALLPAPER_MEDIA_SEQ: AtomicU64 = AtomicU64::new(1);
 
 fn allowed_wallpaper_dirs() -> &'static Mutex<Vec<PathBuf>> {
     ALLOWED_WALLPAPER_DIRS.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+fn wallpaper_media_map() -> &'static Mutex<HashMap<u64, PathBuf>> {
+    WALLPAPER_MEDIA_MAP.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn register_wallpaper_media_item(path: PathBuf) -> u64 {
+    let id = WALLPAPER_MEDIA_SEQ.fetch_add(1, Ordering::Relaxed);
+    if let Ok(mut map) = wallpaper_media_map().lock() {
+        if map.len() > 2000 {
+            let min_keep = id.saturating_sub(1000);
+            map.retain(|&k, _| k >= min_keep);
+        }
+        map.insert(id, path);
+    }
+    id
+}
+
+/// Resolves a numeric media ID requested via `http://antiskymedia.localhost/item/<id>`.
+/// Eliminates all Windows path percent-encoding, UTF-8, symlink, and OneDrive canonicalize bugs!
+pub fn resolve_wallpaper_media_by_id(id: u64) -> Option<PathBuf> {
+    let path = wallpaper_media_map().lock().ok()?.get(&id).cloned()?;
+    if path.is_file() {
+        Some(path)
+    } else {
+        None
+    }
 }
 
 fn register_allowed_wallpaper_dir(dir: &Path) {
@@ -55,6 +85,7 @@ pub fn resolve_allowed_wallpaper_file(raw_full_path: &str) -> Option<PathBuf> {
     }
 }
 
+#[allow(dead_code)]
 fn percent_encode_path(input: &str) -> String {
     let mut out = String::with_capacity(input.len() * 2);
     for b in input.as_bytes() {
@@ -142,35 +173,42 @@ pub async fn pick_wallpaper_folder(app: AppHandle) -> Option<String> {
             was_settings_visible,
         };
 
-        tauri::async_runtime::spawn_blocking(move || unsafe {
-            let com_ok = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
-            let result = (|| -> Option<String> {
-                let dialog: IFileOpenDialog =
-                    CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
-                let opts = dialog.GetOptions().unwrap_or_default();
-                let _ = dialog.SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
-                let _ = dialog.SetTitle(w!("Chọn thư mục Ảnh + Video"));
-                let owner = if settings_hwnd_raw != 0 {
-                    HWND(settings_hwnd_raw as *mut _)
-                } else {
-                    HWND::default()
-                };
-                if dialog.Show(owner).is_err() {
-                    return None;
+        // Always run IFileOpenDialog on a fresh dedicated OS thread so CoInitializeEx(STA)
+        // never collides with a reused Tokio blocking thread already initialized as MTA!
+        tauri::async_runtime::spawn_blocking(move || {
+            std::thread::spawn(move || unsafe {
+                let com_ok = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+                let result = (|| -> Option<String> {
+                    let dialog: IFileOpenDialog =
+                        CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+                    let opts = dialog.GetOptions().unwrap_or_default();
+                    let _ = dialog.SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
+                    let _ = dialog.SetTitle(w!("Chọn thư mục Ảnh + Video"));
+                    let owner = if settings_hwnd_raw != 0 {
+                        HWND(settings_hwnd_raw as *mut _)
+                    } else {
+                        HWND::default()
+                    };
+                    if dialog.Show(owner).is_err() {
+                        return None;
+                    }
+                    let item = dialog.GetResult().ok()?;
+                    let pw = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+                    let s = pw.to_string().ok();
+                    CoTaskMemFree(Some(pw.0 as *const _));
+                    if let Some(ref p) = s {
+                        register_allowed_wallpaper_dir(Path::new(p));
+                    }
+                    s
+                })();
+                if com_ok {
+                    CoUninitialize();
                 }
-                let item = dialog.GetResult().ok()?;
-                let pw = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
-                let s = pw.to_string().ok();
-                CoTaskMemFree(Some(pw.0 as *const _));
-                if let Some(ref p) = s {
-                    register_allowed_wallpaper_dir(Path::new(p));
-                }
-                s
-            })();
-            if com_ok {
-                CoUninitialize();
-            }
-            result
+                result
+            })
+            .join()
+            .ok()
+            .flatten()
         })
         .await
         .ok()
@@ -180,6 +218,68 @@ pub async fn pick_wallpaper_folder(app: AppHandle) -> Option<String> {
     {
         let _ = app;
         None
+    }
+}
+
+fn collect_wallpaper_media_recursive(dir: &Path, depth: u8, out: &mut Vec<WallpaperMediaItem>) {
+    if out.len() >= 500 || depth > 3 {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut subdirs: Vec<PathBuf> = Vec::new();
+    for entry in entries.flatten() {
+        if out.len() >= 500 {
+            break;
+        }
+        let path = entry.path();
+        if path.is_dir() {
+            if depth < 3 {
+                subdirs.push(path);
+            }
+            continue;
+        }
+        if !path.is_file() {
+            continue;
+        }
+        let Some(ext) = path.extension().and_then(|s| s.to_str()).map(|s| s.to_ascii_lowercase()) else {
+            continue;
+        };
+        let kind = match ext.as_str() {
+            "jpg" | "jpeg" | "jfif" | "png" | "webp" | "avif" | "bmp" | "gif" => "image",
+            "mp4" | "webm" | "mov" | "m4v" | "mkv" => "video",
+            _ => continue,
+        };
+        let name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("media")
+            .to_string();
+        let full_str = path.to_string_lossy().to_string();
+        let meta = std::fs::metadata(&path).ok();
+        let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+        let mtime = meta
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let item_id = register_wallpaper_media_item(path);
+        let url = format!("http://antiskymedia.localhost/item/{}", item_id);
+        let cache_key = format!("file:{}|{}|{}", name.to_ascii_lowercase(), size, mtime);
+        out.push(WallpaperMediaItem {
+            path: full_str,
+            name,
+            kind: kind.to_string(),
+            url,
+            cache_key,
+        });
+    }
+    for sub in subdirs {
+        if out.len() >= 500 {
+            break;
+        }
+        collect_wallpaper_media_recursive(&sub, depth + 1, out);
     }
 }
 
@@ -196,45 +296,7 @@ pub fn list_wallpaper_folder_media(folder_path: String) -> Vec<WallpaperMediaIte
     register_allowed_wallpaper_dir(dir);
 
     let mut items: Vec<WallpaperMediaItem> = Vec::new();
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return items;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
-        let Some(ext) = path.extension().and_then(|s| s.to_str()).map(|s| s.to_ascii_lowercase()) else {
-            continue;
-        };
-        let kind = match ext.as_str() {
-            "jpg" | "jpeg" | "png" | "webp" | "bmp" | "gif" => "image",
-            "mp4" | "webm" | "mov" | "m4v" => "video",
-            _ => continue,
-        };
-        let name = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("media")
-            .to_string();
-        let full_str = path.to_string_lossy().to_string();
-        let meta = std::fs::metadata(&path).ok();
-        let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
-        let mtime = meta
-            .and_then(|m| m.modified().ok())
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        let url = format!("http://antiskymedia.localhost/wp/{}", percent_encode_path(&full_str));
-        let cache_key = format!("file:{}|{}|{}", name.to_ascii_lowercase(), size, mtime);
-        items.push(WallpaperMediaItem {
-            path: full_str,
-            name,
-            kind: kind.to_string(),
-            url,
-            cache_key,
-        });
-    }
+    collect_wallpaper_media_recursive(dir, 0, &mut items);
     items.sort_by(|a, b| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()));
     items
 }

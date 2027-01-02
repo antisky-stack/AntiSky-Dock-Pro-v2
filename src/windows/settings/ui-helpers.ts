@@ -11,12 +11,13 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.6.18";
+export const APP_VERSION = "2.6.19";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### Bản cập nhật v2.6.18: Sửa lỗi Windows Slideshow (WorkerW) đè che mất Widget Desktop trên Win 11 24H2+",
-  "- **Chống `WorkerW` đè lên Widget Desktop (`desktop_widget.rs`):** Tự động phát hiện mỗi khi Windows Desktop Slideshow nâng lớp `WorkerW` lên trên `antiSky Desktop Widget` bên trong `Progman` và kéo Widget trở lại ngay dưới `SHELLDLL_DefView`, giúp thư mục ảnh/video & các nút Slider luôn hiển thị đúng.",
-  "- **Bổ sung quyền đa màn hình (`capabilities/default.json`):** Cấp đủ quyền capability cho các cửa sổ `desktopwidget-1` → `desktopwidget-5` khi bật Widget trên nhiều màn hình.",
+  "### Bản cập nhật v2.6.19: Sửa triệt để lỗi không load được thư mục hình nền mới",
+  "- **URL media theo ID (`antiskymedia.localhost/item/<id>`):** Loại bỏ hoàn toàn lỗi mã hóa đường dẫn tiếng Việt/dấu cách và lỗi `403` khi đổi sang thư mục hình nền mới.",
+  "- **Chọn thư mục STA thuần & quét đệ quy thư mục con:** Chạy `IFileOpenDialog` trên luồng STA riêng, quét cả thư mục con (tối đa 3 cấp, 500 file), thêm `.jfif`, `.avif`, `.mkv` và đầy đủ MIME type.",
+  "- **Nạp ngay lập tức khi đổi thư mục:** Xóa preset cũ trên mọi theme, tự bật chế độ thư mục (`forceFolderMode: true`) và báo toast số lượng ảnh/video tìm thấy.",
 ].join("\n");
 
 export interface NavGroup {

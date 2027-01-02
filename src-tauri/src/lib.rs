@@ -75,18 +75,24 @@ fn resolve_media_path(base: &std::path::Path, rel: &str) -> Option<std::path::Pa
 
 fn mime_from_ext(name: &str) -> &'static str {
     let lower = name.to_ascii_lowercase();
-    if lower.ends_with(".mp4") {
+    if lower.ends_with(".mp4") || lower.ends_with(".m4v") {
         "video/mp4"
     } else if lower.ends_with(".webm") {
         "video/webm"
     } else if lower.ends_with(".mov") {
         "video/quicktime"
+    } else if lower.ends_with(".mkv") {
+        "video/x-matroska"
     } else if lower.ends_with(".png") {
         "image/png"
-    } else if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
+    } else if lower.ends_with(".jpg") || lower.ends_with(".jpeg") || lower.ends_with(".jfif") {
         "image/jpeg"
     } else if lower.ends_with(".webp") {
         "image/webp"
+    } else if lower.ends_with(".avif") {
+        "image/avif"
+    } else if lower.ends_with(".bmp") {
+        "image/bmp"
     } else if lower.ends_with(".gif") {
         "image/gif"
     } else if lower.ends_with(".json") {
@@ -131,7 +137,15 @@ pub fn run() {
         .register_uri_scheme_protocol("antiskymedia", |_ctx, req| {
             use std::io::{Read, Seek, SeekFrom};
             let raw_path = req.uri().path().trim_start_matches('/');
-            let full = if let Some(wp_enc) = raw_path.strip_prefix("wp/") {
+            let full = if let Some(id_str) = raw_path.strip_prefix("item/") {
+                let Some(id) = id_str.split('/').next().and_then(|s| s.parse::<u64>().ok()) else {
+                    return build_empty_response(400);
+                };
+                let Some(p) = commands::windows::resolve_wallpaper_media_by_id(id) else {
+                    return build_empty_response(404);
+                };
+                p
+            } else if let Some(wp_enc) = raw_path.strip_prefix("wp/") {
                 let decoded_full = percent_decode_utf8(wp_enc);
                 let Some(p) = commands::windows::resolve_allowed_wallpaper_file(&decoded_full) else {
                     return build_empty_response(403);

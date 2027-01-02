@@ -1445,19 +1445,22 @@ void listenAudioSpectrum((bars) => {
   rawAudioLevel = Math.min(1, avg * 1.45);
 });
 
-void safeListen<{ folder?: string; monIdx?: number }>("desktopwidget:refresh-wallpaper", (payload) => {
+void safeListen<{ folder?: string; monIdx?: number; forceFolderMode?: boolean }>("desktopwidget:refresh-wallpaper", (payload) => {
   wakeOverrideUntil = Date.now() + 8_000;
   updatePauseState();
   ensureWallpaperLoaded(true);
+  const overrideFolder =
+    payload?.folder && (payload.monIdx === undefined || payload.monIdx === resolvedMonIdx)
+      ? payload.folder.trim()
+      : "";
+  if (payload?.forceFolderMode || overrideFolder) {
+    mediaMode = "folder";
+  }
   if (mediaMode === "folder") {
     const fp = resolveEffectiveFolderParams(theme);
-    const overrideFolder =
-      payload?.folder && (payload.monIdx === undefined || payload.monIdx === resolvedMonIdx)
-        ? payload.folder.trim()
-        : "";
     const targetFolder = overrideFolder || fp.folder || activeFolderPath;
     if (targetFolder) {
-      void syncFolderPlaylist(targetFolder, true, fp.selectedMedia, fp.excludedMedia, fp.onlyMappedPaths);
+      void syncFolderPlaylist(targetFolder, true, overrideFolder ? undefined : fp.selectedMedia, fp.excludedMedia, fp.onlyMappedPaths);
     }
   }
   window.setTimeout(() => void refreshWallpaperContrast(), 300);

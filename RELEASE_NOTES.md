@@ -1,7 +1,9 @@
-## ✨ Bản cập nhật v2.6.18: Sửa lỗi Windows Slideshow (WorkerW) che khuất Widget Desktop
+## Bản cập nhật v2.6.19: Sửa triệt để lỗi không load được thư mục hình nền mới
 
-- **Tự động chống `WorkerW` đè lên Widget Desktop trên Windows 11 24H2+ (`desktop_widget.rs`):**
-  - Khi Windows bật chế độ Desktop Slideshow, mỗi lần chuyển ảnh nền Windows tự nâng cửa sổ con `WorkerW` lên trên `antiSky Desktop Widget` bên trong `Progman`, khiến nền Widget (thư mục ảnh/video mới & nút Chuyển tiếp/Quét lại) bị che khuất hoàn toàn.
-  - Hàm `keep_desktop_widget_visible_on_desktop` nay kiểm tra Z-order trong `Progman` và tự kéo `antiSky Desktop Widget` về ngay dưới `SHELLDLL_DefView` (nằm trên `WorkerW`) bất cứ khi nào bị đè.
-- **Đa màn hình (`capabilities/default.json`):**
-  - Bổ sung quyền capability cho các cửa sổ phụ `desktopwidget-1` đến `desktopwidget-5`.
+- **Chuyển protocol `antiskymedia` sang URL theo ID (`http://antiskymedia.localhost/item/<id>`):**
+  - Loại bỏ hoàn toàn lỗi mã hóa đường dẫn Windows (dấu cách, tiếng Việt, ký tự đặc biệt) và lỗi `403 Forbidden` do lệch `canonicalize` trên symlink / OneDrive khi đổi sang thư mục mới.
+- **Sửa luồng chọn thư mục `pick_wallpaper_folder` & quét thư mục đệ quy:**
+  - Chạy `IFileOpenDialog` trên `std::thread` STA riêng biệt để không bao giờ xung đột COM MTA/STA với luồng nền.
+  - Quét đệ quy cả thư mục con (tối đa 3 cấp, 500 file), bổ sung định dạng `.jfif`, `.avif`, `.mkv` và đầy đủ MIME type (`bmp`, `jfif`, `avif`, `m4v`, `mkv`).
+- **Đồng bộ ngay lập tức khi chọn thư mục mới:**
+  - Tự động xóa `mediaFolder`/`selectedMedia` cũ trên toàn bộ các theme preset, tự bật `desktopWidget` + chế độ `folder`, hiện toast báo chính xác số ảnh/video quét được và ép `desktopwidget` nạp ngay lập tức (`forceFolderMode: true`).
