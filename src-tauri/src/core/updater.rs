@@ -345,7 +345,10 @@ pub fn install_github_update(
           }}\r\n\
         }}\r\n\
         Start-Process -FilePath '{exe_path_ps}' -ArgumentList '--restart-admin' -WorkingDirectory '{install_dir_ps}'\r\n\
-        Start-Sleep -Seconds 1\r\n\
+        Start-Sleep -Seconds 2\r\n\
+        if (-not (Get-Process -Name 'antisky-dock' -ErrorAction SilentlyContinue)) {{\r\n\
+          Start-Process -FilePath 'explorer.exe' -ArgumentList \"`\"{exe_path_ps}`\"\"\r\n\
+        }}\r\n\
         Remove-Item -Path '{work_dir_ps}' -Recurse -Force -ErrorAction SilentlyContinue\r\n"
     );
 
@@ -382,7 +385,7 @@ pub fn install_github_update(
         script_path.to_string_lossy().as_ref(),
     ]);
     #[cfg(target_os = "windows")]
-    runner.creation_flags(CREATE_NO_WINDOW);
+    runner.creation_flags(CREATE_NO_WINDOW | 0x0000_0200); // CREATE_NEW_PROCESS_GROUP
 
     runner
         .spawn()

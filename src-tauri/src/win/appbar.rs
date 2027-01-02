@@ -386,6 +386,111 @@ pub fn set_appbar(
             crate::win::taskbar::preserve_hidden_taskbar_now();
         });
     }
+
+    // Windows 11 sometimes leaves already-maximized Electron/Chromium windows (VS Code,
+    // Antigravity IDE, Chrome, Discord) overflowing behind the newly registered AppBar until
+    // a resize/focus event happens. Gently clamp any overflowing maximized window into rcWork.
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(140));
+        reflow_maximized_windows_to_workarea(mon_x, mon_y, mon_w, mon_h);
+    });
+}
+
+#[cfg(target_os = "windows")]
+fn reflow_maximized_windows_to_workarea(mon_x: i32, mon_y: i32, mon_w: i32, mon_h: i32) {
+    use windows::Win32::Foundation::{BOOL, HWND, LPARAM, POINT, RECT};
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, HMONITOR, MONITORINFO,
+        MONITOR_DEFAULTTONEAREST,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetSystemMetrics, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId,
+        IsIconic, IsWindowVisible, IsZoomed, SetWindowPos, GWL_EXSTYLE, GWL_STYLE,
+        SM_CXPADDEDBORDER, SM_CXSIZEFRAME, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOZORDER,
+        WS_CAPTION, WS_EX_TOOLWINDOW,
+    };
+
+    unsafe {
+        let hmon = MonitorFromPoint(
+            POINT {
+                x: mon_x + mon_w / 2,
+                y: mon_y + mon_h / 2,
+            },
+            MONITOR_DEFAULTTONEAREST,
+        );
+        if hmon.0.is_null() {
+            return;
+        }
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if !GetMonitorInfoW(hmon, &mut info).as_bool() {
+            return;
+        }
+        let work = info.rcWork;
+        let border = (GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER)).max(0);
+
+        struct Ctx {
+            self_pid: u32,
+            target_hmon: HMONITOR,
+            work: RECT,
+            border: i32,
+        }
+
+        unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
+            let ctx = &*(lparam.0 as *const Ctx);
+            if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() || !IsZoomed(hwnd).as_bool() {
+                return BOOL(1);
+            }
+            let mut pid: u32 = 0;
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            if pid == 0 || pid == ctx.self_pid {
+                return BOOL(1);
+            }
+            let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+            let st = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+            if (ex & WS_EX_TOOLWINDOW.0) != 0 || (st & WS_CAPTION.0) == 0 {
+                return BOOL(1);
+            }
+            if MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) != ctx.target_hmon {
+                return BOOL(1);
+            }
+            let mut rc = RECT::default();
+            if GetWindowRect(hwnd, &mut rc).is_err() {
+                return BOOL(1);
+            }
+            let pad = ctx.border;
+            let overflows = rc.bottom > ctx.work.bottom + pad + 6
+                || rc.top < ctx.work.top - pad - 6
+                || rc.left < ctx.work.left - pad - 6
+                || rc.right > ctx.work.right + pad + 6;
+            if overflows {
+                let x = ctx.work.left - pad;
+                let y = ctx.work.top - pad;
+                let w = (ctx.work.right - ctx.work.left) + pad * 2;
+                let h = (ctx.work.bottom - ctx.work.top) + pad * 2;
+                let _ = SetWindowPos(
+                    hwnd,
+                    None,
+                    x,
+                    y,
+                    w,
+                    h,
+                    SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                );
+            }
+            BOOL(1)
+        }
+
+        let ctx = Ctx {
+            self_pid: std::process::id(),
+            target_hmon: hmon,
+            work,
+            border,
+        };
+        let _ = EnumWindows(Some(enum_proc), LPARAM(&ctx as *const Ctx as isize));
+    }
 }
 
 #[cfg(not(target_os = "windows"))]

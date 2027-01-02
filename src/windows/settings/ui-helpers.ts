@@ -11,12 +11,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.6.20";
+export const APP_VERSION = "2.6.21";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### Bản cập nhật v2.6.20: Sửa lỗi Widget Desktop bị tàng hình (alpha=0) trên Windows 11 24H2+",
-  "- **Khởi tạo `SetLayeredWindowAttributes(..., 255, LWA_ALPHA)` cho `Progman` 24H2+ (`desktop_widget.rs`):** Trên Windows 11 24H2+ (`Progman` dùng `WS_EX_NOREDIRECTIONBITMAP`), cửa sổ con có `WS_EX_LAYERED` chưa gọi `LWA_ALPHA` sẽ bị DWM vẽ ở `alpha = 0` (tàng hình 100%). Nay khởi tạo chuẩn y hệt `SHELLDLL_DefView` và tự phục hồi nếu bị reset.",
-  "- **An toàn 100% cho Windows 10 / Win 11 23H2:** Chỉ áp dụng khi nhúng vào `Progman` có `WS_EX_NOREDIRECTIONBITMAP`, giữ nguyên cơ chế `ClassicWorkerW` trên Win 10.",
+  "### Bản cập nhật v2.6.21: Tự co cửa sổ phóng to tránh bị Dock đè & gia cố tự khởi động lại sau cập nhật",
+  "- **Tự co gọn cửa sổ phóng to về đúng `rcWork` (`appbar.rs`):** Ngay sau khi Dock đăng ký AppBar (sau cập nhật/khởi động lại), tự động co các cửa sổ Electron/Chromium đang `Maximize` bị tràn xuống dưới Dock (như Antigravity IDE, VS Code, Chrome, Discord) về đúng mép trên Dock mà không cần thao tác thủ công.",
+  "- **Gia cố tiến trình tự khởi động lại sau cập nhật (`updater.rs`):** Tách nhóm tiến trình (`CREATE_NEW_PROCESS_GROUP`) và kiểm tra tự động sau 2 giây (fallback mở qua `explorer.exe`) để Dock không bao giờ bị biến mất sau khi cập nhật.",
 ].join("\n");
 
 export interface NavGroup {
