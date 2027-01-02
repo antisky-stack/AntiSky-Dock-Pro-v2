@@ -11,12 +11,12 @@ export type SettingsTab =
   | "system"
   | "update";
 
-export const APP_VERSION = "2.6.21";
+export const APP_VERSION = "2.6.22";
 
 export const CURRENT_RELEASE_HIGHLIGHTS = [
-  "### Bản cập nhật v2.6.21: Tự co cửa sổ phóng to tránh bị Dock đè & gia cố tự khởi động lại sau cập nhật",
-  "- **Tự co gọn cửa sổ phóng to về đúng `rcWork` (`appbar.rs`):** Ngay sau khi Dock đăng ký AppBar (sau cập nhật/khởi động lại), tự động co các cửa sổ Electron/Chromium đang `Maximize` bị tràn xuống dưới Dock (như Antigravity IDE, VS Code, Chrome, Discord) về đúng mép trên Dock mà không cần thao tác thủ công.",
-  "- **Gia cố tiến trình tự khởi động lại sau cập nhật (`updater.rs`):** Tách nhóm tiến trình (`CREATE_NEW_PROCESS_GROUP`) và kiểm tra tự động sau 2 giây (fallback mở qua `explorer.exe`) để Dock không bao giờ bị biến mất sau khi cập nhật.",
+  "### Bản cập nhật v2.6.22: Sửa triệt để lỗi màn hình nháy ngẫu nhiên & Dock đè lên ứng dụng phóng to",
+  "- **Chặn vòng lặp tự kích hoạt `TaskbarCreated` (`systray.rs` + `shell_guardian.rs`):** Trước đây mỗi khi làm mới icon khay hệ thống, `systray.rs` phát `TaskbarCreated` khiến `shell_guardian.rs` tưởng nhầm `explorer.exe` vừa crash và gọi lại `hide_windows_taskbar()` → làm màn hình nháy 1 cái và reset `rcWork` khiến cửa sổ phóng to tụt xuống phía sau Dock.",
+  "- **Debounce luồng hồi phục Shell Guardian (`1200ms`):** Tránh chạy trùng 2 luồng hồi phục song song khi Explorer thực sự khởi động lại.",
 ].join("\n");
 
 export interface NavGroup {

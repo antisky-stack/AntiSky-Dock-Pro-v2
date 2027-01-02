@@ -475,6 +475,7 @@ mod imp {
                         ensure_host_above_explorer_tray();
                         let tb_created = RegisterWindowMessageW(w!("TaskbarCreated"));
                         if tb_created != 0 {
+                            mark_self_taskbar_broadcast();
                             let _ = SendNotifyMessageW(
                                 HWND_BROADCAST,
                                 tb_created,
@@ -493,6 +494,28 @@ mod imp {
                 }
             })
             .ok();
+    }
+
+    static LAST_SELF_TASKBAR_BROADCAST_MS: std::sync::atomic::AtomicU64 =
+        std::sync::atomic::AtomicU64::new(0);
+
+    fn now_ms() -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0)
+    }
+
+    fn mark_self_taskbar_broadcast() {
+        LAST_SELF_TASKBAR_BROADCAST_MS.store(now_ms(), Ordering::SeqCst);
+    }
+
+    /// Returns true if `systray.rs` itself just broadcast `TaskbarCreated` to discover tray icons,
+    /// so `shell_guardian.rs` ignores our own self-broadcast and never falsely re-hides the taskbar
+    /// (which flashed the screen and reset maximized app WorkArea behind the Dock!).
+    pub fn is_self_taskbar_broadcast_recent() -> bool {
+        let last = LAST_SELF_TASKBAR_BROADCAST_MS.load(Ordering::SeqCst);
+        last > 0 && now_ms().saturating_sub(last) < 1800
     }
 
     fn ensure_host_above_explorer_tray() {
@@ -536,6 +559,7 @@ mod imp {
         unsafe {
             let tb_created = RegisterWindowMessageW(w!("TaskbarCreated"));
             if tb_created != 0 {
+                mark_self_taskbar_broadcast();
                 let _ = SendNotifyMessageW(HWND_BROADCAST, tb_created, WPARAM(0), LPARAM(0));
                 let _ = PostMessageW(HWND_BROADCAST, tb_created, WPARAM(0), LPARAM(0));
             }
@@ -724,9 +748,14 @@ mod imp {
 
 #[cfg(target_os = "windows")]
 pub use imp::{
-    find_real_explorer_tray_hwnd, invoke_tray_icon, list_tray_icons, refresh_tray_icons,
-    start_systray_host_once,
+    find_real_explorer_tray_hwnd, invoke_tray_icon, is_self_taskbar_broadcast_recent,
+    list_tray_icons, refresh_tray_icons, start_systray_host_once,
 };
+
+#[cfg(not(target_os = "windows"))]
+pub fn is_self_taskbar_broadcast_recent() -> bool {
+    false
+}
 
 #[cfg(not(target_os = "windows"))]
 pub fn start_systray_host_once(_app: tauri::AppHandle) {}

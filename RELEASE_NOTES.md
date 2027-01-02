@@ -1,6 +1,5 @@
-## ✨ Bản cập nhật v2.6.21: Chống Dock đè lên ứng dụng phóng to & gia cố khởi động lại sau cập nhật
+## ✨ Bản cập nhật v2.6.22: Sửa triệt để lỗi nháy màn hình ngẫu nhiên & Dock đè lên app
 
-- **Tự động co các cửa sổ phóng to về đúng vùng làm việc `rcWork` (`appbar.rs`):**
-  - Ngay sau khi Dock đăng ký AppBar (lúc khởi động hoặc vừa cập nhật xong), tự động kiểm tra các cửa sổ đang ở trạng thái `Maximize` (như Antigravity IDE, VS Code, Chrome, Discord) bị tràn xuống phía sau thanh Dock và co gọn chúng về đúng `rcWork` (0 nhấp nháy, không cướp focus, bỏ qua game fullscreen).
-- **Gia cố tự khởi động lại sau khi cập nhật (`updater.rs`):**
-  - Chạy script cập nhật trong process group độc lập (`CREATE_NEW_PROCESS_GROUP`) và tự kiểm tra lại sau 2 giây — nếu tiến trình mới chưa chạy sẽ tự mở lại qua `explorer.exe`, tránh hoàn toàn tình trạng cập nhật xong Dock bị biến mất.
+- **Chặn vòng lặp tự kích hoạt `TaskbarCreated` giữa `systray.rs` và `shell_guardian.rs`:**
+  - Trước đây, mỗi khi `systray.rs` phát `TaskbarCreated` để làm mới danh sách icon khay hệ thống, chính `shell_guardian.rs` nhận lại broadcast đó và tưởng nhầm `explorer.exe` vừa crash, từ đó gọi lại `hide_windows_taskbar()` làm màn hình nháy 1 cái và reset `rcWork` khiến các cửa sổ đang phóng to tụt xuống phía sau thanh Dock.
+  - Đã đánh dấu mốc tự phát trong `systray.rs` (`is_self_taskbar_broadcast_recent()`) để `shell_guardian.rs` bỏ qua hoàn toàn broadcast nội bộ, đồng thời debounce `trigger_recovery` (`1200ms`) tránh chạy trùng luồng hồi phục.

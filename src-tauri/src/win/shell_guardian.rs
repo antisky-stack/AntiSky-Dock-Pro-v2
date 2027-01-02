@@ -39,6 +39,7 @@ pub fn spawn_shell_guardian(app: AppHandle) {
     static GUARDIAN_APP: OnceLock<AppHandle> = OnceLock::new();
     static MSG_TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
     static MSG_SHELL_HOOK: AtomicU32 = AtomicU32::new(0);
+    static LAST_RECOVERY_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
     if GUARDIAN_APP.set(app).is_err() {
         return;
@@ -48,6 +49,14 @@ pub fn spawn_shell_guardian(app: AppHandle) {
         let Some(app) = GUARDIAN_APP.get() else {
             return;
         };
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        let prev = LAST_RECOVERY_MS.swap(now_ms, Ordering::SeqCst);
+        if prev > 0 && now_ms.saturating_sub(prev) < 1200 {
+            return;
+        }
         let count = increment_self_heal_count();
         log_info("guardian", &format!("Shell Guardian recovery #{count}: {reason}"));
 
@@ -117,7 +126,11 @@ pub fn spawn_shell_guardian(app: AppHandle) {
     ) -> LRESULT {
         let tb_msg = MSG_TASKBAR_CREATED.load(Ordering::Relaxed);
         if tb_msg != 0 && msg == tb_msg {
-            trigger_recovery("Explorer TaskbarCreated", true, false);
+            // Ignore `TaskbarCreated` broadcasts emitted by our own `systray.rs` when refreshing
+            // tray icons — otherwise we falsely treat them as an Explorer crash and flash/reset WorkArea!
+            if !win::systray::is_self_taskbar_broadcast_recent() {
+                trigger_recovery("Explorer TaskbarCreated", true, false);
+            }
             return LRESULT(0);
         }
         let sh_msg = MSG_SHELL_HOOK.load(Ordering::Relaxed);
